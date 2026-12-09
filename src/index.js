@@ -68,7 +68,7 @@ async function publishSchedule(env) {
     try {
       // ESPN's scoreboard range parameter is inconsistent across competitions.
       // Query each calendar day separately so one rejected range cannot break all leagues.
-      for (let offset = 0; offset < 8; offset++) {
+      for (let offset = 0; offset < 7; offset++) {
         const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + offset));
         const board = await getJson(ESPN + "/" + league.id + "/scoreboard?dates=" + ymd(day) + "&limit=100");
         for (const event of board.events || []) {
@@ -95,7 +95,7 @@ async function publishSchedule(env) {
   const selected = fixtures.slice(0, 35);
   const dateFmt = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Amsterdam", weekday: "long", day: "numeric", month: "long" });
   const timeFmt = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Amsterdam", hour: "2-digit", minute: "2-digit", hour12: false });
-  const lines = ["📅 БЛИЖАЙШИЕ МАТЧИ", "Расписание на 8 дней · время Амстердам", ""];
+  const lines = ["📅 БЛИЖАЙШИЕ МАТЧИ", "Расписание на 7 дней · время Амстердам", ""];
   let lastDay = "";
   for (const match of selected) {
     const day = dateFmt.format(match.kickoff);
