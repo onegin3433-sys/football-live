@@ -3,6 +3,19 @@
   "name": "football-live",
   "main": "src/index.js",
   "compatibility_date": "2026-12-09",
-  "triggers": { "crons": ["* * * * *"] },
-  "d1_databases": [{ "binding": "DB", "database_name": "football-live", "database_id": "REPLACE_WITH_D1_DATABASE_ID" }]
+  "durable_objects": {
+    "bindings": [
+      { "name": "POLLER", "class_name": "Poller" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Poller"] }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "football-live",
+      "database_id": "REPLACE_WITH_D1_DATABASE_ID"
+    }
+  ]
 }
