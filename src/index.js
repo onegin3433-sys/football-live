@@ -70,12 +70,37 @@ async function processLeague(env, league) {
     const away = cs.find(c => c.homeAway === "away") || cs[1];
     const id = String(event.id);
     const hs = scoreOf(home), as = scoreOf(away);
-    await env.DB.prepare("INSERT INTO matches (event_id, league, home_team, away_team, home_score, away_score, status, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(event_id) DO UPDATE SET home_score=excluded.home_score, away_score=excluded.away_score, status=excluded.status, updated_at=excluded.updated_at").bind(id, league.name, teamName(home), teamName(away), hs, as, statusOf(event), new Date().toISOString()).run();
     const state = event.status && event.status.type && event.status.type.state;
+    const previous = await env.DB.prepare("SELECT status FROM matches WHERE event_id = ?").bind(id).first();
+    const firstSeen = !previous;
+    const previousState = previous && previous.status;
+    await env.DB.prepare("INSERT INTO matches (event_id, league, home_team, away_team, home_score, away_score, status, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(event_id) DO UPDATE SET home_score=excluded.home_score, away_score=excluded.away_score, status=excluded.status, updated_at=excluded.updated_at").bind(id, league.name, teamName(home), teamName(away), hs, as, state || "unknown", new Date().toISOString()).run();
     if (state !== "in" && state !== "post") continue;
     const summary = await getJson(ESPN + "/" + league.id + "/summary?event=" + encodeURIComponent(id));
     checked++;
-    for (const play of goalPlays(summary, comp)) {
+    const goals = goalPlays(summary, comp);
+
+    // First sighting is a baseline: don't flood the channel with goals scored before setup.
+    if (firstSeen) {
+      for (const play of goals) {
+        const key = goalKey(id, play);
+        await env.DB.prepare("INSERT OR IGNORE INTO published_events (event_key, event_id, event_type, message_id, published_at) VALUES (?, ?, 'baseline', NULL, ?)").bind(key, id, new Date().toISOString()).run();
+      }
+      continue;
+    }
+
+    // Only announce a full-time result on the actual live -> finished transition.
+    if (state === "post" && previousState === "in") {
+      const finalKey = id + ":final";
+      const sent = await env.DB.prepare("SELECT event_key FROM published_events WHERE event_key = ?").bind(finalKey).first();
+      if (!sent) {
+        const finalMessage = ["🏁 МАТЧ ОКОНЧЕН", "", "🏆 " + league.name, "⚔️ " + teamName(home) + " — " + teamName(away), "🔢 Итоговый счёт: " + hs + " : " + as, "", "FOOTBALL LIVE"].join("\n");
+        const messageId = await telegram(env, finalMessage);
+        await env.DB.prepare("INSERT INTO published_events (event_key, event_id, event_type, message_id, published_at) VALUES (?, ?, 'final', ?, ?)").bind(finalKey, id, messageId, new Date().toISOString()).run();
+      }
+    }
+
+    for (const play of goals) {
       const key = goalKey(id, play);
       const exists = await env.DB.prepare("SELECT event_key FROM published_events WHERE event_key = ?").bind(key).first();
       if (exists) continue;
