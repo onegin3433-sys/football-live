@@ -94,3 +94,8 @@ Workflow находится в `.github/workflows/deploy.yml`. При push в `m
 ## Telegram secrets в CI/CD
 
 Workflow автоматически передаёт `TG_BOT_TOKEN`, `TG_CHANNEL_ID` и `ADMIN_KEY` в Cloudflare Worker как Worker Secrets, затем развёртывает Worker и вызывает `POST /start`. При смене Telegram-бота достаточно обновить GitHub Repository Secret `TG_BOT_TOKEN` и запустить workflow повторно (например, push в `main`). Значения секретов не хранятся в репозитории.
+
+
+### Schedule test
+
+A commit containing `[publish-schedule]` triggers a one-time publication of the next seven days of fixtures to the configured Telegram channel after deployment.
