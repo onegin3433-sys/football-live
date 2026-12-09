@@ -146,7 +146,7 @@ async function publishSchedule(env) {
   let messageId = await telegram(env, header.join("\n"));
   for (const match of fixtures) {
     const liveLabel = match.state === "in" ? " 🔴 LIVE" : "";
-    const caption = [competitionLabel(match.league), "🕒 " + timeFmt.format(match.kickoff) + " · МСК" + liveLabel, teamLabel(match.home) + " — " + teamLabel(match.away)].join("\n");
+    const caption = [competitionLabel(match.league), "🕒 " + timeFmt.format(match.kickoff) + " · МСК" + liveLabel, teamLabel(match.home) + " — " + teamLabel(match.away), matchHashtag(match.home, match.away)].join("\n");
     const sentId = await telegramMatch(env, caption);
     if (!messageId) messageId = sentId;
   }
@@ -189,7 +189,7 @@ async function processLeague(env, league) {
       const startKey = id + ":start";
       const sentStart = await env.DB.prepare("SELECT event_key FROM published_events WHERE event_key = ?").bind(startKey).first();
       if (!sentStart) {
-        const startMessage = ["🚀 <b>МАТЧ НАЧАЛСЯ!</b>", "", competitionLabel(league.name), teamLabel(teamName(home)) + " — " + teamLabel(teamName(away)), "⚽ Счёт: <b>" + hs + " : " + as + "</b>", matchHashtag(teamName(home), teamName(away))].join("\\n");
+        const startMessage = ["🚀 <b>МАТЧ НАЧАЛСЯ!</b>", "", competitionLabel(league.name), teamLabel(teamName(home)) + " — " + teamLabel(teamName(away)), "⚽ Счёт: <b>" + hs + " : " + as + "</b>", matchHashtag(teamName(home), teamName(away))].join("\n");
         const messageId = await telegramMatch(env, startMessage);
         await env.DB.prepare("INSERT INTO published_events (event_key, event_id, event_type, message_id, published_at) VALUES (?, ?, 'start', ?, ?)").bind(startKey, id, messageId, new Date().toISOString()).run();
       }
