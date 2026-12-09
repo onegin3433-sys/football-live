@@ -58,6 +58,40 @@ async function telegram(env, text) {
   if (!r.ok || !d.ok) throw new Error("Telegram error: " + (d.description || r.status));
   return d.result && d.result.message_id || null;
 }
+function teamLogo(c) {
+  const team = c && c.team || {};
+  const candidates = [
+    team.logo,
+    ...(Array.isArray(team.logos) ? team.logos.map(x => x && x.href) : [])
+  ];
+  return candidates.find(url => typeof url === "string" && /^https:\/\//i.test(url)) || null;
+}
+function escapeHtml(value) {
+  return String(value == null ? "" : value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+async function telegramMatch(env, caption, home, away) {
+  const homeLogo = teamLogo(home);
+  const awayLogo = teamLogo(away);
+  if (!homeLogo || !awayLogo) {
+    return telegram(env, caption.replace(/<[^>]*>/g, ""));
+  }
+  const url = "https://api.telegram.org/bot" + env.TG_BOT_TOKEN + "/sendMediaGroup";
+  const media = [
+    { type: "photo", media: homeLogo, caption, parse_mode: "HTML" },
+    { type: "photo", media: awayLogo }
+  ];
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ chat_id: env.TG_CHANNEL_ID, media })
+  });
+  const data = await response.json();
+  if (!response.ok || !data.ok) {
+    console.error("Telegram logo album failed; falling back to text", data.description || response.status);
+    return telegram(env, caption.replace(/<[^>]*>/g, ""));
+  }
+  return data.result && data.result[0] && data.result[0].message_id || null;
+}
 
 async function publishSchedule(env) {
   const now = new Date();
@@ -89,7 +123,7 @@ async function publishSchedule(env) {
         const home = cs.find(c => c.homeAway === "home") || cs[0];
         const away = cs.find(c => c.homeAway === "away") || cs[1];
         if (!fixtures.some(x => String(x.id) === String(event.id))) {
-          fixtures.push({ id: event.id, kickoff, league: league.name, home: teamName(home), away: teamName(away), state });
+          fixtures.push({ id: event.id, kickoff, league: league.name, home: teamName(home), away: teamName(away), homeData: home, awayData: away, state });
         }
       }
     } catch (e) {
@@ -106,32 +140,32 @@ async function publishSchedule(env) {
     timeZone: "Europe/Moscow", hour: "2-digit", minute: "2-digit", hour12: false
   });
   const heading = dateFmt.format(now);
-  const lines = [
+  const header = [
     "⚽ МАТЧИ НА СЕГОДНЯ",
     heading.charAt(0).toUpperCase() + heading.slice(1) + " · МСК",
     "━━━━━━━━━━━━━━━━━━"
   ];
-
   if (!fixtures.length) {
-    lines.push("", "Сегодня предстоящих матчей нет.");
-  } else {
-    let lastLeague = "";
-    for (const match of fixtures) {
-      if (match.league !== lastLeague) {
-        lines.push("", "🏆 " + match.league);
-        lastLeague = match.league;
-      }
-      const liveLabel = match.state === "in" ? " 🔴 LIVE" : "";
-      lines.push("🕒 " + timeFmt.format(match.kickoff) + "  " + match.home + " — " + match.away + liveLabel);
-    }
+    header.push("", "Сегодня предстоящих матчей нет.");
   }
   if (failures.length) {
-    lines.push("", "⚠️ Не удалось загрузить: " + failures.map(x => x.league).join(", "));
+    header.push("", "⚠️ Не удалось загрузить: " + failures.map(x => x.league).join(", "));
   }
-  lines.push("", "━━━━━━━━━━━━━━━━━━", "FOOTBALL LIVE");
-  const message = lines.join("\n");
-  if (message.length > 3900) throw new Error("Schedule message is too long: " + message.length);
-  const messageId = await telegram(env, message);
+  header.push("", "━━━━━━━━━━━━━━━━━━", "FOOTBALL LIVE");
+  let messageId = await telegram(env, header.join("\n"));
+  if (fixtures.length) {
+    for (const match of fixtures) {
+      const liveLabel = match.state === "in" ? " 🔴 LIVE" : "";
+      const caption = [
+        "🏆 <b>" + escapeHtml(match.league) + "</b>",
+        "🕒 " + timeFmt.format(match.kickoff) + " · МСК" + liveLabel,
+        "⚽ <b>" + escapeHtml(match.home) + " — " + escapeHtml(match.away) + "</b>"
+      ].join("\n");
+      const sentId = await telegramMatch(env, caption, match.homeData, match.awayData);
+      if (!messageId) messageId = sentId;
+    }
+  }
+  if (header.join("\n").length > 3900) throw new Error("Schedule message is too long");
   return { messageId, matches: fixtures.length, leaguesWithErrors: failures.length, failures };
 }
 
@@ -171,8 +205,8 @@ async function processLeague(env, league) {
       const finalKey = id + ":final";
       const sent = await env.DB.prepare("SELECT event_key FROM published_events WHERE event_key = ?").bind(finalKey).first();
       if (!sent) {
-        const finalMessage = ["🏁 МАТЧ ОКОНЧЕН", "", "🏆 " + league.name, "⚔️ " + teamName(home) + " — " + teamName(away), "🔢 Итоговый счёт: " + hs + " : " + as, "", "FOOTBALL LIVE"].join("\n");
-        const messageId = await telegram(env, finalMessage);
+        const finalMessage = ["🏁 <b>МАТЧ ОКОНЧЕН</b>", "", "🏆 <b>" + escapeHtml(league.name) + "</b>", "⚽ <b>" + escapeHtml(teamName(home)) + " — " + escapeHtml(teamName(away)) + "</b>", "🔢 Итоговый счёт: <b>" + hs + " : " + as + "</b>", "", "FOOTBALL LIVE"].join("\n");
+        const messageId = await telegramMatch(env, finalMessage, home, away);
         await env.DB.prepare("INSERT INTO published_events (event_key, event_id, event_type, message_id, published_at) VALUES (?, ?, 'final', ?, ?)").bind(finalKey, id, messageId, new Date().toISOString()).run();
       }
     }
@@ -182,8 +216,8 @@ async function processLeague(env, league) {
       const exists = await env.DB.prepare("SELECT event_key FROM published_events WHERE event_key = ?").bind(key).first();
       if (exists) continue;
       const minute = minuteOf(play);
-      const message = ["⚽ ГООООЛ!", "", "🏆 " + league.name, "⚔️ " + teamName(home) + " — " + teamName(away), "🔢 Счёт: " + hs + " : " + as, "⏱ " + (minute ? minute + "′" : "Гол"), "🥅 Автор: " + scorerOf(play), "", "FOOTBALL LIVE"].join("\n");
-      const messageId = await telegram(env, message);
+      const message = ["⚽ <b>ГООООЛ!</b>", "", "🏆 <b>" + escapeHtml(league.name) + "</b>", "⚽ <b>" + escapeHtml(teamName(home)) + " — " + escapeHtml(teamName(away)) + "</b>", "🔢 Счёт: <b>" + hs + " : " + as + "</b>", "⏱ " + escapeHtml(minute ? minute + "′" : "Гол"), "🥅 Автор: " + escapeHtml(scorerOf(play)), "", "FOOTBALL LIVE"].join("\n");
+      const messageId = await telegramMatch(env, message, home, away);
       await env.DB.prepare("INSERT INTO published_events (event_key, event_id, event_type, message_id, published_at) VALUES (?, ?, ?, ?, ?)").bind(key, id, "goal", messageId, new Date().toISOString()).run();
       published++;
     }
