@@ -75,16 +75,63 @@ function newsSummary(description, title) {
   const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean);
   return (sentences.slice(0, 2).join(" ") || text).slice(0, 420).trim();
 }
-async function findNewsImage(item) {
-  if (item.imageUrl) return item.imageUrl;
-  if (!item.link || !/^https:\/\//i.test(item.link)) return "";
+function htmlNewsText(html) {
+  return decodeXml(String(html || "")
+    .replace(/<script\b[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style\b[\s\S]*?<\/style>/gi, " ")
+    .replace(/<(?:br|\/p|\/div|\/li|\/h[1-6]|\/section|\/article)>/gi, "\n")
+    .replace(/<[^>]*>/g, " "))
+    .replace(/&nbsp;/gi, " ")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n\s*\n+/g, "\n")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+function articleBodyFromHtml(html) {
+  const scripts = html.match(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi) || [];
+  const structured = [];
+  const collect = value => {
+    if (!value || typeof value !== "object") return;
+    if (Array.isArray(value)) { value.forEach(collect); return; }
+    if (typeof value.articleBody === "string") structured.push(value.articleBody);
+    if (value["@graph"]) collect(value["@graph"]);
+    if (value.mainEntity) collect(value.mainEntity);
+    if (value.mainEntityOfPage) collect(value.mainEntityOfPage);
+  };
+  for (const script of scripts) {
+    const raw = script.replace(/^<script\b[^>]*>/i, "").replace(/<\/script>$/i, "");
+    try { collect(JSON.parse(raw)); } catch (_) {}
+  }
+  const candidates = structured.map(htmlNewsText).filter(text => text.length >= 450);
+  if (candidates.length) return candidates.sort((a, b) => b.length - a.length)[0];
+
+  const blocks = [];
+  const containers = html.match(/<(?:article|main)\b[^>]*>[\s\S]*?<\/(?:article|main)>/gi) || [];
+  for (const container of containers) {
+    const paragraphs = container.match(/<p\b[^>]*>[\s\S]*?<\/p>/gi) || [];
+    const text = paragraphs.map(htmlNewsText).filter(x => x.length > 35).join(" ");
+    if (text.length > 0) blocks.push(text);
+  }
+  return blocks.sort((a, b) => b.length - a.length)[0] || "";
+}
+function summarizeArticleText(value) {
+  const text = String(value || "").replace(/\s+/g, " ").trim();
+  const sentences = text.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || [];
+  const useful = sentences.map(x => x.trim()).filter(x => x.length > 35);
+  if (text.length < 450 || useful.length < 3) return "";
+  let summary = useful.slice(0, 4).join(" ");
+  if (summary.length > 700) summary = summary.slice(0, 697).replace(/\s+\S*$/, "") + "…";
+  return summary;
+}
+async function extractNewsArticle(item) {
+  if (!item.link || !/^https:\/\//i.test(item.link)) return { summary: "", imageUrl: "" };
   try {
     const response = await fetch(item.link, {
       headers: { "User-Agent": "Mozilla/5.0 (compatible; FootballLive/1.0)", "Accept": "text/html,application/xhtml+xml" },
       redirect: "follow"
     });
-    if (!response.ok) return "";
-    const html = (await response.text()).slice(0, 1200000);
+    if (!response.ok) return { summary: "", imageUrl: "" };
+    const html = (await response.text()).slice(0, 1800000);
     const tags = html.match(/<meta\b[^>]*>/gi) || [];
     const candidates = [];
     for (const tag of tags) {
@@ -97,16 +144,21 @@ async function findNewsImage(item) {
       const href = linkImage[0].match(/\bhref\s*=\s*["']([^"']+)["']/i);
       if (href) candidates.push(href[1]);
     }
-    for (const candidate of candidates) {
-      try {
-        const absolute = new URL(decodeXml(candidate), response.url || item.link).href;
-        if (/^https:\/\//i.test(absolute) && !/\.svg(?:[?#]|$)/i.test(absolute)) return absolute;
-      } catch (_) {}
+    let imageUrl = item.imageUrl || "";
+    if (!imageUrl) {
+      for (const candidate of candidates) {
+        try {
+          const absolute = new URL(decodeXml(candidate), response.url || item.link).href;
+          if (/^https:\/\//i.test(absolute) && !/\.svg(?:[?#]|$)/i.test(absolute)) { imageUrl = absolute; break; }
+        } catch (_) {}
+      }
     }
+    const articleText = articleBodyFromHtml(html);
+    return { summary: summarizeArticleText(articleText), imageUrl };
   } catch (error) {
-    console.error("Could not extract article image", item.guid, error);
+    console.error("Could not extract full football article", item.guid, error);
+    return { summary: "", imageUrl: "" };
   }
-  return "";
 }
 async function telegramPhoto(env, photoUrl, caption) {
   if (!env.TG_BOT_TOKEN || !env.TG_CHANNEL_ID) throw new Error("Missing TG_BOT_TOKEN or TG_CHANNEL_ID");
@@ -158,15 +210,22 @@ async function publishFootballNews(env) {
     if (published >= 1) break; // Never publish more than one news item in a polling window; 15-minute minimum between posts.
     const exists = await env.DB.prepare("SELECT news_key FROM news_posts WHERE news_key = ?").bind(item.guid).first();
     if (exists) continue;
-    const summary = newsSummary(item.description, item.title);
+    // Never publish an RSS teaser as a complete news item. Require readable full article text.
+    const article = await extractNewsArticle(item);
+    const summary = article.summary;
+    if (!summary) {
+      console.log("Skipping incomplete RSS teaser; full article text unavailable", item.guid);
+      continue;
+    }
     const message = [
       "<b>" + escapeHtml(item.title) + "</b>",
-      summary ? "\n" + escapeHtml(summary) : "",
+      "",
+      escapeHtml(summary),
       "",
       '<i><a href="https://t.me/LiveScoreFB">FOOTBALL LIVE</a></i>'
     ].join("\n");
     let messageId;
-    const imageUrl = await findNewsImage(item);
+    const imageUrl = article.imageUrl;
     if (imageUrl) {
       try {
         messageId = await telegramPhoto(env, imageUrl, message);
