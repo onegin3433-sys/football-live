@@ -94,78 +94,59 @@ async function telegramMatch(env, caption) {
 
 async function publishSchedule(env) {
   const now = new Date();
-  const fixtures = [];
   const failures = [];
-  // Build today's calendar date in Moscow, then query ESPN for that date only.
-  const moscowParts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit"
-  }).formatToParts(now);
-  const part = type => moscowParts.find(x => x.type === type).value;
-  const dateKey = part("year") + part("month") + part("day");
-
-  for (const league of LEAGUES) {
-    try {
-      const board = await getJson(ESPN + "/" + league.id + "/scoreboard?dates=" + dateKey + "&limit=100");
-      for (const event of board.events || []) {
-        const kickoff = new Date(event.date);
-        if (!Number.isFinite(kickoff.getTime())) continue;
-        const comp = event.competitions && event.competitions[0];
-        const cs = comp && comp.competitors || [];
-        if (cs.length < 2) continue;
-        const state = event.status && event.status.type && event.status.type.state;
-        if (state === "post") continue;
-        // Keep only fixtures whose kickoff belongs to today's Moscow calendar date.
-        const kickoffDate = new Intl.DateTimeFormat("en-CA", {
-          timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit"
-        }).format(kickoff).replace(/-/g, "");
-        if (kickoffDate !== dateKey) continue;
-        const home = cs.find(c => c.homeAway === "home") || cs[0];
-        const away = cs.find(c => c.homeAway === "away") || cs[1];
-        if (!fixtures.some(x => String(x.id) === String(event.id))) {
-          fixtures.push({ id: event.id, kickoff, league: league.name, home: teamName(home), away: teamName(away), state });
+  const moscowDate = date => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit" }).format(date).replace(/-/g, "");
+  const dateFromKey = key => new Date(Date.UTC(Number(key.slice(0, 4)), Number(key.slice(4, 6)) - 1, Number(key.slice(6, 8)), 12));
+  async function fixturesForDate(key) {
+    const fixtures = [];
+    for (const league of LEAGUES) {
+      try {
+        const board = await getJson(ESPN + "/" + league.id + "/scoreboard?dates=" + key + "&limit=100");
+        for (const event of board.events || []) {
+          const kickoff = new Date(event.date);
+          const cs = event.competitions && event.competitions[0] && event.competitions[0].competitors || [];
+          if (!Number.isFinite(kickoff.getTime()) || cs.length < 2 || moscowDate(kickoff) !== key) continue;
+          const state = event.status && event.status.type && event.status.type.state;
+          if (state === "post") continue;
+          const home = cs.find(x => x.homeAway === "home") || cs[0];
+          const away = cs.find(x => x.homeAway === "away") || cs[1];
+          if (!fixtures.some(x => String(x.id) === String(event.id))) fixtures.push({ id: event.id, kickoff, league: league.name, home: teamName(home), away: teamName(away), state });
         }
+      } catch (e) {
+        console.error("Schedule fetch failed", league.id, key, e);
+        failures.push({ league: league.name, error: String(e.message || e).slice(0, 180) });
       }
-    } catch (e) {
-      console.error("Schedule fetch failed", league.id, e);
-      failures.push({ league: league.name, error: String(e.message || e).slice(0, 180) });
+    }
+    return fixtures.sort((x, y) => x.kickoff - y.kickoff);
+  }
+  const todayKey = moscowDate(now);
+  let scheduleDateKey = todayKey;
+  let fixtures = await fixturesForDate(todayKey);
+  let nextFootballDay = false;
+  if (!fixtures.length) {
+    for (let offset = 1; offset <= 30 && !fixtures.length; offset++) {
+      const key = moscowDate(new Date(now.getTime() + offset * 86400000));
+      const found = await fixturesForDate(key);
+      if (found.length) { scheduleDateKey = key; fixtures = found; nextFootballDay = true; }
     }
   }
-
-  fixtures.sort((a, b) => a.kickoff - b.kickoff);
-  const dateFmt = new Intl.DateTimeFormat("ru-RU", {
-    timeZone: "Europe/Moscow", weekday: "long", day: "numeric", month: "long"
-  });
-  const timeFmt = new Intl.DateTimeFormat("ru-RU", {
-    timeZone: "Europe/Moscow", hour: "2-digit", minute: "2-digit", hour12: false
-  });
-  const heading = dateFmt.format(now);
-  const header = [
-    "⚽ МАТЧИ НА СЕГОДНЯ",
-    heading.charAt(0).toUpperCase() + heading.slice(1) + " · МСК",
-    "━━━━━━━━━━━━━━━━━━"
-  ];
-  if (!fixtures.length) {
-    header.push("", "Сегодня предстоящих матчей нет.");
-  }
-  if (failures.length) {
-    header.push("", "⚠️ Не удалось загрузить: " + failures.map(x => x.league).join(", "));
-  }
+  const dateFmt = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", weekday: "long", day: "numeric", month: "long" });
+  const timeFmt = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", hour: "2-digit", minute: "2-digit", hour12: false });
+  const heading = dateFmt.format(dateFromKey(scheduleDateKey));
+  const header = nextFootballDay
+    ? ["⚽ СЕГОДНЯ МАТЧЕЙ НЕТ", "", "Следующий футбольный день — " + heading + " · МСК", "━━━━━━━━━━━━━━━━━━"]
+    : ["⚽ МАТЧИ НА СЕГОДНЯ", heading.charAt(0).toUpperCase() + heading.slice(1) + " · МСК", "━━━━━━━━━━━━━━━━━━"];
+  if (!fixtures.length) header.push("", "В ближайшие 30 дней матчей не найдено.");
+  if (failures.length) header.push("", "⚠️ Не удалось загрузить некоторые турниры.");
   header.push("", "━━━━━━━━━━━━━━━━━━", "FOOTBALL LIVE");
   let messageId = await telegram(env, header.join("\n"));
-  if (fixtures.length) {
-    for (const match of fixtures) {
-      const liveLabel = match.state === "in" ? " 🔴 LIVE" : "";
-      const caption = [
-        competitionLabel(match.league),
-        "🕒 " + timeFmt.format(match.kickoff) + " · МСК" + liveLabel,
-        teamLabel(match.home, match.league) + " — " + teamLabel(match.away, match.league)
-      ].join("\n");
-      const sentId = await telegramMatch(env, caption);
-      if (!messageId) messageId = sentId;
-    }
+  for (const match of fixtures) {
+    const liveLabel = match.state === "in" ? " 🔴 LIVE" : "";
+    const caption = [competitionLabel(match.league), "🕒 " + timeFmt.format(match.kickoff) + " · МСК" + liveLabel, teamLabel(match.home) + " — " + teamLabel(match.away)].join("\n");
+    const sentId = await telegramMatch(env, caption);
+    if (!messageId) messageId = sentId;
   }
-  if (header.join("\n").length > 3900) throw new Error("Schedule message is too long");
-  return { messageId, matches: fixtures.length, leaguesWithErrors: failures.length, failures };
+  return { messageId, matches: fixtures.length, scheduleDate: scheduleDateKey, nextFootballDay, leaguesWithErrors: failures.length, failures };
 }
 
 async function processLeague(env, league) {
@@ -347,10 +328,18 @@ export class Poller {
   async alarm() {
     try {
       await poll(this.env);
+      const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
+      const get = type => parts.find(part => part.type === type).value;
+      const moscowDay = get("year") + get("month") + get("day");
+      const alreadyPublished = await this.ctx.storage.get("daily-schedule-day");
+      if (get("hour") === "12" && alreadyPublished !== moscowDay) {
+        const result = await publishSchedule(this.env);
+        await this.ctx.storage.put("daily-schedule-day", moscowDay);
+        console.log("Daily schedule published", result);
+      }
     } catch (error) {
       console.error("Poller alarm failed", error);
     } finally {
-      // Reschedule after the current cycle completes to prevent overlapping runs.
       await this.ctx.storage.setAlarm(Date.now() + 20000);
     }
   }
