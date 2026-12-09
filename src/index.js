@@ -1,0 +1,103 @@
+const LEAGUES = [
+  { id: "eng.1", name: "Англия · Премьер-лига" },
+  { id: "esp.1", name: "Испания · Ла Лига" },
+  { id: "ger.1", name: "Германия · Бундеслига" },
+  { id: "ita.1", name: "Италия · Серия А" },
+  { id: "fra.1", name: "Франция · Лига 1" },
+  { id: "uefa.champions", name: "Лига чемпионов" },
+  { id: "uefa.europa", name: "Лига Европы" }
+];
+const ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer";
+const json = (data, status = 200) => new Response(JSON.stringify(data, null, 2), { status, headers: { "content-type": "application/json; charset=utf-8" } });
+async function getJson(url) {
+  const r = await fetch(url, { headers: { "User-Agent": "FootballLive/0.1" } });
+  if (!r.ok) throw new Error("Source HTTP " + r.status + ": " + url);
+  return r.json();
+}
+const teamName = c => c && c.team && (c.team.displayName || c.team.name) || "Команда";
+const scoreOf = c => Number.isFinite(Number(c && c.score)) ? Number(c.score) : 0;
+const statusOf = e => e && e.status && e.status.type && (e.status.type.detail || e.status.type.shortDetail || e.status.type.name) || "Неизвестно";
+const minuteOf = p => { const c = p && p.clock && (p.clock.displayValue || p.clock.value); return c ? String(c).replace(/:00$/, "") : ""; };
+function goalPlays(s) {
+  for (const list of [s && s.scoringPlays, s && s.plays, s && s.commentary]) {
+    if (!Array.isArray(list)) continue;
+    const found = list.filter(p => {
+      const t = [p.text, p.type && p.type.text, p.type && p.type.name, p.shortText, p.scoringType && p.scoringType.name].filter(Boolean).join(" ").toLowerCase();
+      return /goal|гол|penalty scored|own goal/.test(t);
+    });
+    if (found.length) return found;
+  }
+  return [];
+}
+function scorerOf(p) {
+  const a = p && p.participants && p.participants[0] && p.participants[0].athlete;
+  return a && (a.displayName || a.fullName || a.name) || p && p.athlete && p.athlete.displayName || p && p.player && p.player.displayName || "Автор гола не указан";
+}
+const goalKey = (id, p) => id + ":goal:" + (p.id || p.uid || (minuteOf(p) + ":" + scorerOf(p)));
+async function telegram(env, text) {
+  if (!env.TG_BOT_TOKEN || !env.TG_CHANNEL_ID) throw new Error("Missing TG_BOT_TOKEN or TG_CHANNEL_ID");
+  const r = await fetch("https://api.telegram.org/bot" + env.TG_BOT_TOKEN + "/sendMessage", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: env.TG_CHANNEL_ID, text, disable_web_page_preview: true }) });
+  const d = await r.json();
+  if (!r.ok || !d.ok) throw new Error("Telegram error: " + (d.description || r.status));
+  return d.result && d.result.message_id || null;
+}
+async function processLeague(env, league) {
+  const board = await getJson(ESPN + "/" + league.id + "/scoreboard");
+  const events = board.events || [];
+  let checked = 0, published = 0;
+  for (const event of events) {
+    const comp = event.competitions && event.competitions[0];
+    const cs = comp && comp.competitors || [];
+    if (cs.length < 2) continue;
+    const home = cs.find(c => c.homeAway === "home") || cs[0];
+    const away = cs.find(c => c.homeAway === "away") || cs[1];
+    const id = String(event.id);
+    const hs = scoreOf(home), as = scoreOf(away);
+    await env.DB.prepare("INSERT INTO matches (event_id, league, home_team, away_team, home_score, away_score, status, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(event_id) DO UPDATE SET home_score=excluded.home_score, away_score=excluded.away_score, status=excluded.status, updated_at=excluded.updated_at").bind(id, league.name, teamName(home), teamName(away), hs, as, statusOf(event), new Date().toISOString()).run();
+    const state = event.status && event.status.type && event.status.type.state;
+    if (state !== "in" && state !== "post") continue;
+    const summary = await getJson(ESPN + "/" + league.id + "/summary?event=" + encodeURIComponent(id));
+    checked++;
+    for (const play of goalPlays(summary)) {
+      const key = goalKey(id, play);
+      const exists = await env.DB.prepare("SELECT event_key FROM published_events WHERE event_key = ?").bind(key).first();
+      if (exists) continue;
+      const minute = minuteOf(play);
+      const message = ["⚽ ГООООЛ!", "", "🏆 " + league.name, "⚔️ " + teamName(home) + " — " + teamName(away), "🔢 Счёт: " + hs + " : " + as, "⏱ " + (minute ? minute + "′" : "Гол"), "🥅 Автор: " + scorerOf(play), "", "FOOTBALL LIVE"].join("\n");
+      const messageId = await telegram(env, message);
+      await env.DB.prepare("INSERT INTO published_events (event_key, event_id, event_type, message_id, published_at) VALUES (?, ?, ?, ?, ?)").bind(key, id, "goal", messageId, new Date().toISOString()).run();
+      published++;
+    }
+  }
+  return { league: league.id, matches: events.length, summariesChecked: checked, goalsPublished: published };
+}
+async function poll(env) {
+  if (!env.DB) throw new Error("D1 binding DB is not configured");
+  const results = [];
+  for (const league of LEAGUES) {
+    try { results.push({ ...(await processLeague(env, league)), ok: true }); }
+    catch (e) { console.error("League poll failed", league.id, e); results.push({ league: league.id, ok: false, error: e.message }); }
+  }
+  return results;
+}
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname === "/health") return json({ ok: true, service: "Football Live", version: "0.1.0" });
+    if (url.pathname === "/leagues") return json(LEAGUES);
+    if (url.pathname === "/test-source") {
+      const results = [];
+      for (const league of LEAGUES) {
+        try { const d = await getJson(ESPN + "/" + league.id + "/scoreboard"); results.push({ league: league.id, ok: true, events: (d.events || []).length, sample: (d.events || []).slice(0, 2).map(e => ({ id: e.id, name: e.name, status: statusOf(e), competitors: (e.competitions && e.competitions[0] && e.competitions[0].competitors || []).map(c => ({ name: teamName(c), score: c.score })) })) }); }
+        catch (e) { results.push({ league: league.id, ok: false, error: e.message }); }
+      }
+      return json({ source: "ESPN unofficial public JSON", results });
+    }
+    if (url.pathname === "/run" && request.method === "POST") {
+      if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
+      return json({ results: await poll(env) });
+    }
+    return json({ service: "Football Live", status: "setup_required", endpoints: ["/health", "/leagues", "/test-source", "POST /run"] });
+  },
+  async scheduled(controller, env, ctx) { ctx.waitUntil(poll(env)); }
+};
