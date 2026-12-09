@@ -61,36 +61,41 @@ async function telegram(env, text) {
 
 async function publishSchedule(env) {
   const now = new Date();
-  const end = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
-  const ymd = d => d.toISOString().slice(0, 10).replace(/-/g, "");
-  const dateRange = ymd(now) + "-" + ymd(end);
   const fixtures = [];
   const failures = [];
+  const ymd = d => d.toISOString().slice(0, 10).replace(/-/g, "");
   for (const league of LEAGUES) {
     try {
-      const board = await getJson(ESPN + "/" + league.id + "/scoreboard?dates=" + dateRange + "&limit=100");
-      for (const event of board.events || []) {
-        const kickoff = new Date(event.date);
-        if (!Number.isFinite(kickoff.getTime()) || kickoff < now) continue;
-        const comp = event.competitions && event.competitions[0];
-        const cs = comp && comp.competitors || [];
-        if (cs.length < 2) continue;
-        const state = event.status && event.status.type && event.status.type.state;
-        if (state === "in" || state === "post") continue;
-        const home = cs.find(c => c.homeAway === "home") || cs[0];
-        const away = cs.find(c => c.homeAway === "away") || cs[1];
-        fixtures.push({ kickoff, league: league.name, home: teamName(home), away: teamName(away) });
+      // ESPN's scoreboard range parameter is inconsistent across competitions.
+      // Query each calendar day separately so one rejected range cannot break all leagues.
+      for (let offset = 0; offset < 8; offset++) {
+        const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + offset));
+        const board = await getJson(ESPN + "/" + league.id + "/scoreboard?dates=" + ymd(day) + "&limit=100");
+        for (const event of board.events || []) {
+          const kickoff = new Date(event.date);
+          if (!Number.isFinite(kickoff.getTime()) || kickoff < now) continue;
+          const comp = event.competitions && event.competitions[0];
+          const cs = comp && comp.competitors || [];
+          if (cs.length < 2) continue;
+          const state = event.status && event.status.type && event.status.type.state;
+          if (state === "in" || state === "post") continue;
+          const home = cs.find(c => c.homeAway === "home") || cs[0];
+          const away = cs.find(c => c.homeAway === "away") || cs[1];
+          if (!fixtures.some(x => String(x.id) === String(event.id))) {
+            fixtures.push({ id: event.id, kickoff, league: league.name, home: teamName(home), away: teamName(away) });
+          }
+        }
       }
     } catch (e) {
       console.error("Schedule fetch failed", league.id, e);
-      failures.push(league.name);
+      failures.push({ league: league.name, error: String(e.message || e).slice(0, 180) });
     }
   }
   fixtures.sort((a, b) => a.kickoff - b.kickoff);
   const selected = fixtures.slice(0, 35);
   const dateFmt = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Amsterdam", weekday: "long", day: "numeric", month: "long" });
   const timeFmt = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Amsterdam", hour: "2-digit", minute: "2-digit", hour12: false });
-  const lines = ["📅 БЛИЖАЙШИЕ МАТЧИ", "Расписание на 7 дней · время Амстердам", ""];
+  const lines = ["📅 БЛИЖАЙШИЕ МАТЧИ", "Расписание на 8 дней · время Амстердам", ""];
   let lastDay = "";
   for (const match of selected) {
     const day = dateFmt.format(match.kickoff);
@@ -101,13 +106,13 @@ async function publishSchedule(env) {
     lines.push(timeFmt.format(match.kickoff) + "  " + match.home + " — " + match.away);
     lines.push("   " + match.league);
   }
-  if (!selected.length) lines.push("На ближайшие 7 дней предстоящих матчей не найдено.");
-  if (failures.length) lines.push("", "⚠️ Не удалось получить данные: " + failures.join(", "));
+  if (!selected.length) lines.push("На ближайшие дни предстоящих матчей не найдено.");
+  if (failures.length) lines.push("", "⚠️ Не удалось получить данные по турнирам: " + failures.map(x => x.league).join(", "));
   lines.push("", "FOOTBALL LIVE");
   const message = lines.join("\n");
   if (message.length > 3900) throw new Error("Schedule message is too long: " + message.length);
   const messageId = await telegram(env, message);
-  return { messageId, matches: selected.length, leaguesWithErrors: failures.length };
+  return { messageId, matches: selected.length, leaguesWithErrors: failures.length, failures };
 }
 
 async function processLeague(env, league) {
