@@ -89,12 +89,10 @@ async function publishFootballNews(env) {
     if (exists) continue;
     const summary = newsSummary(item.description, item.title);
     const message = [
-      "📰 <b>ФУТБОЛЬНЫЕ НОВОСТИ</b>",
-      "",
       "<b>" + escapeHtml(item.title) + "</b>",
       summary ? "\n" + escapeHtml(summary) : "",
       "",
-      "<i>FOOTBALL LIVE</i>"
+      '<i><a href="https://t.me/LiveScoreFB">FOOTBALL LIVE</a></i>'
     ].join("\n");
     const messageId = await telegram(env, message);
     await env.DB.prepare(
@@ -360,7 +358,7 @@ async function publishSchedule(env) {
   if (failures.length) header.push("", "⚠️ Не удалось загрузить некоторые турниры.");
 
   // Keep the daily schedule in one Telegram post whenever it fits the 4096-character limit.
-  const footer = ["", "━━━━━━━━━━━━━━━━━━", "FOOTBALL LIVE"].join("\n");
+  const footer = ["", "━━━━━━━━━━━━━━━━━━", '<a href="https://t.me/LiveScoreFB">FOOTBALL LIVE</a>'].join("\n");
   const intro = header.join("\n");
   const blocks = fixtures.map(match => {
     const liveLabel = match.state === "in" ? " 🔴 LIVE" : "";
