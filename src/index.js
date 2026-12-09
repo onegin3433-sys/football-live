@@ -18,30 +18,32 @@ async function getJson(url) {
 const teamName = c => c && c.team && (c.team.displayName || c.team.name) || "Команда";
 const scoreOf = c => Number.isFinite(Number(c && c.score)) ? Number(c.score) : 0;
 const statusOf = e => e && e.status && e.status.type && (e.status.type.detail || e.status.type.shortDetail || e.status.type.name) || "Неизвестно";
+// Accept only events whose ESPN UID belongs to the exact requested league.
+function isExpectedLeagueEvent(event, board) {
+  const leagueId = board && board.leagues && board.leagues[0] && board.leagues[0].id;
+  return !!(leagueId && event && typeof event.uid === "string" && event.uid.includes("~l:" + leagueId + "~"));
+}
 const minuteOf = p => { const raw = p && (p.clock && (typeof p.clock === "string" ? p.clock : p.clock.displayValue || p.clock.value) || p.displayClock || p.minute); return raw ? String(raw).replace(/:00$/, "").replace(/\u0027$/, "") : ""; };
 function goalPlays(summary, competition) {
-  const isGoal = p => {
-    if (!p || p.shootout) return false;
-    const text = [
-      p.text, p.type && p.type.text, p.type && p.type.name,
-      p.shortText, p.scoringType && p.scoringType.name,
-      p.description, p.commentary
-    ].filter(Boolean).join(" ").toLowerCase();
-    // Never trust scoringPlay alone: feeds can flag non-goal events incorrectly.
-    return /\bgoal\b|\bown goal\b|\bpenalty scored\b|гол|автогол|пенальти забит/i.test(text);
+  // Do not treat generic commentary ("goal kick", missed chances, etc.) as a goal.
+  // ESPN must explicitly mark the event as a scoring play and provide a positive score value.
+  const isConfirmedGoal = play => {
+    if (!play || play.shootout === true || play.scoringPlay !== true) return false;
+    const type = String(
+      play.type && (play.type.text || play.type.name) ||
+      play.scoringType && (play.scoringType.text || play.scoringType.name) || ""
+    ).trim().toLowerCase();
+    const explicitGoalType = /^(goal|own goal|penalty scored|penalty goal)$/.test(type);
+    const scoreValue = Number(play.scoreValue);
+    return explicitGoalType && Number.isFinite(scoreValue) && scoreValue > 0;
   };
-
   const details = competition && Array.isArray(competition.details) ? competition.details : [];
-  const fromDetails = details.filter(isGoal);
+  const fromDetails = details.filter(isConfirmedGoal);
   if (fromDetails.length) return fromDetails;
-
-  const keyEvents = summary && Array.isArray(summary.keyEvents) ? summary.keyEvents : [];
-  const fromKeyEvents = keyEvents.filter(isGoal);
-  if (fromKeyEvents.length) return fromKeyEvents;
-
-  for (const list of [summary && summary.scoringPlays, summary && summary.plays, summary && summary.commentary]) {
-    if (!Array.isArray(list)) continue;
-    const found = list.filter(isGoal);
+  const competitions = summary && summary.header && Array.isArray(summary.header.competitions)
+    ? summary.header.competitions : [];
+  for (const item of competitions) {
+    const found = (Array.isArray(item.details) ? item.details : []).filter(isConfirmedGoal);
     if (found.length) return found;
   }
   return [];
@@ -179,6 +181,7 @@ async function publishSchedule(env) {
       try {
         const board = await getJson(ESPN + "/" + league.id + "/scoreboard?dates=" + key + "&limit=100");
         for (const event of board.events || []) {
+          if (!isExpectedLeagueEvent(event, board)) continue;
           const kickoff = new Date(event.date);
           const cs = event.competitions && event.competitions[0] && event.competitions[0].competitors || [];
           if (!Number.isFinite(kickoff.getTime()) || cs.length < 2 || moscowDate(kickoff) !== key) continue;
@@ -249,6 +252,7 @@ async function processLeague(env, league) {
   let checked = 0, published = 0, finalsPublished = 0;
 
   for (const event of events) {
+    if (!isExpectedLeagueEvent(event, board)) continue;
     const comp = event.competitions && event.competitions[0];
     const cs = comp && comp.competitors || [];
     if (cs.length < 2) continue;
