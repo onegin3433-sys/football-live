@@ -99,7 +99,7 @@ function scorerOf(p) {
     p && p.player && p.player.displayName ||
     "Автор гола не указан";
 }
-const goalKey = (id, p) => id + ":goal:" + (p.id || p.uid || (minuteOf(p) + ":" + scorerOf(p)));
+const goalKey = (id, p, index) => id + ":goal:" + (p.id || p.uid || (minuteOf(p) + ":" + String((p.teamId || (p.team && p.team.id) || p.homeAway || "unknown")) + ":" + index));
 function competitionLabel(name) {
   const icons = {
     "Англия · Премьер-лига": "🇬🇧",
@@ -154,6 +154,18 @@ function escapeHtml(value) {
 }
 async function telegramMatch(env, caption) {
   return telegram(env, caption);
+}
+async function telegramEdit(env, messageId, text) {
+  const r = await fetch("https://api.telegram.org/bot" + env.TG_BOT_TOKEN + "/editMessageText", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ chat_id: env.TG_CHANNEL_ID, message_id: messageId, text, parse_mode: "HTML", disable_web_page_preview: true })
+  });
+  const data = await r.json();
+  if (!r.ok || !data.ok) {
+    if (data.description && /message is not modified/i.test(data.description)) return;
+    throw new Error("Telegram edit error: " + (data.description || r.status));
+  }
+  return data.result && data.result.message_id || messageId;
 }
 
 async function publishSchedule(env) {
@@ -255,46 +267,16 @@ async function processLeague(env, league) {
 
     // First sighting is a baseline: don't flood the channel with goals scored before setup.
     if (firstSeen) {
-      for (const play of goals) {
-        const key = goalKey(id, play);
-        await env.DB.prepare("INSERT OR IGNORE INTO published_events (event_key, event_id, event_type, message_id, published_at) VALUES (?, ?, 'baseline', NULL, ?)").bind(key, id, new Date().toISOString()).run();
-      }
-      continue;
-    }
-
-    // Announce kickoff only when ESPN reports a pre-game -> live transition.
-    if (state === "in" && previousState === "pre") {
-      const startKey = id + ":start";
-      const sentStart = await env.DB.prepare("SELECT event_key FROM published_events WHERE event_key = ?").bind(startKey).first();
-      if (!sentStart) {
-        const homeLineup = lineupBlock(teamName(home), lineupFor(summary, home));
-        const awayLineup = lineupBlock(teamName(away), lineupFor(summary, away));
-        const lineups = homeLineup && awayLineup ? ["", "📋 <b>СТАРТОВЫЕ СОСТАВЫ</b>", homeLineup, "", awayLineup] : [];
-        const startMessage = ["🚀 <b>МАТЧ НАЧАЛСЯ!</b>", "", competitionLabel(league.name), teamLabel(teamName(home)) + " — " + teamLabel(teamName(away)), "⚽ Счёт: <b>" + hs + " : " + as + "</b>", ...lineups, "", matchHashtag(teamName(home), teamName(away)) + " " + leagueHashtag(league.name)].join("\n");
-        const messageId = await telegramMatch(env, startMessage);
-        await env.DB.prepare("INSERT INTO published_events (event_key, event_id, event_type, message_id, published_at) VALUES (?, ?, 'start', ?, ?)").bind(startKey, id, messageId, new Date().toISOString()).run();
-      }
-    }
-
-    // Only announce a full-time result on the actual live -> finished transition.
-    if (state === "post" && previousState === "in") {
-      const finalKey = id + ":final";
-      const sent = await env.DB.prepare("SELECT event_key FROM published_events WHERE event_key = ?").bind(finalKey).first();
-      if (!sent) {
-        const finalMessage = ["🏁 <b>МАТЧ ОКОНЧЕН</b>", "", competitionLabel(league.name), teamLabel(teamName(home)) + " — " + teamLabel(teamName(away)), "🔢 Итоговый счёт: <b>" + hs + " : " + as + "</b>", matchHashtag(teamName(home), teamName(away)) + " " + leagueHashtag(league.name)].join("\n");
-        const messageId = await telegramMatch(env, finalMessage);
-        await env.DB.prepare("INSERT INTO published_events (event_key, event_id, event_type, message_id, published_at) VALUES (?, ?, 'final', ?, ?)").bind(finalKey, id, messageId, new Date().toISOString()).run();
-      }
-    }
-
-    for (const play of goals) {
-      const key = goalKey(id, play);
-      const exists = await env.DB.prepare("SELECT event_key FROM published_events WHERE event_key = ?").bind(key).first();
-      if (exists) continue;
+      for (let goalIndex = 0; goalIndex < goals.length; goalIndex++) {
+      const play = goals[goalIndex];
+      const key = goalKey(id, play, goalIndex);
       const minute = minuteOf(play);
       const scorer = scorerOf(play);
-      // A goal alert must have a real scorer and a non-zero scoreboard.
-      if (hs + as <= 0 || !scorer || scorer === "Автор гола не указан") continue;
+      const hasScorer = !!scorer && scorer !== "Автор гола не указан";
+
+      // A confirmed goal must have a non-zero scoreboard. The scorer may arrive later.
+      if (hs + as <= 0) continue;
+
       const involvedTeam = play && (play.team || (play.participants && play.participants[0] && play.participants[0].team));
       const involvedTeamId = String((play && (play.teamId || (play.team && play.team.id))) || (involvedTeam && involvedTeam.id) || "");
       const scoringTeamName = involvedTeam && (involvedTeam.displayName || involvedTeam.name) ||
@@ -308,11 +290,22 @@ async function processLeague(env, league) {
         teamLabel(teamName(home)) + " — " + teamLabel(teamName(away)),
         "Счёт " + hs + " : " + as,
         "⏱ " + escapeHtml(minute ? minute + "′" : "Гол"),
-        "🥅 Забил: " + escapeHtml(scorer),
+        hasScorer ? "🥅 Забил: " + escapeHtml(scorer) : "🥅 Автор гола уточняется",
         matchHashtag(teamName(home), teamName(away)) + " " + leagueHashtag(league.name)
       ].join("\n");
+
+      const exists = await env.DB.prepare("SELECT event_key, event_type, message_id FROM published_events WHERE event_key = ?").bind(key).first();
+      if (exists) {
+        // Replace the placeholder in the original channel post once ESPN reveals the scorer.
+        if (exists.event_type === "goal_pending" && exists.message_id && hasScorer) {
+          await telegramEdit(env, exists.message_id, message);
+          await env.DB.prepare("UPDATE published_events SET event_type = 'goal' WHERE event_key = ?").bind(key).run();
+        }
+        continue;
+      }
+
       const messageId = await telegramMatch(env, message);
-      await env.DB.prepare("INSERT INTO published_events (event_key, event_id, event_type, message_id, published_at) VALUES (?, ?, ?, ?, ?)").bind(key, id, "goal", messageId, new Date().toISOString()).run();
+      await env.DB.prepare("INSERT INTO published_events (event_key, event_id, event_type, message_id, published_at) VALUES (?, ?, ?, ?, ?)").bind(key, id, hasScorer ? "goal" : "goal_pending", messageId, new Date().toISOString()).run();
       published++;
     }
   }
