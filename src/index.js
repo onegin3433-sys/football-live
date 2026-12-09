@@ -8,6 +8,103 @@ const LEAGUES = [
   { id: "uefa.europa", name: "Лига Европы" }
 ];
 const ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer";
+
+// Russian football news feeds. Links are retained only for internal deduplication;
+// Telegram posts intentionally contain no source URL.
+const NEWS_FEEDS = [
+  "https://www.championat.com/rss/news/football/",
+  "https://www.sports.ru/rss/rubric.xml?s=208"
+];
+function decodeXml(value) {
+  return String(value || "")
+    .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, "$1")
+    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+    .replace(/&#(\\d+);/g, (_, n) => String.fromCodePoint(Number(n)));
+}
+function cleanNewsText(value) {
+  return decodeXml(value).replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim();
+}
+function parseNewsFeed(xml) {
+  const items = [];
+  const matches = String(xml || "").match(/<item(?:\\s[^>]*)?>[\\s\\S]*?<\\/item>/gi) || [];
+  for (const raw of matches) {
+    const field = name => {
+      const match = raw.match(new RegExp("<" + name + "(?:\\\\s[^>]*)?>([\\s\\S]*?)<\\/" + name + ">", "i"));
+      return match ? decodeXml(match[1]) : "";
+    };
+    const title = cleanNewsText(field("title"));
+    const description = cleanNewsText(field("description") || field("content:encoded"));
+    const link = cleanNewsText(field("link"));
+    const guid = cleanNewsText(field("guid")) || link || title;
+    const date = Date.parse(field("pubDate") || field("dc:date") || "");
+    if (title && guid) items.push({ title, description, guid, link, publishedAt: Number.isFinite(date) ? date : Date.now() });
+  }
+  return items;
+}
+function newsDayKey(date = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
+}
+function newsSummary(description, title) {
+  let text = description.replace(/https?:\\/\\/\\S+/g, "").trim();
+  if (!text || text.toLowerCase() === title.toLowerCase()) return "";
+  text = text.replace(/^(читать далее|подробнее)\\s*/i, "");
+  const sentences = text.split(/(?<=[.!?])\\s+/).filter(Boolean);
+  return (sentences.slice(0, 2).join(" ") || text).slice(0, 420).trim();
+}
+async function publishFootballNews(env) {
+  const today = newsDayKey();
+  const count = await env.DB.prepare("SELECT COUNT(*) AS total FROM news_posts WHERE day_key = ?").bind(today).first();
+  let remaining = Math.max(0, 7 - Number(count && count.total || 0));
+  if (!remaining) return { published: 0, reason: "daily_limit" };
+
+  const collected = [];
+  for (const url of NEWS_FEEDS) {
+    try {
+      const response = await fetch(url, { headers: { "User-Agent": "FootballLive/0.1", "Accept": "application/rss+xml, application/xml, text/xml" } });
+      if (!response.ok) throw new Error("RSS HTTP " + response.status);
+      const xml = await response.text();
+      collected.push(...parseNewsFeed(xml));
+    } catch (error) {
+      console.error("Football news feed failed", url, error);
+    }
+  }
+
+  const cutoff = Date.now() - 36 * 60 * 60 * 1000;
+  const seenTitles = new Set();
+  const candidates = collected
+    .filter(item => item.publishedAt <= Date.now() + 5 * 60 * 1000 && item.publishedAt >= cutoff)
+    .sort((a, b) => b.publishedAt - a.publishedAt)
+    .filter(item => {
+      const titleKey = item.title.toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, "");
+      if (seenTitles.has(titleKey)) return false;
+      seenTitles.add(titleKey);
+      return true;
+    });
+
+  let published = 0;
+  for (const item of candidates) {
+    if (published >= Math.min(remaining, 2)) break; // At most two news posts per quiet window.
+    const exists = await env.DB.prepare("SELECT news_key FROM news_posts WHERE news_key = ?").bind(item.guid).first();
+    if (exists) continue;
+    const summary = newsSummary(item.description, item.title);
+    const message = [
+      "📰 <b>ФУТБОЛЬНЫЕ НОВОСТИ</b>",
+      "",
+      "<b>" + escapeHtml(item.title) + "</b>",
+      summary ? "\\n" + escapeHtml(summary) : "",
+      "",
+      "<i>FOOTBALL LIVE</i>"
+    ].join("\\n");
+    const messageId = await telegram(env, message);
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO news_posts (news_key, title, day_key, message_id, published_at) VALUES (?, ?, ?, ?, ?)"
+    ).bind(item.guid, item.title, today, messageId, new Date().toISOString()).run();
+    published++;
+  }
+  return { published, available: candidates.length };
+}
+
 // Manual schedule publication trigger.
 const json = (data, status = 200) => new Response(JSON.stringify(data, null, 2), { status, headers: { "content-type": "application/json; charset=utf-8" } });
 async function getJson(url) {
@@ -564,6 +661,18 @@ export class Poller {
       const hasLiveMatches = results.some(result => result.ok && result.liveMatches > 0);
       const intervalSeconds = hasLiveMatches ? 10 : 20;
       await this.ctx.storage.put("poll-interval-seconds", intervalSeconds);
+
+      // News are published only in quiet windows, never over live match alerts.
+      const lastNewsCheck = await this.ctx.storage.get("last-news-check") || 0;
+      if (!hasLiveMatches && Date.now() - lastNewsCheck >= 15 * 60 * 1000) {
+        await this.ctx.storage.put("last-news-check", Date.now());
+        try {
+          const newsResult = await publishFootballNews(this.env);
+          if (newsResult.published) console.log("Football news published", newsResult);
+        } catch (newsError) {
+          console.error("Football news publication failed", newsError);
+        }
+      }
       const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
       const get = type => parts.find(part => part.type === type).value;
       const moscowDay = get("year") + get("month") + get("day");
