@@ -34,8 +34,28 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
+      - name: Configure Telegram Worker secrets
+        run: |
+          printf '%s' "$TG_BOT_TOKEN" | npx wrangler secret put TG_BOT_TOKEN
+          printf '%s' "$TG_CHANNEL_ID" | npx wrangler secret put TG_CHANNEL_ID
+          printf '%s' "$ADMIN_KEY" | npx wrangler secret put ADMIN_KEY
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHANNEL_ID: ${{ secrets.TG_CHANNEL_ID }}
+          ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
+
       - name: Deploy Worker
         run: npx wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Start live polling
+        run: |
+          curl --fail-with-body --silent --show-error \
+            -X POST "https://football-live.onegin343.workers.dev/start" \
+            -H "Authorization: Bearer $ADMIN_KEY"
+        env:
+          ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
