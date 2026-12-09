@@ -199,6 +199,17 @@ async function processLeague(env, league) {
       continue;
     }
 
+    // Announce kickoff only when ESPN reports a pre-game -> live transition.
+    if (state === "in" && previousState === "pre") {
+      const startKey = id + ":start";
+      const sentStart = await env.DB.prepare("SELECT event_key FROM published_events WHERE event_key = ?").bind(startKey).first();
+      if (!sentStart) {
+        const startMessage = ["🚀 <b>МАТЧ НАЧАЛСЯ!</b>", "", competitionLabel(league.name), teamLabel(teamName(home), league.name) + " — " + teamLabel(teamName(away), league.name), "⚽ Счёт: <b>" + hs + " : " + as + "</b>", "", "FOOTBALL LIVE"].join("\\n");
+        const messageId = await telegramMatch(env, startMessage);
+        await env.DB.prepare("INSERT INTO published_events (event_key, event_id, event_type, message_id, published_at) VALUES (?, ?, 'start', ?, ?)").bind(startKey, id, messageId, new Date().toISOString()).run();
+      }
+    }
+
     // Only announce a full-time result on the actual live -> finished transition.
     if (state === "post" && previousState === "in") {
       const finalKey = id + ":final";
