@@ -78,16 +78,26 @@ const CLUB_EMOJI = [
   [/^(?:bodo glimt|molde|rosenborg)$/i, "🇳🇴"],
   [/^(?:sporting lisbon|sporting clube de portugal)$/i, "🇵🇹"]
 ];
-function clubEmoji(name) {
+const LEAGUE_COUNTRY_FLAG = {
+  "Англия · Премьер-лига": "🇬🇧",
+  "Испания · Ла Лига": "🇪🇸",
+  "Германия · Бундеслига": "🇩🇪",
+  "Италия · Серия А": "🇮🇹",
+  "Франция · Лига 1": "🇫🇷"
+};
+function clubEmoji(name, leagueName) {
   const normalized = String(name || "").trim()
     .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-    .replace(/\bfc\b|\bafc\b|\bcf\b/gi, "")
-    .replace(/[^a-z0-9 ]/gi, " ").replace(/\s+/g, " ").trim();
+    .toLowerCase()
+    .replace(/\b(?:fc|afc|cf|sc|ac|as|sv|vfb|rb)\b/g, " ")
+    .replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
   const entry = CLUB_EMOJI.find(([pattern]) => pattern.test(normalized));
-  return entry ? entry[1] : "⚽";
+  // Domestic competitions provide a reliable country for every participating club,
+  // including promoted clubs and teams not yet present in the alias list.
+  return entry ? entry[1] : (LEAGUE_COUNTRY_FLAG[leagueName] || "⚽");
 }
-function teamLabel(name) {
-  return clubEmoji(name) + " <b>" + escapeHtml(name) + "</b>";
+function teamLabel(name, leagueName) {
+  return clubEmoji(name, leagueName) + " <b>" + escapeHtml(name) + "</b>";
 }
 async function telegram(env, text) {
   if (!env.TG_BOT_TOKEN || !env.TG_CHANNEL_ID) throw new Error("Missing TG_BOT_TOKEN or TG_CHANNEL_ID");
@@ -180,7 +190,7 @@ async function publishSchedule(env) {
       const caption = [
         "🏆 <b>" + escapeHtml(match.league) + "</b>",
         "🕒 " + timeFmt.format(match.kickoff) + " · МСК" + liveLabel,
-        teamLabel(match.home) + " — " + teamLabel(match.away)
+        teamLabel(match.home, match.league) + " — " + teamLabel(match.away, match.league)
       ].join("\n");
       const sentId = await telegramMatch(env, caption);
       if (!messageId) messageId = sentId;
@@ -226,7 +236,7 @@ async function processLeague(env, league) {
       const finalKey = id + ":final";
       const sent = await env.DB.prepare("SELECT event_key FROM published_events WHERE event_key = ?").bind(finalKey).first();
       if (!sent) {
-        const finalMessage = ["🏁 <b>МАТЧ ОКОНЧЕН</b>", "", "🏆 <b>" + escapeHtml(league.name) + "</b>", teamLabel(teamName(home)) + " — " + teamLabel(teamName(away)), "🔢 Итоговый счёт: <b>" + hs + " : " + as + "</b>", "", "FOOTBALL LIVE"].join("\n");
+        const finalMessage = ["🏁 <b>МАТЧ ОКОНЧЕН</b>", "", "🏆 <b>" + escapeHtml(league.name) + "</b>", teamLabel(teamName(home), league.name) + " — " + teamLabel(teamName(away), league.name), "🔢 Итоговый счёт: <b>" + hs + " : " + as + "</b>", "", "FOOTBALL LIVE"].join("\n");
         const messageId = await telegramMatch(env, finalMessage);
         await env.DB.prepare("INSERT INTO published_events (event_key, event_id, event_type, message_id, published_at) VALUES (?, ?, 'final', ?, ?)").bind(finalKey, id, messageId, new Date().toISOString()).run();
       }
@@ -237,7 +247,7 @@ async function processLeague(env, league) {
       const exists = await env.DB.prepare("SELECT event_key FROM published_events WHERE event_key = ?").bind(key).first();
       if (exists) continue;
       const minute = minuteOf(play);
-      const message = ["⚽ <b>ГООООЛ!</b>", "", "🏆 <b>" + escapeHtml(league.name) + "</b>", teamLabel(teamName(home)) + " — " + teamLabel(teamName(away)), "🔢 Счёт: <b>" + hs + " : " + as + "</b>", "⏱ " + escapeHtml(minute ? minute + "′" : "Гол"), "🥅 Автор: " + escapeHtml(scorerOf(play)), "", "FOOTBALL LIVE"].join("\n");
+      const message = ["⚽ <b>ГООООЛ!</b>", "", "🏆 <b>" + escapeHtml(league.name) + "</b>", teamLabel(teamName(home), league.name) + " — " + teamLabel(teamName(away), league.name), "🔢 Счёт: <b>" + hs + " : " + as + "</b>", "⏱ " + escapeHtml(minute ? minute + "′" : "Гол"), "🥅 Автор: " + escapeHtml(scorerOf(play)), "", "FOOTBALL LIVE"].join("\n");
       const messageId = await telegramMatch(env, message);
       await env.DB.prepare("INSERT INTO published_events (event_key, event_id, event_type, message_id, published_at) VALUES (?, ?, ?, ?, ?)").bind(key, id, "goal", messageId, new Date().toISOString()).run();
       published++;
