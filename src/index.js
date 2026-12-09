@@ -17,21 +17,38 @@ async function getJson(url) {
 const teamName = c => c && c.team && (c.team.displayName || c.team.name) || "Команда";
 const scoreOf = c => Number.isFinite(Number(c && c.score)) ? Number(c.score) : 0;
 const statusOf = e => e && e.status && e.status.type && (e.status.type.detail || e.status.type.shortDetail || e.status.type.name) || "Неизвестно";
-const minuteOf = p => { const c = p && p.clock && (p.clock.displayValue || p.clock.value); return c ? String(c).replace(/:00$/, "") : ""; };
-function goalPlays(s) {
-  for (const list of [s && s.scoringPlays, s && s.plays, s && s.commentary]) {
+const minuteOf = p => { const c = p && (p.clock && (p.clock.displayValue || p.clock.value) || p.displayClock || p.minute); return c ? String(c).replace(/:00$/, "").replace(/\u0027$/, "") : ""; };
+function goalPlays(summary, competition) {
+  // Soccer scoreboard embeds a compact event list in competitions[].details.
+  const details = competition && Array.isArray(competition.details) ? competition.details : [];
+  const fromDetails = details.filter(p => p.scoringPlay === true && !p.shootout);
+  if (fromDetails.length) return fromDetails;
+
+  // Soccer summaries use keyEvents (not the American-football scoringPlays field).
+  const keyEvents = summary && Array.isArray(summary.keyEvents) ? summary.keyEvents : [];
+  const fromKeyEvents = keyEvents.filter(p => p.scoringPlay === true && !p.shootout);
+  if (fromKeyEvents.length) return fromKeyEvents;
+
+  // Defensive fallbacks for alternate ESPN payload shapes.
+  for (const list of [summary && summary.scoringPlays, summary && summary.plays, summary && summary.commentary]) {
     if (!Array.isArray(list)) continue;
     const found = list.filter(p => {
       const t = [p.text, p.type && p.type.text, p.type && p.type.name, p.shortText, p.scoringType && p.scoringType.name].filter(Boolean).join(" ").toLowerCase();
-      return /goal|гол|penalty scored|own goal/.test(t);
+      return p.scoringPlay === true || /goal|гол|penalty scored|own goal/.test(t);
     });
     if (found.length) return found;
   }
   return [];
 }
 function scorerOf(p) {
-  const a = p && p.participants && p.participants[0] && p.participants[0].athlete;
-  return a && (a.displayName || a.fullName || a.name) || p && p.athlete && p.athlete.displayName || p && p.player && p.player.displayName || "Автор гола не указан";
+  const participant = p && p.participants && p.participants[0];
+  const a = participant && participant.athlete;
+  const involved = p && p.athletesInvolved && p.athletesInvolved[0];
+  return a && (a.displayName || a.fullName || a.name) ||
+    involved && (involved.displayName || involved.fullName || involved.name || involved.shortName) ||
+    p && p.athlete && (p.athlete.displayName || p.athlete.fullName) ||
+    p && p.player && p.player.displayName ||
+    "Автор гола не указан";
 }
 const goalKey = (id, p) => id + ":goal:" + (p.id || p.uid || (minuteOf(p) + ":" + scorerOf(p)));
 async function telegram(env, text) {
@@ -58,7 +75,7 @@ async function processLeague(env, league) {
     if (state !== "in" && state !== "post") continue;
     const summary = await getJson(ESPN + "/" + league.id + "/summary?event=" + encodeURIComponent(id));
     checked++;
-    for (const play of goalPlays(summary)) {
+    for (const play of goalPlays(summary, comp)) {
       const key = goalKey(id, play);
       const exists = await env.DB.prepare("SELECT event_key FROM published_events WHERE event_key = ?").bind(key).first();
       if (exists) continue;
