@@ -142,15 +142,33 @@ async function publishSchedule(env) {
     : ["⚽ МАТЧИ НА СЕГОДНЯ", heading.charAt(0).toUpperCase() + heading.slice(1) + " · МСК", "━━━━━━━━━━━━━━━━━━"];
   if (!fixtures.length) header.push("", "В ближайшие 30 дней матчей не найдено.");
   if (failures.length) header.push("", "⚠️ Не удалось загрузить некоторые турниры.");
-  header.push("", "━━━━━━━━━━━━━━━━━━", "FOOTBALL LIVE");
-  let messageId = await telegram(env, header.join("\n"));
-  for (const match of fixtures) {
+
+  // Keep the daily schedule in one Telegram post whenever it fits the 4096-character limit.
+  const footer = ["", "━━━━━━━━━━━━━━━━━━", "FOOTBALL LIVE"].join("\n");
+  const intro = header.join("\n");
+  const blocks = fixtures.map(match => {
     const liveLabel = match.state === "in" ? " 🔴 LIVE" : "";
-    const caption = [competitionLabel(match.league), "🕒 " + timeFmt.format(match.kickoff) + " · МСК" + liveLabel, teamLabel(match.home) + " — " + teamLabel(match.away), matchHashtag(match.home, match.away)].join("\n");
-    const sentId = await telegramMatch(env, caption);
+    return [competitionLabel(match.league), "🕒 " + timeFmt.format(match.kickoff) + " · МСК" + liveLabel, teamLabel(match.home) + " — " + teamLabel(match.away), matchHashtag(match.home, match.away)].join("\n");
+  });
+  const messages = [];
+  let current = intro;
+  for (const block of blocks) {
+    const addition = (current ? "\n\n" : "") + block;
+    if (current.length + addition.length + footer.length > 3900 && current !== intro) {
+      messages.push(current);
+      current = "⚽ ПРОДОЛЖЕНИЕ РАСПИСАНИЯ\n\n" + block;
+    } else {
+      current += addition;
+    }
+  }
+  messages.push(current + footer);
+
+  let messageId = null;
+  for (const message of messages) {
+    const sentId = await telegram(env, message);
     if (!messageId) messageId = sentId;
   }
-  return { messageId, matches: fixtures.length, scheduleDate: scheduleDateKey, nextFootballDay, leaguesWithErrors: failures.length, failures };
+  return { messageId, messages: messages.length, matches: fixtures.length, scheduleDate: scheduleDateKey, nextFootballDay, leaguesWithErrors: failures.length, failures };
 }
 
 async function processLeague(env, league) {
