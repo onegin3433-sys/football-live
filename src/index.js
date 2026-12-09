@@ -96,7 +96,7 @@ async function telegram(env, text) {
   let result = await send(text);
   if (!result.response.ok || !result.data.ok) {
     // If Telegram cannot render custom emoji for this bot, retain the post as readable HTML text.
-    const plainFallback = text.replace(/<tg-emoji[^>]*>(.*?)<\\/tg-emoji>/g, "$1");
+    const plainFallback = text.replace(/<tg-emoji[^>]*>(.*?)<\/tg-emoji>/g, "$1");
     if (plainFallback !== text) result = await send(plainFallback);
   }
   if (!result.response.ok || !result.data.ok) throw new Error("Telegram error: " + (result.data.description || result.response.status));
