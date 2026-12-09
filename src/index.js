@@ -246,11 +246,13 @@ async function publishSchedule(env) {
 async function processLeague(env, league) {
   const board = await getJson(ESPN + "/" + league.id + "/scoreboard");
   const events = board.events || [];
-  let checked = 0, published = 0;
+  let checked = 0, published = 0, finalsPublished = 0;
+
   for (const event of events) {
     const comp = event.competitions && event.competitions[0];
     const cs = comp && comp.competitors || [];
     if (cs.length < 2) continue;
+
     const home = cs.find(c => c.homeAway === "home") || cs[0];
     const away = cs.find(c => c.homeAway === "away") || cs[1];
     const id = String(event.id);
@@ -259,22 +261,65 @@ async function processLeague(env, league) {
     const previous = await env.DB.prepare("SELECT status FROM matches WHERE event_id = ?").bind(id).first();
     const firstSeen = !previous;
     const previousState = previous && previous.status;
-    await env.DB.prepare("INSERT INTO matches (event_id, league, home_team, away_team, home_score, away_score, status, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(event_id) DO UPDATE SET home_score=excluded.home_score, away_score=excluded.away_score, status=excluded.status, updated_at=excluded.updated_at").bind(id, league.name, teamName(home), teamName(away), hs, as, state || "unknown", new Date().toISOString()).run();
+
+    await env.DB.prepare(
+      "INSERT INTO matches (event_id, league, home_team, away_team, home_score, away_score, status, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(event_id) DO UPDATE SET home_score=excluded.home_score, away_score=excluded.away_score, status=excluded.status, updated_at=excluded.updated_at"
+    ).bind(id, league.name, teamName(home), teamName(away), hs, as, state || "unknown", new Date().toISOString()).run();
+
+    // A match first discovered after it has started is a baseline; don't publish historical events.
+    if (firstSeen) {
+      if (state === "in" || state === "post") {
+        try {
+          const initialSummary = await getJson(ESPN + "/" + league.id + "/summary?event=" + encodeURIComponent(id));
+          const oldGoals = goalPlays(initialSummary, comp);
+          for (let i = 0; i < oldGoals.length; i++) {
+            const oldKey = goalKey(id, oldGoals[i], i);
+            await env.DB.prepare(
+              "INSERT OR IGNORE INTO published_events (event_key, event_id, event_type, message_id, published_at) VALUES (?, ?, 'goal', NULL, ?)"
+            ).bind(oldKey, id, new Date().toISOString()).run();
+          }
+        } catch (e) {
+          console.error("Could not baseline existing goals", id, e);
+        }
+      }
+      continue;
+    }
+
+    // Publish the final result once, when a previously known match reaches full time.
+    if (state === "post" && previousState && previousState !== "post") {
+      const finalKey = id + ":final";
+      const alreadyFinal = await env.DB.prepare("SELECT event_key FROM published_events WHERE event_key = ?").bind(finalKey).first();
+      if (!alreadyFinal) {
+        const finalMessage = [
+          "🏁 <b>МАТЧ ОКОНЧЕН</b>",
+          "",
+          competitionLabel(league.name),
+          teamLabel(teamName(home)) + " — " + teamLabel(teamName(away)),
+          "<b>Итоговый счёт: " + hs + " : " + as + "</b>",
+          "",
+          matchHashtag(teamName(home), teamName(away)) + " " + leagueHashtag(league.name)
+        ].join("\n");
+        const messageId = await telegramMatch(env, finalMessage);
+        await env.DB.prepare(
+          "INSERT OR IGNORE INTO published_events (event_key, event_id, event_type, message_id, published_at) VALUES (?, ?, 'final', ?, ?)"
+        ).bind(finalKey, id, messageId, new Date().toISOString()).run();
+        finalsPublished++;
+      }
+    }
+
     if (state !== "in" && state !== "post") continue;
+
     const summary = await getJson(ESPN + "/" + league.id + "/summary?event=" + encodeURIComponent(id));
     checked++;
     const goals = goalPlays(summary, comp);
 
-    // First sighting is a baseline: don't flood the channel with goals scored before setup.
-    if (firstSeen) {
-      for (let goalIndex = 0; goalIndex < goals.length; goalIndex++) {
+    for (let goalIndex = 0; goalIndex < goals.length; goalIndex++) {
       const play = goals[goalIndex];
       const key = goalKey(id, play, goalIndex);
       const minute = minuteOf(play);
       const scorer = scorerOf(play);
       const hasScorer = !!scorer && scorer !== "Автор гола не указан";
 
-      // A confirmed goal must have a non-zero scoreboard. The scorer may arrive later.
       if (hs + as <= 0) continue;
 
       const involvedTeam = play && (play.team || (play.participants && play.participants[0] && play.participants[0].team));
@@ -296,7 +341,6 @@ async function processLeague(env, league) {
 
       const exists = await env.DB.prepare("SELECT event_key, event_type, message_id FROM published_events WHERE event_key = ?").bind(key).first();
       if (exists) {
-        // Replace the placeholder in the original channel post once ESPN reveals the scorer.
         if (exists.event_type === "goal_pending" && exists.message_id && hasScorer) {
           await telegramEdit(env, exists.message_id, message);
           await env.DB.prepare("UPDATE published_events SET event_type = 'goal' WHERE event_key = ?").bind(key).run();
@@ -305,11 +349,14 @@ async function processLeague(env, league) {
       }
 
       const messageId = await telegramMatch(env, message);
-      await env.DB.prepare("INSERT INTO published_events (event_key, event_id, event_type, message_id, published_at) VALUES (?, ?, ?, ?, ?)").bind(key, id, hasScorer ? "goal" : "goal_pending", messageId, new Date().toISOString()).run();
+      await env.DB.prepare(
+        "INSERT INTO published_events (event_key, event_id, event_type, message_id, published_at) VALUES (?, ?, ?, ?, ?)"
+      ).bind(key, id, hasScorer ? "goal" : "goal_pending", messageId, new Date().toISOString()).run();
       published++;
     }
   }
-  return { league: league.id, matches: events.length, summariesChecked: checked, goalsPublished: published };
+
+  return { league: league.id, matches: events.length, summariesChecked: checked, goalsPublished: published, finalsPublished };
 }
 async function poll(env) {
   if (!env.DB) throw new Error("D1 binding DB is not configured");
@@ -319,7 +366,6 @@ async function poll(env) {
     catch (e) { console.error("League poll failed", league.id, e); results.push({ league: league.id, ok: false, error: e.message }); }
   }
   return results;
-}
 }
 export default {
   async fetch(request, env) {
