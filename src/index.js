@@ -316,6 +316,44 @@ async function processLeague(env, league) {
       continue;
     }
 
+    // Kickoff notification: only a tracked pre-match -> live transition is eligible.
+    if (state === "in" && previousState === "pre") {
+      const startKey = id + ":start";
+      const alreadyStarted = await env.DB.prepare("SELECT event_key FROM published_events WHERE event_key = ?").bind(startKey).first();
+      if (!alreadyStarted) {
+        let lineupText = "";
+        try {
+          const lineupSummary = await getJson(ESPN + "/" + league.id + "/summary?event=" + encodeURIComponent(id));
+          const homePlayers = lineupFor(lineupSummary, home);
+          const awayPlayers = lineupFor(lineupSummary, away);
+          if (homePlayers.length === 11 && awayPlayers.length === 11) {
+            lineupText = [
+              "",
+              "📋 <b>СТАРТОВЫЕ СОСТАВЫ</b>",
+              lineupBlock(teamName(home), homePlayers),
+              "",
+              lineupBlock(teamName(away), awayPlayers)
+            ].join("\n");
+          }
+        } catch (e) {
+          console.error("Could not load starting lineups", id, e);
+        }
+        const startMessage = [
+          "🚀 <b>МАТЧ НАЧАЛСЯ!</b>",
+          "",
+          competitionLabel(league.name),
+          teamLabel(teamName(home)) + " — " + teamLabel(teamName(away)),
+          "⚽ Счёт: 0 : 0",
+          lineupText,
+          matchHashtag(teamName(home), teamName(away)) + " " + leagueHashtag(league.name)
+        ].filter(Boolean).join("\n");
+        const messageId = await telegramMatch(env, startMessage);
+        await env.DB.prepare(
+          "INSERT OR IGNORE INTO published_events (event_key, event_id, event_type, message_id, published_at) VALUES (?, ?, 'start', ?, ?)"
+        ).bind(startKey, id, messageId, new Date().toISOString()).run();
+      }
+    }
+
     // Final result is sent once. Goals are never replayed after full time.
     if (state === "post") {
       const finalKey = id + ":final";
