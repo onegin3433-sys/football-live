@@ -77,7 +77,7 @@ function newsSummary(description, title) {
 }
 async function findNewsImage(item) {
   if (item.imageUrl) return item.imageUrl;
-  if (!item.link || !/^https:\/\/\//i.test(item.link)) return "";
+  if (!item.link || !/^https:\/\//i.test(item.link)) return "";
   try {
     const response = await fetch(item.link, {
       headers: { "User-Agent": "Mozilla/5.0 (compatible; FootballLive/1.0)", "Accept": "text/html,application/xhtml+xml" },
@@ -88,19 +88,19 @@ async function findNewsImage(item) {
     const tags = html.match(/<meta\b[^>]*>/gi) || [];
     const candidates = [];
     for (const tag of tags) {
-      const property = tag.match(/\b(?:property|name)\s*=\\s*["']([^"']+)["']/i);
-      const content = tag.match(/\bcontent\s*=\\s*["']([^"']+)["']/i);
+      const property = tag.match(/\b(?:property|name)\s*=\s*["']([^"']+)["']/i);
+      const content = tag.match(/\bcontent\s*=\s*["']([^"']+)["']/i);
       if (property && content && /^(og:image|og:image:url|twitter:image|twitter:image:src)$/i.test(property[1])) candidates.push(content[1]);
     }
-    const linkImage = html.match(/<link\b(?=[^>]*\brel\s*=\\s*["'][^"']*image_src)[^>]*>/i);
+    const linkImage = html.match(/<link\b(?=[^>]*\brel\s*=\s*["'][^"']*image_src)[^>]*>/i);
     if (linkImage) {
-      const href = linkImage[0].match(/\bhref\s*=\\s*["']([^"']+)["']/i);
+      const href = linkImage[0].match(/\bhref\s*=\s*["']([^"']+)["']/i);
       if (href) candidates.push(href[1]);
     }
     for (const candidate of candidates) {
       try {
         const absolute = new URL(decodeXml(candidate), response.url || item.link).href;
-        if (/^https:\/\/\//i.test(absolute) && !/\.svg(?:[?#]|$)/i.test(absolute)) return absolute;
+        if (/^https:\/\//i.test(absolute) && !/\.svg(?:[?#]|$)/i.test(absolute)) return absolute;
       } catch (_) {}
     }
   } catch (error) {
