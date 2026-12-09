@@ -101,7 +101,34 @@ function scorerOf(p) {
     p && p.player && p.player.displayName ||
     "Автор гола не указан";
 }
-const goalKey = (id, p, index) => id + ":goal:" + (p.id || p.uid || (minuteOf(p) + ":" + String((p.teamId || (p.team && p.team.id) || p.homeAway || "unknown")) + ":" + index));
+function goalTeamId(play, home, away) {
+  const team = play && (play.team || (play.participants && play.participants[0] && play.participants[0].team));
+  const raw = play && (play.teamId || (play.team && play.team.id)) || (team && team.id);
+  if (raw != null && String(raw) === String(home.id)) return "home";
+  if (raw != null && String(raw) === String(away.id)) return "away";
+  if (play && play.homeAway === "home") return "home";
+  if (play && play.homeAway === "away") return "away";
+  return "";
+}
+function goalKey(id, play, home, away) {
+  const minute = minuteOf(play).replace(/[^0-9+]/g, "") || "unknown";
+  const side = goalTeamId(play, home, away) || "unknown";
+  const seq = play && (play.sequenceNumber || play.sequence || play.period && play.period.number);
+  // Do not include scorer or array index: ESPN can enrich/reorder the same event after first publication.
+  return id + ":goal:" + minute + ":" + side + (seq != null ? ":" + String(seq) : "");
+}
+function goalScoreAt(goals, index, home, away) {
+  let homeScore = 0, awayScore = 0;
+  for (let i = 0; i <= index; i++) {
+    const side = goalTeamId(goals[i], home, away);
+    const value = Number(goals[i] && goals[i].scoreValue);
+    const increment = Number.isFinite(value) && value > 0 ? Math.min(value, 2) : 1;
+    if (side === "home") homeScore += increment;
+    else if (side === "away") awayScore += increment;
+  }
+  return { homeScore, awayScore };
+}
+
 function competitionLabel(name) {
   const icons = {
     "Англия · Премьер-лига": "🇬🇧",
@@ -270,14 +297,14 @@ async function processLeague(env, league) {
       "INSERT INTO matches (event_id, league, home_team, away_team, home_score, away_score, status, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(event_id) DO UPDATE SET home_score=excluded.home_score, away_score=excluded.away_score, status=excluded.status, updated_at=excluded.updated_at"
     ).bind(id, league.name, teamName(home), teamName(away), hs, as, state || "unknown", new Date().toISOString()).run();
 
-    // A match first discovered after it has started is a baseline; don't publish historical events.
+    // On first discovery, baseline existing goals; never replay an old match's goal feed.
     if (firstSeen) {
       if (state === "in" || state === "post") {
         try {
           const initialSummary = await getJson(ESPN + "/" + league.id + "/summary?event=" + encodeURIComponent(id));
           const oldGoals = goalPlays(initialSummary, comp);
           for (let i = 0; i < oldGoals.length; i++) {
-            const oldKey = goalKey(id, oldGoals[i], i);
+            const oldKey = goalKey(id, oldGoals[i], home, away);
             await env.DB.prepare(
               "INSERT OR IGNORE INTO published_events (event_key, event_id, event_type, message_id, published_at) VALUES (?, ?, 'goal', NULL, ?)"
             ).bind(oldKey, id, new Date().toISOString()).run();
@@ -289,11 +316,11 @@ async function processLeague(env, league) {
       continue;
     }
 
-    // Publish the final result once, when a previously known match reaches full time.
-    if (state === "post" && previousState && previousState !== "post") {
+    // Final result is sent once. Goals are never replayed after full time.
+    if (state === "post") {
       const finalKey = id + ":final";
       const alreadyFinal = await env.DB.prepare("SELECT event_key FROM published_events WHERE event_key = ?").bind(finalKey).first();
-      if (!alreadyFinal) {
+      if (!alreadyFinal && previousState !== "post") {
         const finalMessage = [
           "🏁 <b>МАТЧ ОКОНЧЕН</b>",
           "",
@@ -309,9 +336,22 @@ async function processLeague(env, league) {
         ).bind(finalKey, id, messageId, new Date().toISOString()).run();
         finalsPublished++;
       }
+      // Mark any newly-arrived post-match goal records as seen without publishing them.
+      try {
+        const summary = await getJson(ESPN + "/" + league.id + "/summary?event=" + encodeURIComponent(id));
+        for (const play of goalPlays(summary, comp)) {
+          const key = goalKey(id, play, home, away);
+          await env.DB.prepare(
+            "INSERT OR IGNORE INTO published_events (event_key, event_id, event_type, message_id, published_at) VALUES (?, ?, 'goal', NULL, ?)"
+          ).bind(key, id, new Date().toISOString()).run();
+        }
+      } catch (e) {
+        console.error("Could not baseline post-match goals", id, e);
+      }
+      continue;
     }
 
-    if (state !== "in" && state !== "post") continue;
+    if (state !== "in") continue;
 
     const summary = await getJson(ESPN + "/" + league.id + "/summary?event=" + encodeURIComponent(id));
     checked++;
@@ -319,25 +359,24 @@ async function processLeague(env, league) {
 
     for (let goalIndex = 0; goalIndex < goals.length; goalIndex++) {
       const play = goals[goalIndex];
-      const key = goalKey(id, play, goalIndex);
+      const key = goalKey(id, play, home, away);
       const minute = minuteOf(play);
       const scorer = scorerOf(play);
       const hasScorer = !!scorer && scorer !== "Автор гола не указан";
+      const scoreAtGoal = goalScoreAt(goals, goalIndex, home, away);
+      const goalHomeScore = scoreAtGoal.homeScore;
+      const goalAwayScore = scoreAtGoal.awayScore;
+      if (goalHomeScore + goalAwayScore <= 0) continue;
 
-      if (hs + as <= 0) continue;
-
-      const involvedTeam = play && (play.team || (play.participants && play.participants[0] && play.participants[0].team));
-      const involvedTeamId = String((play && (play.teamId || (play.team && play.team.id))) || (involvedTeam && involvedTeam.id) || "");
-      const scoringTeamName = involvedTeam && (involvedTeam.displayName || involvedTeam.name) ||
-        (involvedTeamId && involvedTeamId === String(home.id) ? teamName(home) :
-         involvedTeamId && involvedTeamId === String(away.id) ? teamName(away) : "");
-      const scoringTeam = scoringTeamName || (play && play.homeAway === "home" ? teamName(home) : play && play.homeAway === "away" ? teamName(away) : "");
-      const scorerIsHome = scoringTeam === teamName(home);
-      const scoreLine = scorerIsHome ? "(" + hs + ") : " + as : hs + " : (" + as + ")";
+      const side = goalTeamId(play, home, away);
+      const scoringTeam = side === "home" ? teamName(home) : side === "away" ? teamName(away) : "Команда";
+      const scoreLine = side === "home"
+        ? "(" + goalHomeScore + ") : " + goalAwayScore
+        : goalHomeScore + " : (" + goalAwayScore + ")";
       const message = [
-        "⚽ <b>ГОЛ!</b> " + teamLabel(scoringTeam || "Команда") + " <b>" + scoreLine + "</b>",
+        "⚽ <b>ГОЛ!</b> " + teamLabel(scoringTeam) + " <b>" + scoreLine + "</b>",
         teamLabel(teamName(home)) + " — " + teamLabel(teamName(away)),
-        "Счёт " + hs + " : " + as,
+        "Счёт " + goalHomeScore + " : " + goalAwayScore,
         "⏱ " + escapeHtml(minute ? minute + "′" : "Гол"),
         hasScorer ? "🥅 Забил: " + escapeHtml(scorer) : "🥅 Автор гола уточняется",
         matchHashtag(teamName(home), teamName(away)) + " " + leagueHashtag(league.name)
