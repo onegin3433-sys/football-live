@@ -126,7 +126,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     // Telegram smoke test is deliberately handled before all public routes.
-    if (url.pathname.replace(/\\/+$/, "") === "/test-telegram" && request.method === "POST") {
+    if ((url.pathname === "/test-telegram" || url.pathname === "/test-telegram/") && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
       try {
         const messageId = await telegram(env, ["🧪 ТЕСТ FOOTBALL LIVE", "", "Новый Telegram-бот подключён и может публиковать сообщения.", "", "Автоматический мониторинг матчей запущен."].join("\\n"));
