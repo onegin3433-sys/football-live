@@ -52,34 +52,39 @@ function scorerOf(p) {
 }
 const goalKey = (id, p) => id + ":goal:" + (p.id || p.uid || (minuteOf(p) + ":" + scorerOf(p)));
 const CLUB_EMOJI = [
-  [/^barcelona|fc barcelona$/i, "5906537667973090134", "🇪🇸"],
-  [/^real madrid$/i, "5908900041719812064", "🇪🇸"],
-  [/^atl[eé]tico madrid$/i, "5906509346958741123", "🇪🇸"],
-  [/^liverpool$/i, "5906740270170377468", "🇬🇧"],
-  [/^arsenal$/i, "5909062073656026849", "🇬🇧"],
-  [/^chelsea$/i, "5909005388677648507", "🇬🇧"],
-  [/^manchester city$/i, "5906977150501654075", "🇬🇧"],
-  [/^manchester united$/i, "5909257885510012856", "🇬🇧"],
-  [/^tottenham hotspur|^tottenham$/i, "5906744015381859137", "🇬🇧"],
-  [/^juventus$/i, "5908893792542395773", "🇮🇹"],
-  [/^ac milan|^milan$/i, "5909025274376228463", "🇮🇹"],
-  [/^inter(?: milan)?$/i, "5908776660194298821", "🇮🇹"],
-  [/^roma|^as roma$/i, "5906528335009157020", "🇮🇹"],
-  [/^bayern(?: munich)?$/i, "5906993797794893647", "🇩🇪"],
-  [/^borussia dortmund$/i, "5906693218803649741", "🇩🇪"],
-  [/^paris saint-germain|^paris saint germain|^psg$/i, "5906533789617622342", "🇫🇷"],
-  [/^olympique lyonnais|^lyon$/i, "5906775699355603226", "🇫🇷"],
-  [/^olympique de marseille|^marseille$/i, "5908934972688830359", "🇫🇷"],
-  [/^ajax$/i, "5908872399310294002", "🇳🇱"],
-  [/^psv(?: eindhoven)?$/i, "5907016969143455252", "🇳🇱"],
-  [/^benfica$/i, "5908816959872437832", "🇵🇹"],
-  [/^porto|^fc porto$/i, "5906662780370423537", "🇵🇹"],
-  [/^sporting(?: cp| lisbon)?$/i, "5906704123725614832", "🇵🇹"],
-  [/^red bull salzburg$/i, "5906832148110773821", "🇦🇹"]
+  // England
+  [/^(?:arsenal|aston villa|bournemouth|brentford|brighton(?: and hove)?|burnley|chelsea|crystal palace|everton|fulham|ipswich town|leeds united|leicester city|liverpool|manchester city|manchester united|newcastle united|nottingham forest|southampton|sunderland|tottenham(?: hotspur)?|west ham united|wolverhampton wanderers|wolves)$/i, "🇬🇧"],
+  // Spain
+  [/^(?:alaves|athletic(?: club)? bilbao|atletico madrid|barcelona|cadiz|celta vigo|elche|espanyol|getafe|girona|granada|las palmas|leganes|levante|mallorca|osasuna|rayo vallecano|real betis|real madrid|real sociedad|real valladolid|sevilla|valencia|villarreal)$/i, "🇪🇸"],
+  // Italy
+  [/^(?:atalanta|bologna|cagliari|como|cremonese|fiorentina|genoa|hellas verona|inter(?: milan)?|juventus|lazio|lecce|milan|monza|napoli|parma|pisa|roma|sampdoria|sassuolo|torino|udinese)$/i, "🇮🇹"],
+  // Germany
+  [/^(?:augsburg|bayer leverkusen|bayern(?: munich)?|bochum|borussia dortmund|borussia monchengladbach|darmstadt|eintracht frankfurt|freiburg|hamburger sv|heidenheim|hoffenheim|holstein kiel|mainz(?: 05)?|rb leipzig|schalke 04|st pauli|union berlin|vfb stuttgart|werder bremen|wolfsburg)$/i, "🇩🇪"],
+  // France
+  [/^(?:angers|auxerre|brest|clermont foot|le havre|lens|lille|lorient|lyon|metz|monaco|montpellier|nantes|nice|olympique lyonnais|olympique de marseille|marseille|paris saint-germain|paris fc|psg|reims|rennes|saint-etienne|strasbourg|toulouse)$/i, "🇫🇷"],
+  // Netherlands
+  [/^(?:ajax|az alkmaar|feyenoord|fortuna sittard|go ahead eagles|nec nijmegen|psv(?: eindhoven)?|sc heerenveen|sparta rotterdam|fc twente|utrecht)$/i, "🇳🇱"],
+  // Portugal
+  [/^(?:benfica|braga|fc porto|porto|sporting(?: cp| lisbon)?|vitoria guimaraes)$/i, "🇵🇹"],
+  // Other regular European participants
+  [/^(?:anderlecht|club brugge|genk|union saint-gilloise)$/i, "🇧🇪"],
+  [/^(?:celtic|rangers)$/i, "🏴"],
+  [/^(?:galatasaray|fenerbahce|besiktas|trabzonspor)$/i, "🇹🇷"],
+  [/^(?:red bull salzburg|rapid vienna|sturm graz|lask)$/i, "🇦🇹"],
+  [/^(?:shakhtar donetsk|dynamo kyiv|dinamo kyiv)$/i, "🇺🇦"],
+  [/^(?:olympiacos|panathinaikos|paok)$/i, "🇬🇷"],
+  [/^(?:fc copenhagen|fc københavn|midtjylland)$/i, "🇩🇰"],
+  [/^(?:malmo|malmo ff|fc basel|young boys)$/i, "🇸🇪"],
+  [/^(?:bodo glimt|molde|rosenborg)$/i, "🇳🇴"],
+  [/^(?:sporting lisbon|sporting clube de portugal)$/i, "🇵🇹"]
 ];
 function clubEmoji(name) {
-  const entry = CLUB_EMOJI.find(([pattern]) => pattern.test(String(name || "").trim()));
-  return entry ? entry[2] : "⚽";
+  const normalized = String(name || "").trim()
+    .normalize("NFD").replace(/[\\u0300-\\u036f]/g, "")
+    .replace(/\\bfc\\b|\\bafc\\b|\\bcf\\b/gi, "")
+    .replace(/[^a-z0-9 ]/gi, " ").replace(/\\s+/g, " ").trim();
+  const entry = CLUB_EMOJI.find(([pattern]) => pattern.test(normalized));
+  return entry ? entry[1] : "⚽";
 }
 function teamLabel(name) {
   return clubEmoji(name) + " <b>" + escapeHtml(name) + "</b>";
