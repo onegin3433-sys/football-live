@@ -58,6 +58,58 @@ async function telegram(env, text) {
   if (!r.ok || !d.ok) throw new Error("Telegram error: " + (d.description || r.status));
   return d.result && d.result.message_id || null;
 }
+
+async function publishSchedule(env) {
+  const now = new Date();
+  const end = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+  const ymd = d => d.toISOString().slice(0, 10).replace(/-/g, "");
+  const dateRange = ymd(now) + "-" + ymd(end);
+  const fixtures = [];
+  const failures = [];
+  for (const league of LEAGUES) {
+    try {
+      const board = await getJson(ESPN + "/" + league.id + "/scoreboard?dates=" + dateRange + "&limit=100");
+      for (const event of board.events || []) {
+        const kickoff = new Date(event.date);
+        if (!Number.isFinite(kickoff.getTime()) || kickoff < now) continue;
+        const comp = event.competitions && event.competitions[0];
+        const cs = comp && comp.competitors || [];
+        if (cs.length < 2) continue;
+        const state = event.status && event.status.type && event.status.type.state;
+        if (state === "in" || state === "post") continue;
+        const home = cs.find(c => c.homeAway === "home") || cs[0];
+        const away = cs.find(c => c.homeAway === "away") || cs[1];
+        fixtures.push({ kickoff, league: league.name, home: teamName(home), away: teamName(away) });
+      }
+    } catch (e) {
+      console.error("Schedule fetch failed", league.id, e);
+      failures.push(league.name);
+    }
+  }
+  fixtures.sort((a, b) => a.kickoff - b.kickoff);
+  const selected = fixtures.slice(0, 35);
+  const dateFmt = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Amsterdam", weekday: "long", day: "numeric", month: "long" });
+  const timeFmt = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Amsterdam", hour: "2-digit", minute: "2-digit", hour12: false });
+  const lines = ["📅 БЛИЖАЙШИЕ МАТЧИ", "Расписание на 7 дней · время Амстердам", ""];
+  let lastDay = "";
+  for (const match of selected) {
+    const day = dateFmt.format(match.kickoff);
+    if (day !== lastDay) {
+      lines.push("🗓 " + day.charAt(0).toUpperCase() + day.slice(1));
+      lastDay = day;
+    }
+    lines.push(timeFmt.format(match.kickoff) + "  " + match.home + " — " + match.away);
+    lines.push("   " + match.league);
+  }
+  if (!selected.length) lines.push("На ближайшие 7 дней предстоящих матчей не найдено.");
+  if (failures.length) lines.push("", "⚠️ Не удалось получить данные: " + failures.join(", "));
+  lines.push("", "FOOTBALL LIVE");
+  const message = lines.join("\n");
+  if (message.length > 3900) throw new Error("Schedule message is too long: " + message.length);
+  const messageId = await telegram(env, message);
+  return { messageId, matches: selected.length, leaguesWithErrors: failures.length };
+}
+
 async function processLeague(env, league) {
   const board = await getJson(ESPN + "/" + league.id + "/scoreboard");
   const events = board.events || [];
@@ -133,6 +185,17 @@ export default {
         return json({ ok: true, telegramMessageId: messageId });
       } catch (e) {
         console.error("Telegram smoke test failed", e);
+        return json({ ok: false, error: e.message }, 502);
+      }
+    }
+
+    if ((url.pathname === "/test-schedule" || url.pathname === "/test-schedule/") && request.method === "POST") {
+      if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
+      try {
+        const result = await publishSchedule(env);
+        return json({ ok: true, telegramMessageId: result.messageId, matches: result.matches, leaguesWithErrors: result.leaguesWithErrors });
+      } catch (e) {
+        console.error("Schedule test failed", e);
         return json({ ok: false, error: e.message }, 502);
       }
     }
