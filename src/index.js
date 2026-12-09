@@ -135,6 +135,15 @@ export default {
       }
       return json({ source: "ESPN unofficial public JSON", results });
     }
+    if (url.pathname === "/test-telegram" && request.method === "POST") {
+      if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
+      try {
+        const messageId = await telegram(env, ["🧪 ТЕСТ FOOTBALL LIVE", "", "Новый Telegram-бот подключён и может публиковать сообщения.", "", "Автоматический мониторинг матчей запущен."].join("\\n"));
+        return json({ ok: true, telegramMessageId: messageId });
+      } catch (e) {
+        return json({ ok: false, error: e.message }, 502);
+      }
+    }
     if (url.pathname === "/run" && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
       return json({ results: await poll(env) });
