@@ -236,10 +236,9 @@ async function processLeague(env, league) {
          involvedTeamId && involvedTeamId === String(away.id) ? teamName(away) : "");
       const scoringTeam = scoringTeamName || (play && play.homeAway === "home" ? teamName(home) : play && play.homeAway === "away" ? teamName(away) : "");
       const scorerIsHome = scoringTeam === teamName(home);
-      const scorerScore = scorerIsHome ? hs : as;
-      const opponentScore = scorerIsHome ? as : hs;
+      const scoreLine = scorerIsHome ? "(" + hs + ") : " + as : hs + " : (" + as + ")";
       const message = [
-        "⚽ <b>ГОЛ!</b> " + teamLabel(scoringTeam || "Команда") + " <b>(" + scorerScore + ") : " + opponentScore + "</b>",
+        "⚽ <b>ГОЛ!</b> " + teamLabel(scoringTeam || "Команда") + " <b>" + scoreLine + "</b>",
         teamLabel(teamName(home)) + " — " + teamLabel(teamName(away)),
         "Счёт " + hs + " : " + as,
         "⏱ " + escapeHtml(minute ? minute + "′" : "Гол"),
