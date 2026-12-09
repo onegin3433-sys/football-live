@@ -34,11 +34,33 @@ function parseNewsFeed(xml) {
       return match ? decodeXml(match[1]) : "";
     };
     const title = cleanNewsText(field("title"));
-    const description = cleanNewsText(field("description") || field("content:encoded"));
+    const rawDescription = field("description") || field("content:encoded");
+    const description = cleanNewsText(rawDescription);
     const link = cleanNewsText(field("link"));
     const guid = cleanNewsText(field("guid")) || link || title;
     const date = Date.parse(field("pubDate") || field("dc:date") || "");
-    if (title && guid) items.push({ title, description, guid, link, publishedAt: Number.isFinite(date) ? date : Date.now() });
+    const imageCandidates = [];
+    const addImage = value => {
+      const url = decodeXml(value || "").trim();
+      if (url.startsWith("https://") && !imageCandidates.includes(url)) imageCandidates.push(url);
+    };
+    for (const tag of ["media:content", "media:thumbnail", "enclosure"]) {
+      const re = new RegExp("<" + tag + "\\b([^>]*)>", "gi");
+      let match;
+      while ((match = re.exec(raw))) {
+        const attrs = match[1];
+        const urlMatch = attrs.match(/\burl\s*=\s*["']([^"']+)["']/i);
+        const typeMatch = attrs.match(/\btype\s*=\s*["']([^"']+)["']/i);
+        if (urlMatch && (!typeMatch || /^image\//i.test(typeMatch[1]) || tag !== "enclosure")) addImage(urlMatch[1]);
+      }
+    }
+    const html = decodeXml(rawDescription);
+    const imgMatches = html.match(/<img\b[^>]*>/gi) || [];
+    for (const img of imgMatches) {
+      const src = img.match(/\bsrc\s*=\s*["']([^"']+)["']/i);
+      if (src) addImage(src[1]);
+    }
+    if (title && guid) items.push({ title, description, guid, link, imageUrl: imageCandidates[0] || "", publishedAt: Number.isFinite(date) ? date : Date.now() });
   }
   return items;
 }
@@ -51,6 +73,17 @@ function newsSummary(description, title) {
   text = text.replace(/^(читать далее|подробнее)\s*/i, "");
   const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean);
   return (sentences.slice(0, 2).join(" ") || text).slice(0, 420).trim();
+}
+async function telegramPhoto(env, photoUrl, caption) {
+  if (!env.TG_BOT_TOKEN || !env.TG_CHANNEL_ID) throw new Error("Missing TG_BOT_TOKEN or TG_CHANNEL_ID");
+  const response = await fetch("https://api.telegram.org/bot" + env.TG_BOT_TOKEN + "/sendPhoto", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ chat_id: env.TG_CHANNEL_ID, photo: photoUrl, caption, parse_mode: "HTML" })
+  });
+  const data = await response.json();
+  if (!response.ok || !data.ok) throw new Error("Telegram photo error: " + (data.description || response.status));
+  return data.result && data.result.message_id || null;
 }
 async function publishFootballNews(env) {
   const today = newsDayKey();
@@ -94,7 +127,17 @@ async function publishFootballNews(env) {
       "",
       '<i><a href="https://t.me/LiveScoreFB">FOOTBALL LIVE</a></i>'
     ].join("\n");
-    const messageId = await telegram(env, message);
+    let messageId;
+    if (item.imageUrl) {
+      try {
+        messageId = await telegramPhoto(env, item.imageUrl, message);
+      } catch (photoError) {
+        console.error("Could not publish news image; sending text instead", item.guid, photoError);
+        messageId = await telegram(env, message);
+      }
+    } else {
+      messageId = await telegram(env, message);
+    }
     await env.DB.prepare(
       "INSERT OR IGNORE INTO news_posts (news_key, title, day_key, message_id, published_at) VALUES (?, ?, ?, ?, ?)"
     ).bind(item.guid, item.title, today, messageId, new Date().toISOString()).run();
