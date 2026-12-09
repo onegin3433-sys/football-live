@@ -20,23 +20,28 @@ const scoreOf = c => Number.isFinite(Number(c && c.score)) ? Number(c.score) : 0
 const statusOf = e => e && e.status && e.status.type && (e.status.type.detail || e.status.type.shortDetail || e.status.type.name) || "Неизвестно";
 const minuteOf = p => { const raw = p && (p.clock && (typeof p.clock === "string" ? p.clock : p.clock.displayValue || p.clock.value) || p.displayClock || p.minute); return raw ? String(raw).replace(/:00$/, "").replace(/\u0027$/, "") : ""; };
 function goalPlays(summary, competition) {
-  // Soccer scoreboard embeds a compact event list in competitions[].details.
+  const isGoal = p => {
+    if (!p || p.shootout) return false;
+    const text = [
+      p.text, p.type && p.type.text, p.type && p.type.name,
+      p.shortText, p.scoringType && p.scoringType.name,
+      p.description, p.commentary
+    ].filter(Boolean).join(" ").toLowerCase();
+    // Never trust scoringPlay alone: feeds can flag non-goal events incorrectly.
+    return /\bgoal\b|\bown goal\b|\bpenalty scored\b|гол|автогол|пенальти забит/i.test(text);
+  };
+
   const details = competition && Array.isArray(competition.details) ? competition.details : [];
-  const fromDetails = details.filter(p => p.scoringPlay === true && !p.shootout);
+  const fromDetails = details.filter(isGoal);
   if (fromDetails.length) return fromDetails;
 
-  // Soccer summaries use keyEvents (not the American-football scoringPlays field).
   const keyEvents = summary && Array.isArray(summary.keyEvents) ? summary.keyEvents : [];
-  const fromKeyEvents = keyEvents.filter(p => p.scoringPlay === true && !p.shootout);
+  const fromKeyEvents = keyEvents.filter(isGoal);
   if (fromKeyEvents.length) return fromKeyEvents;
 
-  // Defensive fallbacks for alternate ESPN payload shapes.
   for (const list of [summary && summary.scoringPlays, summary && summary.plays, summary && summary.commentary]) {
     if (!Array.isArray(list)) continue;
-    const found = list.filter(p => {
-      const t = [p.text, p.type && p.type.text, p.type && p.type.name, p.shortText, p.scoringType && p.scoringType.name].filter(Boolean).join(" ").toLowerCase();
-      return p.scoringPlay === true || /goal|гол|penalty scored|own goal/.test(t);
-    });
+    const found = list.filter(isGoal);
     if (found.length) return found;
   }
   return [];
@@ -287,6 +292,9 @@ async function processLeague(env, league) {
       const exists = await env.DB.prepare("SELECT event_key FROM published_events WHERE event_key = ?").bind(key).first();
       if (exists) continue;
       const minute = minuteOf(play);
+      const scorer = scorerOf(play);
+      // A goal alert must have a real scorer and a non-zero scoreboard.
+      if (hs + as <= 0 || !scorer || scorer === "Автор гола не указан") continue;
       const involvedTeam = play && (play.team || (play.participants && play.participants[0] && play.participants[0].team));
       const involvedTeamId = String((play && (play.teamId || (play.team && play.team.id))) || (involvedTeam && involvedTeam.id) || "");
       const scoringTeamName = involvedTeam && (involvedTeam.displayName || involvedTeam.name) ||
@@ -300,7 +308,7 @@ async function processLeague(env, league) {
         teamLabel(teamName(home)) + " — " + teamLabel(teamName(away)),
         "Счёт " + hs + " : " + as,
         "⏱ " + escapeHtml(minute ? minute + "′" : "Гол"),
-        "🥅 Забил: " + escapeHtml(scorerOf(play)),
+        "🥅 Забил: " + escapeHtml(scorer),
         matchHashtag(teamName(home), teamName(away)) + " " + leagueHashtag(league.name)
       ].join("\n");
       const messageId = await telegramMatch(env, message);
