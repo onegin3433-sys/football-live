@@ -53,16 +53,6 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
 
-      - name: Send Telegram connection test
-        run: |
-          RESPONSE=$(curl --fail-with-body --silent --show-error \
-            -X POST "https://football-live.onegin343.workers.dev/test-telegram" \
-            -H "Authorization: Bearer $ADMIN_KEY")
-          echo "$RESPONSE"
-          node -e 'const r=JSON.parse(process.argv[1]); if (r.ok !== true || !r.telegramMessageId) { console.error("Telegram delivery was not confirmed by the Worker"); process.exit(1); } console.log("Telegram accepted test message ID:", r.telegramMessageId);' "$RESPONSE"
-        env:
-          ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
-
 
       - name: Publish one-time fixture schedule test
         if: contains(github.event.head_commit.message, '[publish-schedule]')
