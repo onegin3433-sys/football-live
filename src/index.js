@@ -41,8 +41,9 @@ function parseNewsFeed(xml) {
     const date = Date.parse(field("pubDate") || field("dc:date") || "");
     const imageCandidates = [];
     const addImage = value => {
-      const url = decodeXml(value || "").trim();
-      if (url.startsWith("https://") && !imageCandidates.includes(url)) imageCandidates.push(url);
+      let url = decodeXml(value || "").trim().replace(/^\\/\\//, "https://");
+      if (url.startsWith("http://")) url = "https://" + url.slice(7);
+      if (url.startsWith("https://") && !/\\.svg(?:[?#]|$)/i.test(url) && !imageCandidates.includes(url)) imageCandidates.push(url);
     };
     for (const tag of ["media:content", "media:thumbnail", "enclosure"]) {
       const re = new RegExp("<" + tag + "\\b([^>]*)>", "gi");
@@ -74,6 +75,39 @@ function newsSummary(description, title) {
   const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean);
   return (sentences.slice(0, 2).join(" ") || text).slice(0, 420).trim();
 }
+async function findNewsImage(item) {
+  if (item.imageUrl) return item.imageUrl;
+  if (!item.link || !/^https:\\/\\//i.test(item.link)) return "";
+  try {
+    const response = await fetch(item.link, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; FootballLive/1.0)", "Accept": "text/html,application/xhtml+xml" },
+      redirect: "follow"
+    });
+    if (!response.ok) return "";
+    const html = (await response.text()).slice(0, 1200000);
+    const tags = html.match(/<meta\\b[^>]*>/gi) || [];
+    const candidates = [];
+    for (const tag of tags) {
+      const property = tag.match(/\\b(?:property|name)\\s*=\\s*["']([^"']+)["']/i);
+      const content = tag.match(/\\bcontent\\s*=\\s*["']([^"']+)["']/i);
+      if (property && content && /^(og:image|og:image:url|twitter:image|twitter:image:src)$/i.test(property[1])) candidates.push(content[1]);
+    }
+    const linkImage = html.match(/<link\\b(?=[^>]*\\brel\\s*=\\s*["'][^"']*image_src)[^>]*>/i);
+    if (linkImage) {
+      const href = linkImage[0].match(/\\bhref\\s*=\\s*["']([^"']+)["']/i);
+      if (href) candidates.push(href[1]);
+    }
+    for (const candidate of candidates) {
+      try {
+        const absolute = new URL(decodeXml(candidate), response.url || item.link).href;
+        if (/^https:\\/\\//i.test(absolute) && !/\\.svg(?:[?#]|$)/i.test(absolute)) return absolute;
+      } catch (_) {}
+    }
+  } catch (error) {
+    console.error("Could not extract article image", item.guid, error);
+  }
+  return "";
+}
 async function telegramPhoto(env, photoUrl, caption) {
   if (!env.TG_BOT_TOKEN || !env.TG_CHANNEL_ID) throw new Error("Missing TG_BOT_TOKEN or TG_CHANNEL_ID");
   const response = await fetch("https://api.telegram.org/bot" + env.TG_BOT_TOKEN + "/sendPhoto", {
@@ -86,6 +120,10 @@ async function telegramPhoto(env, photoUrl, caption) {
   return data.result && data.result.message_id || null;
 }
 async function publishFootballNews(env) {
+  const latest = await env.DB.prepare("SELECT published_at FROM news_posts ORDER BY published_at DESC LIMIT 1").first();
+  if (latest && Date.now() - Date.parse(latest.published_at) < 15 * 60 * 1000) {
+    return { published: 0, reason: "minimum_news_interval" };
+  }
   const today = newsDayKey();
   const count = await env.DB.prepare("SELECT COUNT(*) AS total FROM news_posts WHERE day_key = ?").bind(today).first();
   let remaining = Math.max(0, 7 - Number(count && count.total || 0));
@@ -117,7 +155,7 @@ async function publishFootballNews(env) {
 
   let published = 0;
   for (const item of candidates) {
-    if (published >= Math.min(remaining, 2)) break; // At most two news posts per quiet window.
+    if (published >= 1) break; // Never publish more than one news item in a polling window; 15-minute minimum between posts.
     const exists = await env.DB.prepare("SELECT news_key FROM news_posts WHERE news_key = ?").bind(item.guid).first();
     if (exists) continue;
     const summary = newsSummary(item.description, item.title);
@@ -128,9 +166,10 @@ async function publishFootballNews(env) {
       '<i><a href="https://t.me/LiveScoreFB">FOOTBALL LIVE</a></i>'
     ].join("\n");
     let messageId;
-    if (item.imageUrl) {
+    const imageUrl = await findNewsImage(item);
+    if (imageUrl) {
       try {
-        messageId = await telegramPhoto(env, item.imageUrl, message);
+        messageId = await telegramPhoto(env, imageUrl, message);
       } catch (photoError) {
         console.error("Could not publish news image; sending text instead", item.guid, photoError);
         messageId = await telegram(env, message);
