@@ -226,7 +226,18 @@ async function processLeague(env, league) {
       const exists = await env.DB.prepare("SELECT event_key FROM published_events WHERE event_key = ?").bind(key).first();
       if (exists) continue;
       const minute = minuteOf(play);
-      const message = ["⚽ <b>ГООООЛ!</b>", "", competitionLabel(league.name), teamLabel(teamName(home), league.name) + " — " + teamLabel(teamName(away), league.name), "🔢 Счёт: <b>" + hs + " : " + as + "</b>", "⏱ " + escapeHtml(minute ? minute + "′" : "Гол"), "🥅 Автор: " + escapeHtml(scorerOf(play)), "", "FOOTBALL LIVE"].join("\n");
+      const involvedTeam = play && (play.team || (play.participants && play.participants[0] && play.participants[0].team));
+      const involvedTeamId = String((play && (play.teamId || (play.team && play.team.id))) || (involvedTeam && involvedTeam.id) || "");
+      const scoringTeamName = involvedTeam && (involvedTeam.displayName || involvedTeam.name) ||
+        (involvedTeamId && involvedTeamId === String(home.id) ? teamName(home) :
+         involvedTeamId && involvedTeamId === String(away.id) ? teamName(away) : "");
+      const scoringTeam = scoringTeamName || (play && play.homeAway === "home" ? teamName(home) : play && play.homeAway === "away" ? teamName(away) : "");
+      const message = [
+        "⚽ <b>ГОООЛ!</b>" + (scoringTeam ? " " + teamLabel(scoringTeam) : "") + " <b>" + hs + " : " + as + "</b>",
+        teamLabel(teamName(home)) + " — " + teamLabel(teamName(away)),
+        "⏱ " + escapeHtml(minute ? minute + "′" : "Гол"),
+        "🥅 Забил: " + escapeHtml(scorerOf(play))
+      ].join("\n");
       const messageId = await telegramMatch(env, message);
       await env.DB.prepare("INSERT INTO published_events (event_key, event_id, event_type, message_id, published_at) VALUES (?, ?, ?, ?, ?)").bind(key, id, "goal", messageId, new Date().toISOString()).run();
       published++;
