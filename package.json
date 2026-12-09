@@ -1,0 +1,15 @@
+{
+  "name": "football-live",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "dbCreate": "wrangler d1 create football-live",
+    "dbInit": "wrangler d1 execute football-live --remote --file=./schema.sql"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
