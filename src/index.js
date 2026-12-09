@@ -125,6 +125,17 @@ async function poll(env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    // Telegram smoke test is deliberately handled before all public routes.
+    if (url.pathname.replace(/\\/+$/, "") === "/test-telegram" && request.method === "POST") {
+      if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
+      try {
+        const messageId = await telegram(env, ["🧪 ТЕСТ FOOTBALL LIVE", "", "Новый Telegram-бот подключён и может публиковать сообщения.", "", "Автоматический мониторинг матчей запущен."].join("\\n"));
+        return json({ ok: true, telegramMessageId: messageId });
+      } catch (e) {
+        console.error("Telegram smoke test failed", e);
+        return json({ ok: false, error: e.message }, 502);
+      }
+    }
     if (url.pathname === "/health") return json({ ok: true, service: "Football Live", version: "0.1.0" });
     if (url.pathname === "/leagues") return json(LEAGUES);
     if (url.pathname === "/test-source") {
@@ -163,7 +174,7 @@ export default {
       const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
       return stub.fetch("https://poller/status");
     }
-    return json({ service: "Football Live", status: "setup_required", endpoints: ["/health", "/leagues", "/test-source", "POST /run", "POST /start", "POST /stop", "/poller-status"] });
+    return json({ service: "Football Live", status: "setup_required", endpoints: ["/health", "/leagues", "/test-source", "POST /run", "POST /start", "POST /stop", "/poller-status", "POST /test-telegram"] });
   }
 };
 
