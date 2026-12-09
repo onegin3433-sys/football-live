@@ -51,46 +51,62 @@ function scorerOf(p) {
     "Автор гола не указан";
 }
 const goalKey = (id, p) => id + ":goal:" + (p.id || p.uid || (minuteOf(p) + ":" + scorerOf(p)));
+const CLUB_EMOJI = [
+  [/^barcelona|fc barcelona$/i, "5906537667973090134", "🇪🇸"],
+  [/^real madrid$/i, "5908900041719812064", "🇪🇸"],
+  [/^atl[eé]tico madrid$/i, "5906509346958741123", "🇪🇸"],
+  [/^liverpool$/i, "5906740270170377468", "🏴"],
+  [/^arsenal$/i, "5909062073656026849", "🏴"],
+  [/^chelsea$/i, "5909005388677648507", "🏴"],
+  [/^manchester city$/i, "5906977150501654075", "🏴"],
+  [/^manchester united$/i, "5909257885510012856", "🏴"],
+  [/^tottenham hotspur|^tottenham$/i, "5906744015381859137", "🏴"],
+  [/^juventus$/i, "5908893792542395773", "🇮🇹"],
+  [/^ac milan|^milan$/i, "5909025274376228463", "🇮🇹"],
+  [/^inter(?: milan)?$/i, "5908776660194298821", "🇮🇹"],
+  [/^roma|^as roma$/i, "5906528335009157020", "🇮🇹"],
+  [/^bayern(?: munich)?$/i, "5906993797794893647", "🇩🇪"],
+  [/^borussia dortmund$/i, "5906693218803649741", "🇩🇪"],
+  [/^paris saint-germain|^paris saint germain|^psg$/i, "5906533789617622342", "🇫🇷"],
+  [/^olympique lyonnais|^lyon$/i, "5906775699355603226", "🇫🇷"],
+  [/^olympique de marseille|^marseille$/i, "5908934972688830359", "🇫🇷"],
+  [/^ajax$/i, "5908872399310294002", "🇳🇱"],
+  [/^psv(?: eindhoven)?$/i, "5907016969143455252", "🇳🇱"],
+  [/^benfica$/i, "5908816959872437832", "🇵🇹"],
+  [/^porto|^fc porto$/i, "5906662780370423537", "🇵🇹"],
+  [/^sporting(?: cp| lisbon)?$/i, "5906704123725614832", "🇵🇹"],
+  [/^red bull salzburg$/i, "5906832148110773821", "🇦🇹"]
+];
+function clubEmoji(name) {
+  const entry = CLUB_EMOJI.find(([pattern]) => pattern.test(String(name || "").trim()));
+  return entry ? '<tg-emoji emoji-id="' + entry[1] + '">' + entry[2] + '</tg-emoji>' : "⚽";
+}
+function teamLabel(name) {
+  return clubEmoji(name) + " <b>" + escapeHtml(name) + "</b>";
+}
 async function telegram(env, text) {
   if (!env.TG_BOT_TOKEN || !env.TG_CHANNEL_ID) throw new Error("Missing TG_BOT_TOKEN or TG_CHANNEL_ID");
-  const r = await fetch("https://api.telegram.org/bot" + env.TG_BOT_TOKEN + "/sendMessage", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: env.TG_CHANNEL_ID, text, disable_web_page_preview: true }) });
-  const d = await r.json();
-  if (!r.ok || !d.ok) throw new Error("Telegram error: " + (d.description || r.status));
-  return d.result && d.result.message_id || null;
-}
-function teamLogo(c) {
-  const team = c && c.team || {};
-  const candidates = [
-    team.logo,
-    ...(Array.isArray(team.logos) ? team.logos.map(x => x && x.href) : [])
-  ];
-  return candidates.find(url => typeof url === "string" && /^https:\/\//i.test(url)) || null;
+  const send = async (body) => {
+    const r = await fetch("https://api.telegram.org/bot" + env.TG_BOT_TOKEN + "/sendMessage", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chat_id: env.TG_CHANNEL_ID, text: body, parse_mode: "HTML", disable_web_page_preview: true })
+    });
+    return { response: r, data: await r.json() };
+  };
+  let result = await send(text);
+  if (!result.response.ok || !result.data.ok) {
+    // If Telegram cannot render custom emoji for this bot, retain the post as readable HTML text.
+    const plainFallback = text.replace(/<tg-emoji\\b[^>]*>([\\s\\S]*?)<\\/tg-emoji>/g, "$1");
+    if (plainFallback !== text) result = await send(plainFallback);
+  }
+  if (!result.response.ok || !result.data.ok) throw new Error("Telegram error: " + (result.data.description || result.response.status));
+  return result.data.result && result.data.result.message_id || null;
 }
 function escapeHtml(value) {
   return String(value == null ? "" : value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
-async function telegramMatch(env, caption, home, away) {
-  const homeLogo = teamLogo(home);
-  const awayLogo = teamLogo(away);
-  if (!homeLogo || !awayLogo) {
-    return telegram(env, caption.replace(/<[^>]*>/g, ""));
-  }
-  const url = "https://api.telegram.org/bot" + env.TG_BOT_TOKEN + "/sendMediaGroup";
-  const media = [
-    { type: "photo", media: homeLogo, caption, parse_mode: "HTML" },
-    { type: "photo", media: awayLogo }
-  ];
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ chat_id: env.TG_CHANNEL_ID, media })
-  });
-  const data = await response.json();
-  if (!response.ok || !data.ok) {
-    console.error("Telegram logo album failed; falling back to text", data.description || response.status);
-    return telegram(env, caption.replace(/<[^>]*>/g, ""));
-  }
-  return data.result && data.result[0] && data.result[0].message_id || null;
+async function telegramMatch(env, caption) {
+  return telegram(env, caption);
 }
 
 async function publishSchedule(env) {
@@ -123,7 +139,7 @@ async function publishSchedule(env) {
         const home = cs.find(c => c.homeAway === "home") || cs[0];
         const away = cs.find(c => c.homeAway === "away") || cs[1];
         if (!fixtures.some(x => String(x.id) === String(event.id))) {
-          fixtures.push({ id: event.id, kickoff, league: league.name, home: teamName(home), away: teamName(away), homeData: home, awayData: away, state });
+          fixtures.push({ id: event.id, kickoff, league: league.name, home: teamName(home), away: teamName(away), state });
         }
       }
     } catch (e) {
@@ -159,9 +175,9 @@ async function publishSchedule(env) {
       const caption = [
         "🏆 <b>" + escapeHtml(match.league) + "</b>",
         "🕒 " + timeFmt.format(match.kickoff) + " · МСК" + liveLabel,
-        "⚽ <b>" + escapeHtml(match.home) + " — " + escapeHtml(match.away) + "</b>"
+        teamLabel(match.home) + " — " + teamLabel(match.away)
       ].join("\n");
-      const sentId = await telegramMatch(env, caption, match.homeData, match.awayData);
+      const sentId = await telegramMatch(env, caption);
       if (!messageId) messageId = sentId;
     }
   }
@@ -205,8 +221,8 @@ async function processLeague(env, league) {
       const finalKey = id + ":final";
       const sent = await env.DB.prepare("SELECT event_key FROM published_events WHERE event_key = ?").bind(finalKey).first();
       if (!sent) {
-        const finalMessage = ["🏁 <b>МАТЧ ОКОНЧЕН</b>", "", "🏆 <b>" + escapeHtml(league.name) + "</b>", "⚽ <b>" + escapeHtml(teamName(home)) + " — " + escapeHtml(teamName(away)) + "</b>", "🔢 Итоговый счёт: <b>" + hs + " : " + as + "</b>", "", "FOOTBALL LIVE"].join("\n");
-        const messageId = await telegramMatch(env, finalMessage, home, away);
+        const finalMessage = ["🏁 <b>МАТЧ ОКОНЧЕН</b>", "", "🏆 <b>" + escapeHtml(league.name) + "</b>", teamLabel(teamName(home)) + " — " + teamLabel(teamName(away)), "🔢 Итоговый счёт: <b>" + hs + " : " + as + "</b>", "", "FOOTBALL LIVE"].join("\n");
+        const messageId = await telegramMatch(env, finalMessage);
         await env.DB.prepare("INSERT INTO published_events (event_key, event_id, event_type, message_id, published_at) VALUES (?, ?, 'final', ?, ?)").bind(finalKey, id, messageId, new Date().toISOString()).run();
       }
     }
@@ -217,7 +233,7 @@ async function processLeague(env, league) {
       if (exists) continue;
       const minute = minuteOf(play);
       const message = ["⚽ <b>ГООООЛ!</b>", "", "🏆 <b>" + escapeHtml(league.name) + "</b>", "⚽ <b>" + escapeHtml(teamName(home)) + " — " + escapeHtml(teamName(away)) + "</b>", "🔢 Счёт: <b>" + hs + " : " + as + "</b>", "⏱ " + escapeHtml(minute ? minute + "′" : "Гол"), "🥅 Автор: " + escapeHtml(scorerOf(play)), "", "FOOTBALL LIVE"].join("\n");
-      const messageId = await telegramMatch(env, message, home, away);
+      const messageId = await telegramMatch(env, message);
       await env.DB.prepare("INSERT INTO published_events (event_key, event_id, event_type, message_id, published_at) VALUES (?, ?, ?, ?, ?)").bind(key, id, "goal", messageId, new Date().toISOString()).run();
       published++;
     }
