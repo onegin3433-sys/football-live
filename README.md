@@ -89,3 +89,8 @@ Workflow находится в `.github/workflows/deploy.yml`. При push в `m
 ## Первый запуск после добавления GitHub Secrets
 
 После добавления `CLOUDFLARE_API_TOKEN` и `CLOUDFLARE_ACCOUNT_ID` в GitHub Actions автоматически запускается workflow `Deploy Football Live`. Результат смотри во вкладке Actions. Перед настройкой Telegram деплой может завершиться успешно, но публикации не начнутся, пока не добавлены секреты `TG_BOT_TOKEN`, `TG_CHANNEL_ID` и `ADMIN_KEY`.
+
+
+## Telegram secrets в CI/CD
+
+Workflow автоматически передаёт `TG_BOT_TOKEN`, `TG_CHANNEL_ID` и `ADMIN_KEY` в Cloudflare Worker как Worker Secrets, затем развёртывает Worker и вызывает `POST /start`. При смене Telegram-бота достаточно обновить GitHub Repository Secret `TG_BOT_TOKEN` и запустить workflow повторно (например, push в `main`). Значения секретов не хранятся в репозитории.
