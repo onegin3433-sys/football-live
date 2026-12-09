@@ -55,9 +55,11 @@ jobs:
 
       - name: Send Telegram connection test
         run: |
-          curl --fail-with-body --silent --show-error \
+          RESPONSE=$(curl --fail-with-body --silent --show-error \
             -X POST "https://football-live.onegin343.workers.dev/test-telegram" \
-            -H "Authorization: Bearer $ADMIN_KEY"
+            -H "Authorization: Bearer $ADMIN_KEY")
+          echo "$RESPONSE"
+          node -e 'const r=JSON.parse(process.argv[1]); if (r.ok !== true || !r.telegramMessageId) { console.error("Telegram delivery was not confirmed by the Worker"); process.exit(1); } console.log("Telegram accepted test message ID:", r.telegramMessageId);' "$RESPONSE"
         env:
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
 
