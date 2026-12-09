@@ -55,12 +55,12 @@ const CLUB_EMOJI = [
   [/^barcelona|fc barcelona$/i, "5906537667973090134", "🇪🇸"],
   [/^real madrid$/i, "5908900041719812064", "🇪🇸"],
   [/^atl[eé]tico madrid$/i, "5906509346958741123", "🇪🇸"],
-  [/^liverpool$/i, "5906740270170377468", "🏴"],
-  [/^arsenal$/i, "5909062073656026849", "🏴"],
-  [/^chelsea$/i, "5909005388677648507", "🏴"],
-  [/^manchester city$/i, "5906977150501654075", "🏴"],
-  [/^manchester united$/i, "5909257885510012856", "🏴"],
-  [/^tottenham hotspur|^tottenham$/i, "5906744015381859137", "🏴"],
+  [/^liverpool$/i, "5906740270170377468", "🇬🇧"],
+  [/^arsenal$/i, "5909062073656026849", "🇬🇧"],
+  [/^chelsea$/i, "5909005388677648507", "🇬🇧"],
+  [/^manchester city$/i, "5906977150501654075", "🇬🇧"],
+  [/^manchester united$/i, "5909257885510012856", "🇬🇧"],
+  [/^tottenham hotspur|^tottenham$/i, "5906744015381859137", "🇬🇧"],
   [/^juventus$/i, "5908893792542395773", "🇮🇹"],
   [/^ac milan|^milan$/i, "5909025274376228463", "🇮🇹"],
   [/^inter(?: milan)?$/i, "5908776660194298821", "🇮🇹"],
@@ -79,7 +79,7 @@ const CLUB_EMOJI = [
 ];
 function clubEmoji(name) {
   const entry = CLUB_EMOJI.find(([pattern]) => pattern.test(String(name || "").trim()));
-  return entry ? '<tg-emoji emoji-id="' + entry[1] + '">' + entry[2] + '</tg-emoji>' : "⚽";
+  return entry ? entry[2] : "⚽";
 }
 function teamLabel(name) {
   return clubEmoji(name) + " <b>" + escapeHtml(name) + "</b>";
@@ -232,7 +232,7 @@ async function processLeague(env, league) {
       const exists = await env.DB.prepare("SELECT event_key FROM published_events WHERE event_key = ?").bind(key).first();
       if (exists) continue;
       const minute = minuteOf(play);
-      const message = ["⚽ <b>ГООООЛ!</b>", "", "🏆 <b>" + escapeHtml(league.name) + "</b>", "⚽ <b>" + escapeHtml(teamName(home)) + " — " + escapeHtml(teamName(away)) + "</b>", "🔢 Счёт: <b>" + hs + " : " + as + "</b>", "⏱ " + escapeHtml(minute ? minute + "′" : "Гол"), "🥅 Автор: " + escapeHtml(scorerOf(play)), "", "FOOTBALL LIVE"].join("\n");
+      const message = ["⚽ <b>ГООООЛ!</b>", "", "🏆 <b>" + escapeHtml(league.name) + "</b>", teamLabel(teamName(home)) + " — " + teamLabel(teamName(away)), "🔢 Счёт: <b>" + hs + " : " + as + "</b>", "⏱ " + escapeHtml(minute ? minute + "′" : "Гол"), "🥅 Автор: " + escapeHtml(scorerOf(play)), "", "FOOTBALL LIVE"].join("\n");
       const messageId = await telegramMatch(env, message);
       await env.DB.prepare("INSERT INTO published_events (event_key, event_id, event_type, message_id, published_at) VALUES (?, ?, ?, ?, ?)").bind(key, id, "goal", messageId, new Date().toISOString()).run();
       published++;
