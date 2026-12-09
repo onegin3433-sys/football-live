@@ -25,28 +25,45 @@ function isExpectedLeagueEvent(event, board) {
 }
 const minuteOf = p => { const raw = p && (p.clock && (typeof p.clock === "string" ? p.clock : p.clock.displayValue || p.clock.value) || p.displayClock || p.minute); return raw ? String(raw).replace(/:00$/, "").replace(/\u0027$/, "") : ""; };
 function goalPlays(summary, competition) {
-  // Do not treat generic commentary ("goal kick", missed chances, etc.) as a goal.
-  // ESPN must explicitly mark the event as a scoring play and provide a positive score value.
   const isConfirmedGoal = play => {
-    if (!play || play.shootout === true || play.scoringPlay !== true) return false;
-    const type = String(
-      play.type && (play.type.text || play.type.name) ||
-      play.scoringType && (play.scoringType.text || play.scoringType.name) || ""
-    ).trim().toLowerCase();
-    const explicitGoalType = /^(goal|own goal|penalty scored|penalty goal)$/.test(type);
-    const scoreValue = Number(play.scoreValue);
-    return explicitGoalType && Number.isFinite(scoreValue) && scoreValue > 0;
+    if (!play || play.shootout === true) return false;
+    const type = play.type;
+    const typeText = typeof type === "string" ? type :
+      type && [type.text, type.name, type.type, type.slug].filter(Boolean).join(" ");
+    const text = [
+      typeText, play.text, play.shortText, play.short_text,
+      play.alternativeText, play.alternative_text,
+      play.scoringType && (play.scoringType.text || play.scoringType.name)
+    ].filter(Boolean).join(" ").toLowerCase();
+    const isGoalLabel = /\bgoal\b|own goal|penalty scored|penalty goal|гол|автогол|забитый пенальти/i.test(text);
+    return play.scoringPlay === true && isGoalLabel;
   };
+
+  const keyEvents = summary && Array.isArray(summary.keyEvents) ? summary.keyEvents : [];
+  const fromKeyEvents = keyEvents.filter(isConfirmedGoal);
+  if (fromKeyEvents.length) return fromKeyEvents;
+
   const details = competition && Array.isArray(competition.details) ? competition.details : [];
   const fromDetails = details.filter(isConfirmedGoal);
   if (fromDetails.length) return fromDetails;
+
   const competitions = summary && summary.header && Array.isArray(summary.header.competitions)
     ? summary.header.competitions : [];
   for (const item of competitions) {
     const found = (Array.isArray(item.details) ? item.details : []).filter(isConfirmedGoal);
     if (found.length) return found;
   }
-  return [];
+
+  const commentary = summary && Array.isArray(summary.commentary) ? summary.commentary : [];
+  return commentary.filter(item => {
+    if (!item || item.scoringPlay !== true) return false;
+    return isConfirmedGoal({
+      ...item,
+      type: item.playType || item.play_type || item.type,
+      text: item.playText || item.play_text || item.text,
+      shortText: item.playShortText || item.play_short_text || item.shortText
+    });
+  });
 }
 function lineupFor(summary, competitor) {
   const sources = [
