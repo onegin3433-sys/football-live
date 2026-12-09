@@ -69,3 +69,19 @@
 - Перед публичным использованием проверьте условия ESPN по автоматизированному доступу и распространению данных.
 
 Проект пока является тестовым прототипом, а не готовым гарантированным live-сервисом.
+
+
+## Автоматический деплой через GitHub Actions
+
+Workflow находится в `.github/workflows/deploy.yml`. При push в `main` или ручном запуске он:
+1. Устанавливает зависимости.
+2. Применяет идемпотентную схему `schema.sql` к D1 `football-live`.
+3. Выполняет `wrangler deploy`.
+
+В GitHub открой Settings → Secrets and variables → Actions и добавь Repository secrets:
+- `CLOUDFLARE_API_TOKEN` — API Token Cloudflare.
+- `CLOUDFLARE_ACCOUNT_ID` — Account ID Cloudflare.
+
+Для первого развёртывания токену нужны права на создание Worker (Developer Platform Admin на время первого деплоя) и D1 Edit для выполнения SQL. После успешного создания Worker права можно сузить до Workers Editor и D1 Edit. Ограничь токен нужным аккаунтом. Не добавляй токен в файлы репозитория и не отправляй его в чат.
+
+Затем открой Actions → Deploy Football Live → Run workflow. При последующих push в `main` деплой будет запускаться автоматически.
