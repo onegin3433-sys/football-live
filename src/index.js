@@ -8,6 +8,7 @@ const LEAGUES = [
   { id: "uefa.europa", name: "Лига Европы" }
 ];
 const ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer";
+// Manual schedule publication trigger.
 const json = (data, status = 200) => new Response(JSON.stringify(data, null, 2), { status, headers: { "content-type": "application/json; charset=utf-8" } });
 async function getJson(url) {
   const r = await fetch(url, { headers: { "User-Agent": "FootballLive/0.1" } });
