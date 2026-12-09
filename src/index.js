@@ -51,6 +51,18 @@ function scorerOf(p) {
     "Автор гола не указан";
 }
 const goalKey = (id, p) => id + ":goal:" + (p.id || p.uid || (minuteOf(p) + ":" + scorerOf(p)));
+function competitionLabel(name) {
+  const icons = {
+    "Англия · Премьер-лига": "🇬🇧",
+    "Испания · Ла Лига": "🇪🇸",
+    "Германия · Бундеслига": "🇩🇪",
+    "Италия · Серия А": "🇮🇹",
+    "Франция · Лига 1": "🇫🇷",
+    "Лига чемпионов": "🏆",
+    "Лига Европы": "🏆"
+  };
+  return (icons[name] || "🏆") + " <b>" + escapeHtml(name) + "</b>";
+}
 function teamLabel(name) {
   return "<b>" + escapeHtml(name) + "</b>";
 }
@@ -143,7 +155,7 @@ async function publishSchedule(env) {
     for (const match of fixtures) {
       const liveLabel = match.state === "in" ? " 🔴 LIVE" : "";
       const caption = [
-        "🏆 <b>" + escapeHtml(match.league) + "</b>",
+        competitionLabel(match.league),
         "🕒 " + timeFmt.format(match.kickoff) + " · МСК" + liveLabel,
         teamLabel(match.home, match.league) + " — " + teamLabel(match.away, match.league)
       ].join("\n");
@@ -191,7 +203,7 @@ async function processLeague(env, league) {
       const finalKey = id + ":final";
       const sent = await env.DB.prepare("SELECT event_key FROM published_events WHERE event_key = ?").bind(finalKey).first();
       if (!sent) {
-        const finalMessage = ["🏁 <b>МАТЧ ОКОНЧЕН</b>", "", "🏆 <b>" + escapeHtml(league.name) + "</b>", teamLabel(teamName(home), league.name) + " — " + teamLabel(teamName(away), league.name), "🔢 Итоговый счёт: <b>" + hs + " : " + as + "</b>", "", "FOOTBALL LIVE"].join("\n");
+        const finalMessage = ["🏁 <b>МАТЧ ОКОНЧЕН</b>", "", competitionLabel(league.name), teamLabel(teamName(home), league.name) + " — " + teamLabel(teamName(away), league.name), "🔢 Итоговый счёт: <b>" + hs + " : " + as + "</b>", "", "FOOTBALL LIVE"].join("\n");
         const messageId = await telegramMatch(env, finalMessage);
         await env.DB.prepare("INSERT INTO published_events (event_key, event_id, event_type, message_id, published_at) VALUES (?, ?, 'final', ?, ?)").bind(finalKey, id, messageId, new Date().toISOString()).run();
       }
