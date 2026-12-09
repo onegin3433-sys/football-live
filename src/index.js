@@ -41,6 +41,49 @@ function goalPlays(summary, competition) {
   }
   return [];
 }
+function lineupFor(summary, competitor) {
+  const sources = [
+    ...(Array.isArray(summary && summary.rosters) ? summary.rosters : []),
+    ...(Array.isArray(summary && summary.lineups) ? summary.lineups : [])
+  ];
+  const teamId = String(competitor && competitor.id || "");
+  const entry = sources.find(item => {
+    const id = item && (item.team && item.team.id || item.teamId || item.team && item.team.uid);
+    return id != null && String(id) === teamId;
+  });
+  if (!entry) return [];
+  const players = entry.roster || entry.players || entry.athletes || [];
+  if (!Array.isArray(players)) return [];
+  return players.filter(player => player && (player.starter === true || player.starter === "true" || player.isStarter === true))
+    .map(player => ({
+      name: player.athlete && (player.athlete.displayName || player.athlete.fullName || player.athlete.name) ||
+        player.displayName || player.fullName || player.name || "",
+      position: player.position && (player.position.abbreviation || player.position.name || player.position.displayName) || player.positionName || ""
+    }))
+    .filter(player => player.name)
+    .slice(0, 11);
+}
+function lineupBlock(team, players) {
+  if (players.length !== 11) return "";
+  const groups = [
+    { label: "Вратарь", test: p => /^(gk|g|goalkeeper)$/i.test(p.position) || /goalkeeper|вратар/i.test(p.position) },
+    { label: "Защита", test: p => /^(d|df|def)$/i.test(p.position) || /defend/i.test(p.position) },
+    { label: "Полузащита", test: p => /^(m|mf|mid)$/i.test(p.position) || /midfield/i.test(p.position) },
+    { label: "Атака", test: p => /^(f|fw|fw?d|att)$/i.test(p.position) || /forward|striker|attack/i.test(p.position) }
+  ];
+  const assigned = new Set();
+  const lines = ["<b>" + escapeHtml(team).toUpperCase() + "</b>"];
+  for (const group of groups) {
+    const names = players.filter(p => !assigned.has(p) && group.test(p));
+    if (names.length) {
+      names.forEach(p => assigned.add(p));
+      lines.push(group.label + ": " + names.map(p => escapeHtml(p.name)).join(", "));
+    }
+  }
+  const remaining = players.filter(p => !assigned.has(p));
+  if (remaining.length) lines.push("Другие позиции: " + remaining.map(p => escapeHtml(p.name)).join(", "));
+  return lines.join("\n");
+}
 function scorerOf(p) {
   const participant = p && p.participants && p.participants[0];
   const a = participant && participant.athlete;
@@ -207,7 +250,10 @@ async function processLeague(env, league) {
       const startKey = id + ":start";
       const sentStart = await env.DB.prepare("SELECT event_key FROM published_events WHERE event_key = ?").bind(startKey).first();
       if (!sentStart) {
-        const startMessage = ["🚀 <b>МАТЧ НАЧАЛСЯ!</b>", "", competitionLabel(league.name), teamLabel(teamName(home)) + " — " + teamLabel(teamName(away)), "⚽ Счёт: <b>" + hs + " : " + as + "</b>", matchHashtag(teamName(home), teamName(away))].join("\n");
+        const homeLineup = lineupBlock(teamName(home), lineupFor(summary, home));
+        const awayLineup = lineupBlock(teamName(away), lineupFor(summary, away));
+        const lineups = homeLineup && awayLineup ? ["", "📋 <b>СТАРТОВЫЕ СОСТАВЫ</b>", homeLineup, "", awayLineup] : [];
+        const startMessage = ["🚀 <b>МАТЧ НАЧАЛСЯ!</b>", "", competitionLabel(league.name), teamLabel(teamName(home)) + " — " + teamLabel(teamName(away)), "⚽ Счёт: <b>" + hs + " : " + as + "</b>", ...lineups, "", matchHashtag(teamName(home), teamName(away))].join("\n");
         const messageId = await telegramMatch(env, startMessage);
         await env.DB.prepare("INSERT INTO published_events (event_key, event_id, event_type, message_id, published_at) VALUES (?, ?, 'start', ?, ?)").bind(startKey, id, messageId, new Date().toISOString()).run();
       }
