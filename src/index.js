@@ -51,53 +51,8 @@ function scorerOf(p) {
     "Автор гола не указан";
 }
 const goalKey = (id, p) => id + ":goal:" + (p.id || p.uid || (minuteOf(p) + ":" + scorerOf(p)));
-const CLUB_EMOJI = [
-  // England
-  [/^(?:arsenal|aston villa|bournemouth|brentford|brighton(?: and hove)?|burnley|chelsea|crystal palace|everton|fulham|ipswich town|leeds united|leicester city|liverpool|manchester city|manchester united|newcastle united|nottingham forest|southampton|sunderland|tottenham(?: hotspur)?|west ham united|wolverhampton wanderers|wolves)$/i, "🇬🇧"],
-  // Spain
-  [/^(?:alaves|athletic(?: club)? bilbao|atletico madrid|barcelona|cadiz|celta vigo|elche|espanyol|getafe|girona|granada|las palmas|leganes|levante|mallorca|osasuna|rayo vallecano|real betis|real madrid|real sociedad|real valladolid|sevilla|valencia|villarreal)$/i, "🇪🇸"],
-  // Italy
-  [/^(?:atalanta|bologna|cagliari|como|cremonese|fiorentina|genoa|hellas verona|inter(?: milan)?|juventus|lazio|lecce|milan|monza|napoli|parma|pisa|roma|sampdoria|sassuolo|torino|udinese)$/i, "🇮🇹"],
-  // Germany
-  [/^(?:augsburg|bayer leverkusen|bayern(?: munich)?|bochum|borussia dortmund|borussia monchengladbach|darmstadt|eintracht frankfurt|freiburg|hamburger sv|heidenheim|hoffenheim|holstein kiel|mainz(?: 05)?|rb leipzig|schalke 04|st pauli|union berlin|vfb stuttgart|werder bremen|wolfsburg)$/i, "🇩🇪"],
-  // France
-  [/^(?:angers|auxerre|brest|clermont foot|le havre|lens|lille|lorient|lyon|metz|monaco|montpellier|nantes|nice|olympique lyonnais|olympique de marseille|marseille|paris saint-germain|paris fc|psg|reims|rennes|saint-etienne|strasbourg|toulouse)$/i, "🇫🇷"],
-  // Netherlands
-  [/^(?:ajax|az alkmaar|feyenoord|fortuna sittard|go ahead eagles|nec nijmegen|psv(?: eindhoven)?|sc heerenveen|sparta rotterdam|fc twente|utrecht)$/i, "🇳🇱"],
-  // Portugal
-  [/^(?:benfica|braga|fc porto|porto|sporting(?: cp| lisbon)?|vitoria guimaraes)$/i, "🇵🇹"],
-  // Other regular European participants
-  [/^(?:anderlecht|club brugge|genk|union saint-gilloise)$/i, "🇧🇪"],
-  [/^(?:celtic|rangers)$/i, "🏴"],
-  [/^(?:galatasaray|fenerbahce|besiktas|trabzonspor)$/i, "🇹🇷"],
-  [/^(?:red bull salzburg|rapid vienna|sturm graz|lask)$/i, "🇦🇹"],
-  [/^(?:shakhtar donetsk|dynamo kyiv|dinamo kyiv)$/i, "🇺🇦"],
-  [/^(?:olympiacos|panathinaikos|paok)$/i, "🇬🇷"],
-  [/^(?:fc copenhagen|fc københavn|midtjylland)$/i, "🇩🇰"],
-  [/^(?:malmo|malmo ff|fc basel|young boys)$/i, "🇸🇪"],
-  [/^(?:bodo glimt|molde|rosenborg)$/i, "🇳🇴"],
-  [/^(?:sporting lisbon|sporting clube de portugal)$/i, "🇵🇹"]
-];
-const LEAGUE_COUNTRY_FLAG = {
-  "Англия · Премьер-лига": "🇬🇧",
-  "Испания · Ла Лига": "🇪🇸",
-  "Германия · Бундеслига": "🇩🇪",
-  "Италия · Серия А": "🇮🇹",
-  "Франция · Лига 1": "🇫🇷"
-};
-function clubEmoji(name, leagueName) {
-  const normalized = String(name || "").trim()
-    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/\b(?:fc|afc|cf|sc|ac|as|sv|vfb|rb)\b/g, " ")
-    .replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
-  const entry = CLUB_EMOJI.find(([pattern]) => pattern.test(normalized));
-  // Domestic competitions provide a reliable country for every participating club,
-  // including promoted clubs and teams not yet present in the alias list.
-  return entry ? entry[1] : (LEAGUE_COUNTRY_FLAG[leagueName] || "⚽");
-}
-function teamLabel(name, leagueName) {
-  return clubEmoji(name, leagueName) + " <b>" + escapeHtml(name) + "</b>";
+function teamLabel(name) {
+  return "<b>" + escapeHtml(name) + "</b>";
 }
 async function telegram(env, text) {
   if (!env.TG_BOT_TOKEN || !env.TG_CHANNEL_ID) throw new Error("Missing TG_BOT_TOKEN or TG_CHANNEL_ID");
