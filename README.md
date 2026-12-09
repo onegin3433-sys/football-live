@@ -85,3 +85,7 @@ Workflow находится в `.github/workflows/deploy.yml`. При push в `m
 Для первого развёртывания токену нужны права на создание Worker (Developer Platform Admin на время первого деплоя) и D1 Edit для выполнения SQL. После успешного создания Worker права можно сузить до Workers Editor и D1 Edit. Ограничь токен нужным аккаунтом. Не добавляй токен в файлы репозитория и не отправляй его в чат.
 
 Затем открой Actions → Deploy Football Live → Run workflow. При последующих push в `main` деплой будет запускаться автоматически.
+
+## Первый запуск после добавления GitHub Secrets
+
+После добавления `CLOUDFLARE_API_TOKEN` и `CLOUDFLARE_ACCOUNT_ID` в GitHub Actions автоматически запускается workflow `Deploy Football Live`. Результат смотри во вкладке Actions. Перед настройкой Telegram деплой может завершиться успешно, но публикации не начнутся, пока не добавлены секреты `TG_BOT_TOKEN`, `TG_CHANNEL_ID` и `ADMIN_KEY`.
