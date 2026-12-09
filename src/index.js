@@ -17,7 +17,7 @@ async function getJson(url) {
 const teamName = c => c && c.team && (c.team.displayName || c.team.name) || "Команда";
 const scoreOf = c => Number.isFinite(Number(c && c.score)) ? Number(c.score) : 0;
 const statusOf = e => e && e.status && e.status.type && (e.status.type.detail || e.status.type.shortDetail || e.status.type.name) || "Неизвестно";
-const minuteOf = p => { const c = p && (p.clock && (p.clock.displayValue || p.clock.value) || p.displayClock || p.minute); return c ? String(c).replace(/:00$/, "").replace(/\u0027$/, "") : ""; };
+const minuteOf = p => { const raw = p && (p.clock && (typeof p.clock === "string" ? p.clock : p.clock.displayValue || p.clock.value) || p.displayClock || p.minute); return raw ? String(raw).replace(/:00$/, "").replace(/\u0027$/, "") : ""; };
 function goalPlays(summary, competition) {
   // Soccer scoreboard embeds a compact event list in competitions[].details.
   const details = competition && Array.isArray(competition.details) ? competition.details : [];
@@ -139,7 +139,56 @@ export default {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
       return json({ results: await poll(env) });
     }
-    return json({ service: "Football Live", status: "setup_required", endpoints: ["/health", "/leagues", "/test-source", "POST /run"] });
-  },
-  async scheduled(controller, env, ctx) { ctx.waitUntil(poll(env)); }
+    if (url.pathname === "/start" && request.method === "POST") {
+      if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
+      if (!env.POLLER) return json({ error: "Durable Object binding POLLER is not configured" }, 500);
+      const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+      return stub.fetch("https://poller/start", { method: "POST" });
+    }
+    if (url.pathname === "/stop" && request.method === "POST") {
+      if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
+      const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+      return stub.fetch("https://poller/stop", { method: "POST" });
+    }
+    if (url.pathname === "/poller-status") {
+      const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+      return stub.fetch("https://poller/status");
+    }
+    return json({ service: "Football Live", status: "setup_required", endpoints: ["/health", "/leagues", "/test-source", "POST /run", "POST /start", "POST /stop", "/poller-status"] });
+  }
 };
+
+export class Poller {
+  constructor(ctx, env) {
+    this.ctx = ctx;
+    this.env = env;
+  }
+
+  async fetch(request) {
+    const path = new URL(request.url).pathname;
+    if (path === "/start") {
+      await this.ctx.storage.setAlarm(Date.now() + 1000);
+      return json({ ok: true, running: true, intervalSeconds: 20 });
+    }
+    if (path === "/stop") {
+      await this.ctx.storage.deleteAlarm();
+      return json({ ok: true, running: false });
+    }
+    if (path === "/status") {
+      const alarm = await this.ctx.storage.getAlarm();
+      return json({ running: alarm !== null, nextRun: alarm ? new Date(alarm).toISOString() : null, intervalSeconds: 20 });
+    }
+    return json({ error: "Not found" }, 404);
+  }
+
+  async alarm() {
+    try {
+      await poll(this.env);
+    } catch (error) {
+      console.error("Poller alarm failed", error);
+    } finally {
+      // Reschedule after the current cycle completes to prevent overlapping runs.
+      await this.ctx.storage.setAlarm(Date.now() + 20000);
+    }
+  }
+}
