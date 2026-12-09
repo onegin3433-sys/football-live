@@ -80,9 +80,9 @@ const CLUB_EMOJI = [
 ];
 function clubEmoji(name) {
   const normalized = String(name || "").trim()
-    .normalize("NFD").replace(/[\\u0300-\\u036f]/g, "")
-    .replace(/\\bfc\\b|\\bafc\\b|\\bcf\\b/gi, "")
-    .replace(/[^a-z0-9 ]/gi, " ").replace(/\\s+/g, " ").trim();
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/\bfc\b|\bafc\b|\bcf\b/gi, "")
+    .replace(/[^a-z0-9 ]/gi, " ").replace(/\s+/g, " ").trim();
   const entry = CLUB_EMOJI.find(([pattern]) => pattern.test(normalized));
   return entry ? entry[1] : "⚽";
 }
