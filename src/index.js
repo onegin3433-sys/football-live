@@ -17,20 +17,20 @@ const NEWS_FEEDS = [
 ];
 function decodeXml(value) {
   return String(value || "")
-    .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, "$1")
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
     .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
-    .replace(/&#(\\d+);/g, (_, n) => String.fromCodePoint(Number(n)));
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)));
 }
 function cleanNewsText(value) {
-  return decodeXml(value).replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim();
+  return decodeXml(value).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 }
 function parseNewsFeed(xml) {
   const items = [];
-  const matches = String(xml || "").match(/<item(?:\\s[^>]*)?>[\\s\\S]*?<\\/item>/gi) || [];
+  const matches = String(xml || "").match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi) || [];
   for (const raw of matches) {
     const field = name => {
-      const match = raw.match(new RegExp("<" + name + "(?:\\\\s[^>]*)?>([\\s\\S]*?)<\\/" + name + ">", "i"));
+      const match = raw.match(new RegExp("<" + name + "(?:\\s[^>]*)?>([\\s\\S]*?)<\\/" + name + ">", "i"));
       return match ? decodeXml(match[1]) : "";
     };
     const title = cleanNewsText(field("title"));
@@ -46,10 +46,10 @@ function newsDayKey(date = new Date()) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 }
 function newsSummary(description, title) {
-  let text = description.replace(/https?:\\/\\/\\S+/g, "").trim();
+  let text = description.replace(/https?:\/\/\S+/g, "").trim();
   if (!text || text.toLowerCase() === title.toLowerCase()) return "";
-  text = text.replace(/^(читать далее|подробнее)\\s*/i, "");
-  const sentences = text.split(/(?<=[.!?])\\s+/).filter(Boolean);
+  text = text.replace(/^(читать далее|подробнее)\s*/i, "");
+  const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean);
   return (sentences.slice(0, 2).join(" ") || text).slice(0, 420).trim();
 }
 async function publishFootballNews(env) {
@@ -76,7 +76,7 @@ async function publishFootballNews(env) {
     .filter(item => item.publishedAt <= Date.now() + 5 * 60 * 1000 && item.publishedAt >= cutoff)
     .sort((a, b) => b.publishedAt - a.publishedAt)
     .filter(item => {
-      const titleKey = item.title.toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, "");
+      const titleKey = item.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
       if (seenTitles.has(titleKey)) return false;
       seenTitles.add(titleKey);
       return true;
@@ -92,10 +92,10 @@ async function publishFootballNews(env) {
       "📰 <b>ФУТБОЛЬНЫЕ НОВОСТИ</b>",
       "",
       "<b>" + escapeHtml(item.title) + "</b>",
-      summary ? "\\n" + escapeHtml(summary) : "",
+      summary ? "\n" + escapeHtml(summary) : "",
       "",
       "<i>FOOTBALL LIVE</i>"
-    ].join("\\n");
+    ].join("\n");
     const messageId = await telegram(env, message);
     await env.DB.prepare(
       "INSERT OR IGNORE INTO news_posts (news_key, title, day_key, message_id, published_at) VALUES (?, ?, ?, ?, ?)"
