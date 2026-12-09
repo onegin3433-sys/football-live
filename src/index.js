@@ -293,7 +293,7 @@ async function publishSchedule(env) {
 async function processLeague(env, league) {
   const board = await getJson(ESPN + "/" + league.id + "/scoreboard");
   const events = board.events || [];
-  let checked = 0, published = 0, finalsPublished = 0;
+  let checked = 0, published = 0, finalsPublished = 0, liveMatches = 0;
 
   for (const event of events) {
     if (!isExpectedLeagueEvent(event, board)) continue;
@@ -306,6 +306,7 @@ async function processLeague(env, league) {
     const id = String(event.id);
     const hs = scoreOf(home), as = scoreOf(away);
     const state = event.status && event.status.type && event.status.type.state;
+    if (state === "in") liveMatches++;
     const previous = await env.DB.prepare("SELECT status FROM matches WHERE event_id = ?").bind(id).first();
     const firstSeen = !previous;
     const previousState = previous && previous.status;
@@ -454,7 +455,7 @@ async function processLeague(env, league) {
     }
   }
 
-  return { league: league.id, matches: events.length, summariesChecked: checked, goalsPublished: published, finalsPublished };
+  return { league: league.id, matches: events.length, liveMatches, summariesChecked: checked, goalsPublished: published, finalsPublished };
 }
 async function poll(env) {
   if (!env.DB) throw new Error("D1 binding DB is not configured");
@@ -541,6 +542,7 @@ export class Poller {
   async fetch(request) {
     const path = new URL(request.url).pathname;
     if (path === "/start") {
+      await this.ctx.storage.put("poll-interval-seconds", 20);
       await this.ctx.storage.setAlarm(Date.now() + 1000);
       return json({ ok: true, running: true, intervalSeconds: 20 });
     }
@@ -550,14 +552,18 @@ export class Poller {
     }
     if (path === "/status") {
       const alarm = await this.ctx.storage.getAlarm();
-      return json({ running: alarm !== null, nextRun: alarm ? new Date(alarm).toISOString() : null, intervalSeconds: 20 });
+      const intervalSeconds = await this.ctx.storage.get("poll-interval-seconds") || 20;
+      return json({ running: alarm !== null, nextRun: alarm ? new Date(alarm).toISOString() : null, intervalSeconds });
     }
     return json({ error: "Not found" }, 404);
   }
 
   async alarm() {
     try {
-      await poll(this.env);
+      const results = await poll(this.env);
+      const hasLiveMatches = results.some(result => result.ok && result.liveMatches > 0);
+      const intervalSeconds = hasLiveMatches ? 10 : 20;
+      await this.ctx.storage.put("poll-interval-seconds", intervalSeconds);
       const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
       const get = type => parts.find(part => part.type === type).value;
       const moscowDay = get("year") + get("month") + get("day");
@@ -570,7 +576,8 @@ export class Poller {
     } catch (error) {
       console.error("Poller alarm failed", error);
     } finally {
-      await this.ctx.storage.setAlarm(Date.now() + 20000);
+      const intervalSeconds = await this.ctx.storage.get("poll-interval-seconds") || 20;
+      await this.ctx.storage.setAlarm(Date.now() + intervalSeconds * 1000);
     }
   }
 }
