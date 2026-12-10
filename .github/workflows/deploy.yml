@@ -105,6 +105,12 @@ jobs:
 
             <i><a href="https://t.me/LiveScoreFB">FOOTBALL LIVE</a></i>
 
+      - name: Verify football news feeds
+        run: |
+          RESPONSE=$(curl --fail-with-body --silent --show-error "https://football-live.onegin343.workers.dev/news-diagnostics")
+          echo "$RESPONSE"
+          node -e 'const d=JSON.parse(process.argv[1]); const ok=(d.feeds||[]).filter(f=>f.ok && f.recent>0); if (!ok.length) { console.error("No working RSS feed with recent football news"); process.exit(1); } console.log("Working recent-news feeds:", ok.map(f=>f.url).join(", "));' "$RESPONSE"
+
       - name: Start live polling
         run: |
           curl --fail-with-body --silent --show-error \
