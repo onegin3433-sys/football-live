@@ -138,16 +138,18 @@ function summarizeArticleText(value) {
 }
 function summarizeRssFallback(value, title) {
   const text = String(value || "").replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
-  if (text.length < 240 || text.toLowerCase() === String(title || "").toLowerCase()) return "";
+  if (text.length < 110 || text.toLowerCase() === String(title || "").toLowerCase()) return "";
   const sentences = (text.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || [])
     .map(x => x.trim()).filter(x => x.length > 45);
-  if (sentences.length < 2) return "";
+  // A substantial single-sentence RSS summary is acceptable for ordinary news.
+  if (!sentences.length && text.length < 180) return "";
   // Do not publish a generic intro under a headline promising match results.
   if (/результат|сч[её]т|итог матч/i.test(String(title || ""))) {
     const scorelines = (text.match(/\b\d{1,2}\s*[:：–-]\s*\d{1,2}\b/g) || []).length;
     if (scorelines < 2) return "";
   }
-  return sentences.slice(0, 3).join(" ").slice(0, 520).trim();
+  const summary = sentences.length ? sentences.slice(0, 3).join(" ") : text;
+  return summary.slice(0, 520).trim();
 }
 async function extractNewsArticle(item) {
   if (!item.link || !/^https:\/\//i.test(item.link)) return { summary: "", imageUrl: "" };
@@ -221,6 +223,7 @@ async function publishFootballNews(env) {
 
   const cutoff = Date.now() - 36 * 60 * 60 * 1000;
   const seenTitles = new Set();
+  console.log("Football news RSS items collected", collected.length);
   const candidates = collected
     .filter(item => item.publishedAt <= Date.now() + 5 * 60 * 1000 && item.publishedAt >= cutoff)
     .sort((a, b) => b.publishedAt - a.publishedAt)
