@@ -34,8 +34,11 @@ function parseNewsFeed(xml) {
       return match ? decodeXml(match[1]) : "";
     };
     const title = cleanNewsText(field("title"));
-    const rawDescription = field("description") || field("content:encoded");
-    const description = cleanNewsText(rawDescription);
+    const rawDescription = field("description");
+    const rawContent = field("content:encoded");
+    // Prefer content:encoded when it contains more than the short RSS teaser.
+    const description = cleanNewsText(rawContent).length > cleanNewsText(rawDescription).length
+      ? cleanNewsText(rawContent) : cleanNewsText(rawDescription);
     const link = cleanNewsText(field("link"));
     const guid = cleanNewsText(field("guid")) || link || title;
     const date = Date.parse(field("pubDate") || field("dc:date") || "");
@@ -102,7 +105,7 @@ function articleBodyFromHtml(html) {
     const raw = script.replace(/^<script\b[^>]*>/i, "").replace(/<\/script>$/i, "");
     try { collect(JSON.parse(raw)); } catch (_) {}
   }
-  const candidates = structured.map(htmlNewsText).filter(text => text.length >= 450);
+  const candidates = structured.map(htmlNewsText).filter(text => text.length >= 300);
   if (candidates.length) return candidates.sort((a, b) => b.length - a.length)[0];
 
   const blocks = [];
@@ -118,10 +121,23 @@ function summarizeArticleText(value) {
   const text = String(value || "").replace(/\s+/g, " ").trim();
   const sentences = text.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || [];
   const useful = sentences.map(x => x.trim()).filter(x => x.length > 35);
-  if (text.length < 450 || useful.length < 3) return "";
+  if (text.length < 300 || useful.length < 2) return "";
   let summary = useful.slice(0, 4).join(" ");
   if (summary.length > 700) summary = summary.slice(0, 697).replace(/\s+\S*$/, "") + "…";
   return summary;
+}
+function summarizeRssFallback(value, title) {
+  const text = String(value || "").replace(/https?:\\/\\/\\S+/g, "").replace(/\\s+/g, " ").trim();
+  if (text.length < 240 || text.toLowerCase() === String(title || "").toLowerCase()) return "";
+  const sentences = (text.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || [])
+    .map(x => x.trim()).filter(x => x.length > 45);
+  if (sentences.length < 2) return "";
+  // Do not publish a generic intro under a headline promising match results.
+  if (/результат|сч[её]т|итог матч/i.test(String(title || ""))) {
+    const scorelines = (text.match(/\\b\\d{1,2}\\s*[:：–-]\\s*\\d{1,2}\\b/g) || []).length;
+    if (scorelines < 2) return "";
+  }
+  return sentences.slice(0, 3).join(" ").slice(0, 520).trim();
 }
 async function extractNewsArticle(item) {
   if (!item.link || !/^https:\/\//i.test(item.link)) return { summary: "", imageUrl: "" };
@@ -212,9 +228,11 @@ async function publishFootballNews(env) {
     if (exists) continue;
     // Never publish an RSS teaser as a complete news item. Require readable full article text.
     const article = await extractNewsArticle(item);
-    const summary = article.summary;
+    // Prefer extracted article text; use RSS body only when it is substantial enough.
+    // Short teasers are rejected, and result headlines must include actual scorelines.
+    const summary = article.summary || summarizeRssFallback(item.description, item.title);
     if (!summary) {
-      console.log("Skipping incomplete RSS teaser; full article text unavailable", item.guid);
+      console.log("Skipping incomplete RSS item; no substantial article or feed body", item.guid);
       continue;
     }
     const message = [
