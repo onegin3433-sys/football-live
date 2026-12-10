@@ -69,6 +69,25 @@ jobs:
         env:
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
 
+      # [publish-news] One-time editorial news post with verified article photo
+      - name: Publish one-time football news with photo
+        if: contains(github.event.head_commit.message, '[publish-news]')
+        run: |
+          RESPONSE=$(curl --silent --show-error --fail-with-body -X POST "https://api.telegram.org/bot$TG_BOT_TOKEN/sendPhoto" -F "chat_id=$TG_CHANNEL_ID" -F "photo=$NEWS_IMAGE" -F "caption=$NEWS_CAPTION" -F "parse_mode=HTML") || { echo "$RESPONSE"; exit 1; }
+          echo "$RESPONSE" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);if(!r.ok||!r.result?.message_id){console.error("Telegram did not confirm photo publication:",s);process.exit(1)}console.log("Telegram accepted photo post, message ID:",r.result.message_id)})'
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHANNEL_ID: ${{ secrets.TG_CHANNEL_ID }}
+          NEWS_IMAGE: "https://fcbinside.de/wp-content/uploads/2026/10/imago1084565573h.jpg"
+          NEWS_CAPTION: |
+            <b>«Бавария» не подтвердила интерес к Николо Тресольди</b>
+
+            Председатель правления мюнхенцев Ян-Кристиан Дрезен осторожно прокомментировал слухи о возможном переходе нападающего «Брюгге». Он не подтвердил конкретный интерес к игроку и назвал его лишь одним из многих имён, которые обсуждают в прессе.
+
+            После поражения от «Славии» (3:5) Дрезен также заявил, что нынешний состав «Баварии» должен был выигрывать тот матч. По его мнению, январский трансфер не является прямым решением проблем команды.
+
+            <i><a href="https://t.me/LiveScoreFB">FOOTBALL LIVE</a></i>
+
       - name: Start live polling
         run: |
           curl --fail-with-body --silent --show-error \
