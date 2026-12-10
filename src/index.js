@@ -58,15 +58,25 @@ function parseNewsFeed(xml) {
         if (urlMatch && (!typeMatch || /^image\//i.test(typeMatch[1]) || tag !== "enclosure")) addImage(urlMatch[1]);
       }
     }
-    const html = decodeXml(rawDescription);
+    const html = decodeXml(rawDescription + " " + rawContent);
     const imgMatches = html.match(/<img\b[^>]*>/gi) || [];
     for (const img of imgMatches) {
-      const src = img.match(/\bsrc\s*=\s*["']([^"']+)["']/i);
+      const src = img.match(/\b(?:src|data-src|data-original)\s*=\s*["']([^"']+)["']/i);
       if (src) addImage(src[1]);
+      const srcset = img.match(/\bsrcset\s*=\s*["']([^"']+)["']/i);
+      if (srcset) {
+        const first = srcset[1].split(",")[0].trim().split(/\s+/)[0];
+        if (first) addImage(first);
+      }
     }
     if (title && guid) items.push({ title, description, guid, link, imageUrl: imageCandidates[0] || "", publishedAt: Number.isFinite(date) ? date : Date.now() });
   }
   return items;
+}
+function isFootballNews(item, articleText = "") {
+  const text = (String(item && item.title || "") + " " +
+    String(item && item.description || "") + " " + String(articleText || "")).toLowerCase();
+  return /футбол|футбольн|soccer|\bfootball\b|\bфк\b|\bfc\b|\bгол\b|\bголы\b|\bматч\b|\bматча\b|\bматчей\b|\bклуб\b|\bкоманд\b|\bигрок\b|\bтренер\b|сборн\w*|чемпионат|премьер-лиг|лига чемпионов|лига европ|кубок|трансфер|нападающ|защитник|полузащитник|вратар|пенальти|еврокуб/i.test(text);
 }
 function newsDayKey(date = new Date()) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
@@ -231,6 +241,10 @@ async function publishFootballNews(env) {
     // Prefer extracted article text; use RSS body only when it is substantial enough.
     // Short teasers are rejected, and result headlines must include actual scorelines.
     const summary = article.summary || summarizeRssFallback(item.description, item.title);
+    if (!isFootballNews(item, summary)) {
+      console.log("Skipping non-football news item", item.guid);
+      continue;
+    }
     if (!summary) {
       console.log("Skipping incomplete RSS item; no substantial article or feed body", item.guid);
       continue;
