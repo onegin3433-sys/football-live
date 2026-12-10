@@ -241,9 +241,8 @@ async function publishFootballNews(env) {
     if (exists) continue;
     // Never publish an RSS teaser as a complete news item. Require readable full article text.
     const article = await extractNewsArticle(item);
-    // Prefer extracted article text; use RSS body only when it is substantial enough.
-    // Short teasers are rejected, and result headlines must include actual scorelines.
-    const summary = article.summary || summarizeRssFallback(item.description, item.title);
+    // Never publish RSS teasers as complete news. Only use text extracted from the full article page.
+    const summary = article.summary;
     if (!isFootballNews(item, summary)) {
       console.log("Skipping non-football news item", item.guid);
       continue;
