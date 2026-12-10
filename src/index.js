@@ -127,14 +127,14 @@ function summarizeArticleText(value) {
   return summary;
 }
 function summarizeRssFallback(value, title) {
-  const text = String(value || "").replace(/https?:\\/\\/\\S+/g, "").replace(/\\s+/g, " ").trim();
+  const text = String(value || "").replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
   if (text.length < 240 || text.toLowerCase() === String(title || "").toLowerCase()) return "";
   const sentences = (text.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || [])
     .map(x => x.trim()).filter(x => x.length > 45);
   if (sentences.length < 2) return "";
   // Do not publish a generic intro under a headline promising match results.
   if (/результат|сч[её]т|итог матч/i.test(String(title || ""))) {
-    const scorelines = (text.match(/\\b\\d{1,2}\\s*[:：–-]\\s*\\d{1,2}\\b/g) || []).length;
+    const scorelines = (text.match(/\b\d{1,2}\s*[:：–-]\s*\d{1,2}\b/g) || []).length;
     if (scorelines < 2) return "";
   }
   return sentences.slice(0, 3).join(" ").slice(0, 520).trim();
