@@ -208,6 +208,46 @@ async function telegramPhoto(env, photoUrl, caption) {
   if (!response.ok || !data.ok) throw new Error("Telegram photo error: " + (data.description || response.status));
   return data.result && data.result.message_id || null;
 }
+async function diagnoseFootballNews(env) {
+  const feeds = [];
+  const cutoff = Date.now() - 36 * 60 * 60 * 1000;
+  for (const url of NEWS_FEEDS) {
+    const report = { url, ok: false, httpStatus: null, bytes: 0, items: 0, recent: 0, usableRssBodies: 0, samples: [], error: null };
+    try {
+      const response = await fetch(url, {
+        headers: { "User-Agent": "Mozilla/5.0 (compatible; FootballLive/1.0)", "Accept": "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8" }
+      });
+      report.httpStatus = response.status;
+      if (!response.ok) throw new Error("RSS HTTP " + response.status);
+      const xml = await response.text();
+      report.bytes = xml.length;
+      const items = parseNewsFeed(xml);
+      report.items = items.length;
+      report.recent = items.filter(item => item.publishedAt <= Date.now() + 5 * 60 * 1000 && item.publishedAt >= cutoff).length;
+      report.usableRssBodies = items.filter(item => summarizeRssFallback(item.description, item.title)).length;
+      report.samples = items.slice(0, 5).map(item => ({
+        title: item.title,
+        ageHours: Math.round((Date.now() - item.publishedAt) / 360000) / 10,
+        descriptionChars: item.description.length,
+        hasImage: !!item.imageUrl,
+        hasLink: !!item.link
+      }));
+      report.ok = true;
+    } catch (error) {
+      report.error = error.message;
+    }
+    feeds.push(report);
+  }
+  let db = { latestPublishedAt: null, todayCount: 0 };
+  try {
+    const latest = await env.DB.prepare("SELECT published_at FROM news_posts ORDER BY published_at DESC LIMIT 1").first();
+    const count = await env.DB.prepare("SELECT COUNT(*) AS total FROM news_posts WHERE day_key = ?").bind(newsDayKey()).first();
+    db = { latestPublishedAt: latest && latest.published_at || null, todayCount: Number(count && count.total || 0) };
+  } catch (error) {
+    db.error = error.message;
+  }
+  return { checkedAt: new Date().toISOString(), feeds, db };
+}
 async function publishFootballNews(env) {
   const latest = await env.DB.prepare("SELECT published_at FROM news_posts ORDER BY published_at DESC LIMIT 1").first();
   if (latest && Date.now() - Date.parse(latest.published_at) < 15 * 60 * 1000) {
@@ -770,6 +810,19 @@ export default {
         return json({ ok: false, error: e.message }, 502);
       }
     }
+    if (url.pathname === "/news-diagnostics") {
+      try {
+        const diagnostics = await diagnoseFootballNews(env);
+        const stub = env.POLLER && env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+        if (stub) {
+          const status = await stub.fetch("https://poller/status");
+          diagnostics.poller = await status.json();
+        }
+        return json(diagnostics);
+      } catch (error) {
+        return json({ ok: false, error: error.message }, 502);
+      }
+    }
     if (url.pathname === "/health") return json({ ok: true, service: "Football Live", version: "0.1.0" });
     if (url.pathname === "/leagues") return json(LEAGUES);
     if (url.pathname === "/test-source") {
@@ -832,7 +885,9 @@ export class Poller {
     if (path === "/status") {
       const alarm = await this.ctx.storage.getAlarm();
       const intervalSeconds = await this.ctx.storage.get("poll-interval-seconds") || 20;
-      return json({ running: alarm !== null, nextRun: alarm ? new Date(alarm).toISOString() : null, intervalSeconds });
+      const lastNewsCheck = await this.ctx.storage.get("last-news-check") || null;
+      const lastNewsResult = await this.ctx.storage.get("last-news-result") || null;
+      return json({ running: alarm !== null, nextRun: alarm ? new Date(alarm).toISOString() : null, intervalSeconds, lastNewsCheck: lastNewsCheck ? new Date(lastNewsCheck).toISOString() : null, lastNewsResult });
     }
     return json({ error: "Not found" }, 404);
   }
@@ -844,16 +899,23 @@ export class Poller {
       const intervalSeconds = hasLiveMatches ? 10 : 20;
       await this.ctx.storage.put("poll-interval-seconds", intervalSeconds);
 
-      // News are published only in quiet windows, never over live match alerts.
+      // News checks have their own persisted cadence and diagnostics.
+      // Publishing remains restricted to quiet windows so news never interrupts live match alerts.
       const lastNewsCheck = await this.ctx.storage.get("last-news-check") || 0;
-      if (!hasLiveMatches && Date.now() - lastNewsCheck >= 15 * 60 * 1000) {
-        await this.ctx.storage.put("last-news-check", Date.now());
-        try {
-          const newsResult = await publishFootballNews(this.env);
-          if (newsResult.published) console.log("Football news published", newsResult);
-        } catch (newsError) {
-          console.error("Football news publication failed", newsError);
+      if (Date.now() - lastNewsCheck >= 15 * 60 * 1000) {
+        if (hasLiveMatches) {
+          await this.ctx.storage.put("last-news-result", { published: 0, reason: "live_matches", checkedAt: new Date().toISOString() });
+        } else {
+          try {
+            const newsResult = await publishFootballNews(this.env);
+            await this.ctx.storage.put("last-news-result", { ...newsResult, checkedAt: new Date().toISOString() });
+            if (newsResult.published) console.log("Football news published", newsResult);
+          } catch (newsError) {
+            await this.ctx.storage.put("last-news-result", { published: 0, reason: "error", error: newsError.message, checkedAt: new Date().toISOString() });
+            console.error("Football news publication failed", newsError);
+          }
         }
+        await this.ctx.storage.put("last-news-check", Date.now());
       }
       const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
       const get = type => parts.find(part => part.type === type).value;
