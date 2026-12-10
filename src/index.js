@@ -823,7 +823,7 @@ export default {
         return json({ ok: false, error: error.message }, 502);
       }
     }
-    if (url.pathname === "/health") return json({ ok: true, service: "Football Live", version: "0.1.0" });
+    if (url.pathname === "/health") return json({ ok: true, service: "Football Live", version: "0.2.0-news-diagnostics", newsDiagnostics: "/news-diagnostics" });
     if (url.pathname === "/leagues") return json(LEAGUES);
     if (url.pathname === "/test-source") {
       const results = [];
@@ -861,7 +861,7 @@ export default {
       const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
       return stub.fetch("https://poller/status");
     }
-    return json({ service: "Football Live", status: "setup_required", endpoints: ["/health", "/leagues", "/test-source", "POST /run", "POST /start", "POST /stop", "/poller-status", "POST /test-telegram"] });
+    return json({ service: "Football Live", status: "setup_required", endpoints: ["/health", "/leagues", "/test-source", "/news-diagnostics", "POST /run", "POST /start", "POST /stop", "/poller-status", "POST /test-telegram"] });
   }
 };
 
