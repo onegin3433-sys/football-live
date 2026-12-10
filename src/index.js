@@ -69,7 +69,7 @@ function parseNewsFeed(xml) {
         if (first) addImage(first);
       }
     }
-    if (title && guid) items.push({ title, description, guid, link, imageUrl: imageCandidates[0] || "", publishedAt: Number.isFinite(date) ? date : Date.now() });
+    if (title && guid) items.push({ title, description, guid, link, imageUrl: imageCandidates[0] || "", imageUrls: imageCandidates, publishedAt: Number.isFinite(date) ? date : Date.now() });
   }
   return items;
 }
@@ -161,13 +161,14 @@ function summarizeRssFallback(value, title) {
   return sentences.slice(0, 3).join(" ").slice(0, 600).trim();
 }
 async function extractNewsArticle(item) {
-  if (!item.link || !/^https:\/\//i.test(item.link)) return { summary: "", imageUrl: "" };
+  const imageUrls = [...(item.imageUrls || []), item.imageUrl].filter(Boolean);
+  if (!item.link || !/^https:\/\//i.test(item.link)) return { summary: "", imageUrls: [...new Set(imageUrls)] };
   try {
     const response = await fetch(item.link, {
       headers: { "User-Agent": "Mozilla/5.0 (compatible; FootballLive/1.0)", "Accept": "text/html,application/xhtml+xml" },
       redirect: "follow"
     });
-    if (!response.ok) return { summary: "", imageUrl: "" };
+    if (!response.ok) return { summary: "", imageUrls: [...new Set(imageUrls)] };
     const html = (await response.text()).slice(0, 1800000);
     const tags = html.match(/<meta\b[^>]*>/gi) || [];
     const candidates = [];
@@ -176,33 +177,45 @@ async function extractNewsArticle(item) {
       const content = tag.match(/\bcontent\s*=\s*["']([^"']+)["']/i);
       if (property && content && /^(og:image|og:image:url|twitter:image|twitter:image:src)$/i.test(property[1])) candidates.push(content[1]);
     }
-    const linkImage = html.match(/<link\b(?=[^>]*\brel\s*=\s*["'][^"']*image_src)[^>]*>/i);
-    if (linkImage) {
-      const href = linkImage[0].match(/\bhref\s*=\s*["']([^"']+)["']/i);
+    const linkImages = html.match(/<link\b[^>]*>/gi) || [];
+    for (const tag of linkImages) {
+      if (!/\brel\s*=\s*["'][^"']*image_src/i.test(tag)) continue;
+      const href = tag.match(/\bhref\s*=\s*["']([^"']+)["']/i);
       if (href) candidates.push(href[1]);
     }
-    let imageUrl = item.imageUrl || "";
-    if (!imageUrl) {
-      for (const candidate of candidates) {
-        try {
-          const absolute = new URL(decodeXml(candidate), response.url || item.link).href;
-          if (/^https:\/\//i.test(absolute) && !/\.svg(?:[?#]|$)/i.test(absolute)) { imageUrl = absolute; break; }
-        } catch (_) {}
-      }
+    for (const candidate of candidates) {
+      try {
+        const absolute = new URL(decodeXml(candidate), response.url || item.link).href;
+        if (/^https:\/\//i.test(absolute) && !/\.svg(?:[?#]|$)/i.test(absolute) && !imageUrls.includes(absolute)) imageUrls.push(absolute);
+      } catch (_) {}
     }
     const articleText = articleBodyFromHtml(html);
-    return { summary: summarizeArticleText(articleText), imageUrl };
+    return { summary: summarizeArticleText(articleText), imageUrls: [...new Set(imageUrls)].slice(0, 8) };
   } catch (error) {
     console.error("Could not extract full football article", item.guid, error);
-    return { summary: "", imageUrl: "" };
+    return { summary: "", imageUrls: [...new Set(imageUrls)] };
   }
 }
 async function telegramPhoto(env, photoUrl, caption) {
   if (!env.TG_BOT_TOKEN || !env.TG_CHANNEL_ID) throw new Error("Missing TG_BOT_TOKEN or TG_CHANNEL_ID");
+  const imageResponse = await fetch(photoUrl, {
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; FootballLive/1.0)", "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8" },
+    redirect: "follow"
+  });
+  if (!imageResponse.ok) throw new Error("Image HTTP " + imageResponse.status);
+  const contentType = (imageResponse.headers.get("content-type") || "").split(";")[0].toLowerCase();
+  if (!contentType.startsWith("image/") || contentType === "image/svg+xml") throw new Error("URL did not return a supported raster image: " + contentType);
+  const bytes = await imageResponse.arrayBuffer();
+  if (!bytes.byteLength || bytes.byteLength > 10 * 1024 * 1024) throw new Error("Image size is invalid for Telegram: " + bytes.byteLength);
+  const extension = contentType.includes("png") ? "png" : contentType.includes("webp") ? "webp" : contentType.includes("gif") ? "gif" : "jpg";
+  const form = new FormData();
+  form.append("chat_id", env.TG_CHANNEL_ID);
+  form.append("caption", caption);
+  form.append("parse_mode", "HTML");
+  form.append("photo", new Blob([bytes], { type: contentType }), "football-news." + extension);
   const response = await fetch("https://api.telegram.org/bot" + env.TG_BOT_TOKEN + "/sendPhoto", {
     method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ chat_id: env.TG_CHANNEL_ID, photo: photoUrl, caption, parse_mode: "HTML" })
+    body: form
   });
   const data = await response.json();
   if (!response.ok || !data.ok) throw new Error("Telegram photo error: " + (data.description || response.status));
@@ -308,15 +321,20 @@ async function publishFootballNews(env) {
       '<i><a href="https://t.me/LiveScoreFB">FOOTBALL LIVE</a></i>'
     ].join("\n");
     let messageId;
-    const imageUrl = article.imageUrl;
-    if (imageUrl) {
+    const imageUrls = article.imageUrls || [];
+    let photoSent = false;
+    for (const imageUrl of imageUrls) {
       try {
         messageId = await telegramPhoto(env, imageUrl, message);
+        photoSent = true;
+        console.log("Football news photo published", { guid: item.guid, imageHost: new URL(imageUrl).hostname });
+        break;
       } catch (photoError) {
-        console.error("Could not publish news image; sending text instead", item.guid, photoError);
-        messageId = await telegram(env, message);
+        console.error("Football news image candidate failed", { guid: item.guid, imageUrl, error: photoError.message });
       }
-    } else {
+    }
+    if (!photoSent) {
+      console.error("No usable photo found for football news item", { guid: item.guid, candidates: imageUrls.length });
       messageId = await telegram(env, message);
     }
     await env.DB.prepare(
