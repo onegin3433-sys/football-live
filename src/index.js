@@ -119,16 +119,15 @@ function articleBodyFromHtml(html) {
   if (candidates.length) return candidates.sort((a, b) => b.length - a.length)[0];
 
   const blocks = [];
-  const containers = html.match(/<(?:article|main)\\b[^>]*>[\\s\\S]*?<\\/(?:article|main)>/gi) || [];
+  const containers = html.match(/<(?:article|main)\b[^>]*>[\s\S]*?<\/(?:article|main)>/gi) || [];
   for (const container of containers) {
-    const paragraphs = container.match(/<p\\b[^>]*>[\\s\\S]*?<\\/p>/gi) || [];
+    const paragraphs = container.match(/<p\b[^>]*>[\s\S]*?<\/p>/gi) || [];
     const text = paragraphs.map(htmlNewsText).filter(x => x.length > 45).join(" ");
     if (text.length > 0) blocks.push(text);
   }
 
-  // Some publishers put article text in layout-specific divs rather than
-  // semantic article/main elements. Fall back to substantial page paragraphs.
-  const pageParagraphs = html.match(/<p\\b[^>]*>[\\s\\S]*?<\\/p>/gi) || [];
+  // Some publishers put article text in layout-specific divs rather than semantic containers.
+  const pageParagraphs = html.match(/<p\b[^>]*>[\s\S]*?<\/p>/gi) || [];
   const pageText = pageParagraphs
     .map(htmlNewsText)
     .filter(x => x.length > 55)
