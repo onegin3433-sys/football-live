@@ -13,7 +13,7 @@ const ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer";
 // Telegram posts intentionally contain no source URL.
 const NEWS_FEEDS = [
   "https://www.championat.com/rss/news/football/",
-  "https://www.sports.ru/rss/rubric.xml?s=208"
+  "https://www.sports.ru/rss/topnews.xml"
 ];
 function decodeXml(value) {
   return String(value || "")
@@ -148,12 +148,12 @@ function summarizeArticleText(value) {
 }
 function summarizeRssFallback(value, title) {
   const text = String(value || "").replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
-  if (text.length < 220 || text.toLowerCase() === String(title || "").toLowerCase()) return "";
+  if (text.length < 140 || text.toLowerCase() === String(title || "").toLowerCase()) return "";
   const sentences = (text.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || [])
-    .map(x => x.trim()).filter(x => x.length > 35);
-  // RSS descriptions are often editorial summaries rather than full article bodies.
-  // Publish only a meaningful multi-sentence digest; reject one-line teasers.
-  if (sentences.length < 2 || sentences.slice(0, 2).join(" ").length < 180) return "";
+    .map(x => x.trim()).filter(x => x.length >= 90);
+  // Use the publisher's own editorial digest when full-page extraction is blocked.
+  // Very short teasers are rejected; one substantial sentence is acceptable.
+  if (!sentences.length) return "";
   if (/результат|сч[её]т|итог матч/i.test(String(title || ""))) {
     const scorelines = (text.match(/\b\d{1,2}\s*[:：–-]\s*\d{1,2}\b/g) || []).length;
     if (scorelines < 2) return "";
