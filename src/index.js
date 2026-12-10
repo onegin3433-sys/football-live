@@ -206,7 +206,7 @@ async function publishFootballNews(env) {
   }
   const today = newsDayKey();
   const count = await env.DB.prepare("SELECT COUNT(*) AS total FROM news_posts WHERE day_key = ?").bind(today).first();
-  let remaining = Math.max(0, 7 - Number(count && count.total || 0));
+  let remaining = Math.max(0, 12 - Number(count && count.total || 0));
   if (!remaining) return { published: 0, reason: "daily_limit" };
 
   const collected = [];
