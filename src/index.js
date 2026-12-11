@@ -127,7 +127,7 @@ function footballNewsHashtags(item, summary) {
     // Палмером -> Палмер, Роджерсом -> Роджерс, Коуле -> Коул.
     const endings = ["иями", "ями", "ами", "ого", "его", "ому", "ему", "ыми", "ими",
       "ом", "ем", "ой", "ей", "ам", "ям", "ах", "ях", "ов", "ев",
-      "а", "я", "у", "ю", "е", "ы", "и"];
+      "а", "я", "у", "ю", "е"];
     for (const ending of endings) {
       if (value.length >= ending.length + 3 && value.toLowerCase().endsWith(ending)) {
         value = value.slice(0, -ending.length);
