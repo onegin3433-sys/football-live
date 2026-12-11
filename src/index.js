@@ -128,22 +128,40 @@ function footballNewsPriority(item) {
 function footballNewsHashtags(item, summary) {
   const text = (String(item && item.title || "") + " " +
     String(item && item.description || "") + " " + String(summary || "")).toLowerCase();
-  const tags = ["#Футбол", "#НовостиФутбола", "#ФутбольныеНовости"];
-  const add = (pattern, tag) => { if (pattern.test(text) && tags.length < 5 && !tags.includes(tag)) tags.push(tag); };
-  add(/чемпионат\s+мира|кубок\s+мира|world\s+cup|fifa\s+world\s+cup/i, "#ЧемпионатМира");
-  add(/чемпионат\s+европы|евро-?20\d{2}|uefa\s+euro|european\s+championship/i, "#Евро");
-  add(/лига\s+наций|nations\s+league/i, "#ЛигаНаций");
+  const tags = [];
+  const add = (pattern, tag) => {
+    if (pattern.test(text) && !tags.includes(tag) && tags.length < 8) tags.push(tag);
+  };
+
+  // Players and coaches mentioned in the actual story.
+  add(/\bгарри\s+кей[нн]\b|\bхэрри\s+кей[нн]\b|\bharry\s+kane\b|\bкейн\b/i, "#Кейн");
+  add(/\bэрлинг\s+холанн?\b|\bхоланн?\b|\bhaaland\b/i, "#Холанн");
+  add(/\bрад?амел[ья]\s+фалькао\b|\bфалькао\b|\bfalcao\b/i, "#Фалькао");
+
+  // Clubs and national teams.
+  add(/\bбавари[яюи]\b|\bbayern\s+munich\b|\bfc\s+bayern\b/i, "#Бавария");
+  add(/манчестер\s+сити|\bmanchester\s+city\b/i, "#МанчестерСити");
+  add(/манчестер\s+юнайтед|манчестер\s+юн\w*|\bmanchester\s+united\b/i, "#МанчестерЮнайтед");
+  add(/реал\s+мадрид|\breal\s+madrid\b/i, "#РеалМадрид");
+  add(/барселон\w*|\bbarcelona\b/i, "#Барселона");
+  add(/ливерпул\w*|\bliverpool\b/i, "#Ливерпуль");
+  add(/арсенал\w*|\barsenal\b/i, "#Арсенал");
+
+  // Competitions, awards and story topics.
+  add(/золот\w*\s+мяч|ballon\s+d.?or/i, "#ЗолотойМяч");
   add(/лига\s+чемпионов|champions\s+league/i, "#ЛигаЧемпионов");
   add(/лига\s+европы|europa\s+league/i, "#ЛигаЕвропы");
+  add(/чемпионат\s+мира|кубок\s+мира|world\s+cup/i, "#ЧемпионатМира");
   add(/премьер-лиг[аеы]\s*англ|англи[яи]|premier\s+league/i, "#АПЛ");
   add(/ла\s*лиг[аеы]|испанск\w*\s+чемпионат|la\s+liga/i, "#ЛаЛига");
   add(/бундеслиг|bundesliga/i, "#Бундеслига");
   add(/серия\s+а|serie\s+a/i, "#СерияА");
-  add(/лига\s*1|ligue\s*1/i, "#Лига1");
-  add(/рпл|росси[яи].{0,20}премьер-лиг|премьер-лиг.{0,20}росси/i, "#РПЛ");
-  add(/сборн\w*|национальн\w*\s+команд/i, "#Сборная");
   add(/трансфер\w*|переход\w*|подписал\w*\s+контракт/i, "#Трансферы");
-  return tags.slice(0, 5).join(" ");
+  add(/тренер\w*|назначен\w*\s+главн\w*\s+тренер/i, "#Тренер");
+
+  // Generic tag only as a fallback; avoid generic filler when specifics exist.
+  if (!tags.length) tags.push("#Футбол");
+  return tags.join(" ");
 }
 function newsDayKey(date = new Date()) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
