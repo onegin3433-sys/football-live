@@ -388,9 +388,9 @@ async function diagnoseFootballNews(env) {
   };
 }
 function buildSinglePostCaption(title, articleText, hashtags) {
-  const cleanTitle = String(title || "").replace(/\\s+/g, " ").trim();
-  const cleanBody = String(articleText || "").replace(/\\s+/g, " ").trim();
-  const footer = '<i><a href="https://t.me/LiveScoreFB">FOOTBALL LIVE</a></i>';
+  const cleanTitle = String(title || "").replace(/\s+/g, " ").trim();
+  const cleanBody = String(articleText || "").replace(/\s+/g, " ").trim();
+  const footer = '<i><a href="https://t.me/LiveScoreFB">PRO Футбол</a></i>';
   const safeTitle = cleanTitle.slice(0, 180);
   const titleHtml = "<b>" + escapeHtml(safeTitle) + "</b>";
   const tagsHtml = escapeHtml(hashtags || "");
@@ -398,26 +398,26 @@ function buildSinglePostCaption(title, articleText, hashtags) {
   const chosen = [];
   for (const sentence of sentences) {
     const candidate = [...chosen, sentence.trim()].filter(Boolean).join(" ");
-    const caption = [titleHtml, "", escapeHtml(candidate), "", tagsHtml, "", footer].join("\\n");
+    const caption = [titleHtml, "", escapeHtml(candidate), "", tagsHtml, "", footer].join("\n");
     if (caption.length > 1000) break;
     chosen.push(sentence.trim());
   }
   let body = chosen.join(" ");
   if (!body) {
-    const fixed = [titleHtml, "", "", tagsHtml, "", footer].join("\\n");
+    const fixed = [titleHtml, "", "", tagsHtml, "", footer].join("\n");
     const room = Math.max(0, 1000 - fixed.length - 3);
     body = cleanBody.slice(0, room).trim();
   } else if (body.length < cleanBody.length) {
-    body = body.replace(/[\\s.,;:!?-]+$/, "") + "…";
+    body = body.replace(/[\s.,;:!?-]+$/, "") + "…";
   }
-  let caption = [titleHtml, "", escapeHtml(body), "", tagsHtml, "", footer].join("\\n");
+  let caption = [titleHtml, "", escapeHtml(body), "", tagsHtml, "", footer].join("\n");
   while (caption.length > 1024 && body.length) {
     body = body.slice(0, Math.max(0, body.length - (caption.length - 1000))).trimEnd();
-    caption = [titleHtml, "", escapeHtml(body), "", tagsHtml, "", footer].join("\\n");
+    caption = [titleHtml, "", escapeHtml(body), "", tagsHtml, "", footer].join("\n");
   }
+  if (caption.length > 1024) throw new Error("Telegram caption exceeds 1024 characters");
   return caption;
 }
-
 async function publishFootballNews(env) {
   // Quiet hours are Moscow time: do not publish from 02:00 inclusive to 07:00 exclusive.
   const moscowHour = Number(new Intl.DateTimeFormat("en-GB", {
