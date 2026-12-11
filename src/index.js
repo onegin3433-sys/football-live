@@ -265,10 +265,16 @@ function footballNewsHashtags(item, summary) {
     if (!seen.has(tag.toLowerCase())) { tags.push(tag); seen.add(tag.toLowerCase()); }
   }
 
-  const pair = /([А-ЯЁ][а-яё-]{2,})\s+([А-ЯЁ][а-яё-]{2,})/g;
+  // Generic proper-name fallback: scan both headline and article body, in
+  // Cyrillic and Latin. Known people/club aliases above take precedence.
+  // This avoids requiring a manually maintained player-name whitelist.
+  const properNamePair = /\\b([A-ZА-ЯЁ][a-zа-яё-]{2,})\\s+([A-ZА-ЯЁ][a-zа-яё-]{2,})\\b/g;
   let match;
-  while ((match = pair.exec(title)) && tags.length < 8) {
-    if (excluded.has(match[1].toLowerCase()) || excluded.has(match[2].toLowerCase())) continue;
+  while ((match = properNamePair.exec(fullText)) && tags.length < 8) {
+    const first = match[1].toLowerCase();
+    const second = match[2].toLowerCase();
+    if (excluded.has(first) || excluded.has(second)) continue;
+    if (/^(?:Newcastle|Manchester|Real|Atletico|Bayern|Borussia|Paris|Premier|La|Serie|Ligue|Europa|Champions)$/i.test(match[1])) continue;
     const tag = "#" + normalize(match[1]) + normalize(match[2]);
     if (!seen.has(tag.toLowerCase())) {
       tags.push(tag);
