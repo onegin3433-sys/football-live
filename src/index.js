@@ -156,17 +156,13 @@ function summarizeArticleText(value) {
 }
 function summarizeRssFallback(value, title) {
   const text = String(value || "").replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
-  if (text.length < 140 || text.toLowerCase() === String(title || "").toLowerCase()) return "";
+  if (text.length < 500 || text.toLowerCase() === String(title || "").toLowerCase()) return "";
   const sentences = (text.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || [])
-    .map(x => x.trim()).filter(x => x.length >= 90);
-  // Use the publisher's own editorial digest when full-page extraction is blocked.
-  // Very short teasers are rejected; one substantial sentence is acceptable.
-  if (!sentences.length) return "";
-  if (/результат|сч[её]т|итог матч/i.test(String(title || ""))) {
-    const scorelines = (text.match(/\b\d{1,2}\s*[:：–-]\s*\d{1,2}\b/g) || []).length;
-    if (scorelines < 2) return "";
-  }
-  return sentences.slice(0, 3).join(" ").slice(0, 600).trim();
+    .map(x => x.trim()).filter(x => x.length >= 45);
+  // Accept RSS body only when it is substantial enough to be a real article, not a teaser.
+  if (sentences.length < 3) return "";
+  const summary = sentences.slice(0, 5).join(" ").slice(0, 900).trim();
+  return summary.length >= 240 ? summary : "";
 }
 async function extractNewsArticle(item) {
   const imageUrls = [...(item.imageUrls || []), item.imageUrl].filter(Boolean);
@@ -319,9 +315,9 @@ async function publishFootballNews(env) {
     if (exists) continue;
     // Never publish an RSS teaser as a complete news item. Require readable full article text.
     const article = await extractNewsArticle(item);
-    // Never publish RSS teasers or short feed digests as complete news.
-    // Only a sufficiently substantial body extracted from the linked article is publishable.
-    const summary = article.summary;
+    // Prefer the full article page. If the publisher exposes a substantial article body in RSS,
+    // use it as a fallback; short teasers remain strictly rejected.
+    const summary = article.summary || summarizeRssFallback(item.description, item.title);
     if (!isFootballNews(item, summary)) {
       console.log("Skipping non-football news item", item.guid);
       continue;
