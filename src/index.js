@@ -13,7 +13,8 @@ const ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer";
 // Telegram posts intentionally contain no source URL.
 const NEWS_FEEDS = [
   "https://www.championat.com/rss/news/football/",
-  "https://www.sport-express.ru/services/materials/news/football/se/"
+  "https://www.sport-express.ru/services/materials/news/football/se/",
+  "https://www.euro-football.ru/feed"
 ];
 function decodeXml(value) {
   return String(value || "")
