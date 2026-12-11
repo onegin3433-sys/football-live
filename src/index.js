@@ -72,7 +72,7 @@ function parseNewsFeed(xml) {
   const items=[];
   const matches=String(xml||"").match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi)||[];
   for(const raw of matches){
-    const field=name=>{const safeName=name.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");const m=raw.match(new RegExp("<"+safeName+"(?:\\s[^>]*)?>([\\s\\S]*?)<\\/"+safeName+">","i"));return m?decodeXml(m[1]):"";};
+    const field=name=>{const safeName=name.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");const m=raw.match(new RegExp("<"+safeName+"(?:\s[^>]*)?>([\s\\S]*?)<\\/"+safeName+">","i"));return m?decodeXml(m[1]):"";};
     const title=cleanNewsText(field("title")),rawDescription=field("description"),rawContent=field("content:encoded");
     const description=cleanNewsText(rawContent).length>cleanNewsText(rawDescription).length?cleanNewsText(rawContent):cleanNewsText(rawDescription);
     const link=cleanNewsText(field("link")),guid=cleanNewsText(field("guid"))||link||title,date=Date.parse(field("pubDate")||field("dc:date")||"");
@@ -532,8 +532,8 @@ async function diagnoseFootballNews(env) {
   };
 }
 function buildSinglePostCaption(title, articleText, hashtags) {
-  const cleanTitle = String(title || "").replace(/\\s+/g, " ").trim();
-  const cleanBody = String(articleText || "").replace(/\\s+/g, " ").trim();
+  const cleanTitle = String(title || "").replace(/\s+/g, " ").trim();
+  const cleanBody = String(articleText || "").replace(/\s+/g, " ").trim();
   const footer = '<i><a href="https://t.me/ProFbNews">PRO Футбол</a></i>';
   const safeTitle = cleanTitle.slice(0, 180);
   const titleHtml = "<b>" + escapeHtml(safeTitle) + "</b>";
@@ -551,10 +551,10 @@ function buildSinglePostCaption(title, articleText, hashtags) {
       before ? escapeHtml(before) : "",
       "<blockquote>" + escapeHtml(quote) + "</blockquote>",
       after ? escapeHtml(after) : ""
-    ].filter(Boolean).join("\\n\\n");
+    ].filter(Boolean).join("\n\n");
   }
 
-  const captionFor = htmlBody => [titleHtml, "", htmlBody, "", tagsHtml, "", footer].join("\\n");
+  const captionFor = htmlBody => [titleHtml, "", htmlBody, "", tagsHtml, "", footer].join("\n");
   let caption = captionFor(bodyHtml);
   // Telegram photo captions are limited to 1024 characters after entity parsing.
   // Be conservative with HTML markup and trim only the end of the article text.
@@ -566,7 +566,7 @@ function buildSinglePostCaption(title, articleText, hashtags) {
       let clippedHtml = escapeHtml(plain);
       if (clippedQuote) {
         const q = clippedQuote[0], before = plain.slice(0, clippedQuote.index).trim(), after = plain.slice(clippedQuote.index + q.length).trim();
-        clippedHtml = [before ? escapeHtml(before) : "", "<blockquote>" + escapeHtml(q) + "</blockquote>", after ? escapeHtml(after) : ""].filter(Boolean).join("\\n\\n");
+        clippedHtml = [before ? escapeHtml(before) : "", "<blockquote>" + escapeHtml(q) + "</blockquote>", after ? escapeHtml(after) : ""].filter(Boolean).join("\n\n");
       }
       bodyHtml = clippedHtml;
       caption = captionFor(bodyHtml);
@@ -1292,7 +1292,7 @@ export default {
     if ((url.pathname === "/test-telegram" || url.pathname === "/test-telegram/") && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
       try {
-        const messageId = await telegram(env, ["🧪 ТЕСТ FOOTBALL LIVE", "", "Новый Telegram-бот подключён и может публиковать сообщения.", "", "Автоматический мониторинг матчей запущен."].join("\\n"));
+        const messageId = await telegram(env, ["🧪 ТЕСТ FOOTBALL LIVE", "", "Новый Telegram-бот подключён и может публиковать сообщения.", "", "Автоматический мониторинг матчей запущен."].join("\n"));
         return json({ ok: true, telegramMessageId: messageId });
       } catch (e) {
         console.error("Telegram smoke test failed", e);
@@ -1341,7 +1341,7 @@ export default {
     if (url.pathname === "/test-telegram" && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
       try {
-        const messageId = await telegram(env, ["🧪 ТЕСТ FOOTBALL LIVE", "", "Новый Telegram-бот подключён и может публиковать сообщения.", "", "Автоматический мониторинг матчей запущен."].join("\\n"));
+        const messageId = await telegram(env, ["🧪 ТЕСТ FOOTBALL LIVE", "", "Новый Telegram-бот подключён и может публиковать сообщения.", "", "Автоматический мониторинг матчей запущен."].join("\n"));
         return json({ ok: true, telegramMessageId: messageId });
       } catch (e) {
         return json({ ok: false, error: e.message }, 502);
