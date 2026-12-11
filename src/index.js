@@ -614,8 +614,24 @@ async function telegramEdit(env, messageId, text) {
   }
   return data.result && data.result.message_id || messageId;
 }
+async function telegramPin(env, messageId) {
+  const r = await fetch("https://api.telegram.org/bot" + env.TG_BOT_TOKEN + "/pinChatMessage", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ chat_id: env.TG_CHANNEL_ID, message_id: messageId, disable_notification: true })
+  });
+  const data = await r.json();
+  if (!r.ok || !data.ok) throw new Error("Telegram pin error: " + (data.description || r.status));
+}
+async function telegramUnpin(env, messageId) {
+  const r = await fetch("https://api.telegram.org/bot" + env.TG_BOT_TOKEN + "/unpinChatMessage", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ chat_id: env.TG_CHANNEL_ID, message_id: messageId })
+  });
+  const data = await r.json();
+  if (!r.ok || !data.ok) throw new Error("Telegram unpin error: " + (data.description || r.status));
+}
 
-async function publishSchedule(env) {
+async function publishSchedule(env, storage = null) {
   const now = new Date();
   const failures = [];
   const moscowDate = date => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit" }).format(date).replace(/-/g, "");
@@ -683,12 +699,20 @@ async function publishSchedule(env) {
   }
   messages.push(current + footer);
 
-  let messageId = null;
+  const previousIds = storage ? await storage.get("daily-schedule-message-ids") || [] : [];
+  for (const previousId of previousIds) {
+    try { await telegramUnpin(env, previousId); }
+    catch (error) { console.warn("Could not unpin previous daily schedule", previousId, error.message); }
+  }
+
+  const messageIds = [];
   for (const message of messages) {
     const sentId = await telegram(env, message);
-    if (!messageId) messageId = sentId;
+    if (sentId) messageIds.push(sentId);
   }
-  return { messageId, messages: messages.length, matches: fixtures.length, scheduleDate: scheduleDateKey, nextFootballDay, leaguesWithErrors: failures.length, failures };
+  for (const sentId of messageIds) await telegramPin(env, sentId);
+  if (storage) await storage.put("daily-schedule-message-ids", messageIds);
+  return { messageId: messageIds[0] || null, messageIds, pinned: messageIds.length, messages: messages.length, matches: fixtures.length, scheduleDate: scheduleDateKey, nextFootballDay, leaguesWithErrors: failures.length, failures };
 }
 
 async function processLeague(env, league) {
@@ -1036,7 +1060,7 @@ export class Poller {
       const moscowDay = get("year") + get("month") + get("day");
       const alreadyPublished = await this.ctx.storage.get("daily-schedule-day");
       if (get("hour") === "12" && alreadyPublished !== moscowDay) {
-        const result = await publishSchedule(this.env);
+        const result = await publishSchedule(this.env, this.ctx.storage);
         await this.ctx.storage.put("daily-schedule-day", moscowDay);
         console.log("Daily schedule published", result);
       }
