@@ -124,6 +124,27 @@ function footballNewsPriority(item) {
   const priorityTerms = /чемпионат\s+мира|кубок\s+мира|world\s+cup|fifa\s+world\s+cup|чемпионат\s+европы|евро-?20\d{2}|uefa\s+euro|european\s+championship|лига\s+наций|nations\s+league|англи[яи]|премьер-лиг[аеы]\s*англ|ла\s*лиг[аеы]|испанск\w*\s+чемпионат|лига\s+чемпионов|champions\s+league|premier\s+league|la\s+liga|манчестер\s+сити|манчестер\s+юнайтед|манчестер\s+ютд|ливерпул\w*|арсенал\w*|челси|тоттенхэм|ньюкасл|астон\s+вилл|реал\s+мадрид|барселон\w*|атлетико\s+мадрид|жирон\w*|севиль\w*|бильбао|реал\s+сосьедад|бетис|вильярреал|валенси\w*|осасун\w*|эспаньол/i;
   return priorityTerms.test(text) ? 0 : 1;
 }
+
+function footballNewsHashtags(item, summary) {
+  const text = (String(item && item.title || "") + " " +
+    String(item && item.description || "") + " " + String(summary || "")).toLowerCase();
+  const tags = ["#Футбол", "#НовостиФутбола"];
+  const add = (pattern, tag) => { if (pattern.test(text) && tags.length < 5 && !tags.includes(tag)) tags.push(tag); };
+  add(/чемпионат\\s+мира|кубок\\s+мира|world\\s+cup|fifa\\s+world\\s+cup/i, "#ЧемпионатМира");
+  add(/чемпионат\\s+европы|евро-?20\\d{2}|uefa\\s+euro|european\\s+championship/i, "#Евро");
+  add(/лига\\s+наций|nations\\s+league/i, "#ЛигаНаций");
+  add(/лига\\s+чемпионов|champions\\s+league/i, "#ЛигаЧемпионов");
+  add(/лига\\s+европы|europa\\s+league/i, "#ЛигаЕвропы");
+  add(/премьер-лиг[аеы]\\s*англ|англи[яи]|premier\\s+league/i, "#АПЛ");
+  add(/ла\\s*лиг[аеы]|испанск\\w*\\s+чемпионат|la\\s+liga/i, "#ЛаЛига");
+  add(/бундеслиг|bundesliga/i, "#Бундеслига");
+  add(/серия\\s+а|serie\\s+a/i, "#СерияА");
+  add(/лига\\s*1|ligue\\s*1/i, "#Лига1");
+  add(/рпл|росси[яи].{0,20}премьер-лиг|премьер-лиг.{0,20}росси/i, "#РПЛ");
+  add(/сборн\\w*|национальн\\w*\\s+команд/i, "#Сборная");
+  add(/трансфер\\w*|переход\\w*|подписал\\w*\\s+контракт/i, "#Трансферы");
+  return tags.slice(0, 5).join(" ");
+}
 function newsDayKey(date = new Date()) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 }
@@ -384,6 +405,8 @@ async function publishFootballNews(env) {
       "<b>" + escapeHtml(item.title) + "</b>",
       "",
       escapeHtml(summary),
+      "",
+      escapeHtml(footballNewsHashtags(item, summary)),
       "",
       '<i><a href="https://t.me/LiveScoreFB">FOOTBALL LIVE</a></i>'
     ].join("\n");
