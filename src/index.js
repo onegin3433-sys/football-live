@@ -253,7 +253,7 @@ async function extractNewsArticle(item) {
   try {
     const response = await fetch(item.link, {
       headers: { "User-Agent": "Mozilla/5.0 (compatible; FootballLive/1.0)", "Accept": "text/html,application/xhtml+xml" },
-      redirect: "follow"
+      redirect: "follow", signal: AbortSignal.timeout(10000)
     });
     if (!response.ok) return { summary: "", imageUrls: [...new Set(imageUrls)] };
     const html = (await response.text()).slice(0, 1800000);
@@ -287,7 +287,7 @@ async function telegramPhoto(env, photoUrl, caption) {
   if (!env.TG_BOT_TOKEN || !env.TG_CHANNEL_ID) throw new Error("Missing TG_BOT_TOKEN or TG_CHANNEL_ID");
   const imageResponse = await fetch(photoUrl, {
     headers: { "User-Agent": "Mozilla/5.0 (compatible; FootballLive/1.0)", "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8" },
-    redirect: "follow"
+    redirect: "follow", signal: AbortSignal.timeout(10000)
   });
   if (!imageResponse.ok) throw new Error("Image HTTP " + imageResponse.status);
   const contentType = (imageResponse.headers.get("content-type") || "").split(";")[0].toLowerCase();
@@ -302,7 +302,7 @@ async function telegramPhoto(env, photoUrl, caption) {
   form.append("photo", new Blob([bytes], { type: contentType }), "football-news." + extension);
   const response = await fetch("https://api.telegram.org/bot" + env.TG_BOT_TOKEN + "/sendPhoto", {
     method: "POST",
-    body: form
+    body: form, signal: AbortSignal.timeout(15000)
   });
   const data = await response.json();
   if (!response.ok || !data.ok) throw new Error("Telegram photo error: " + (data.description || response.status));
@@ -439,7 +439,7 @@ async function publishFootballNews(env) {
   const collected = [];
   for (const url of NEWS_FEEDS) {
     try {
-      const response = await fetch(url, { headers: { "User-Agent": "FootballLive/0.1", "Accept": "application/rss+xml, application/xml, text/xml" } });
+      const response = await fetch(url, { headers: { "User-Agent": "FootballLive/0.1", "Accept": "application/rss+xml, application/xml, text/xml" }, signal: AbortSignal.timeout(8000) });
       if (!response.ok) throw new Error("RSS HTTP " + response.status);
       const xml = await response.text();
       collected.push(...parseNewsFeed(xml));
@@ -520,7 +520,7 @@ async function publishFootballNews(env) {
 // Manual schedule publication trigger.
 const json = (data, status = 200) => new Response(JSON.stringify(data, null, 2), { status, headers: { "content-type": "application/json; charset=utf-8" } });
 async function getJson(url) {
-  const r = await fetch(url, { headers: { "User-Agent": "FootballLive/0.1" } });
+  const r = await fetch(url, { headers: { "User-Agent": "FootballLive/0.1" }, signal: AbortSignal.timeout(8000) });
   if (!r.ok) throw new Error("Source HTTP " + r.status + ": " + url);
   return r.json();
 }
@@ -1070,6 +1070,11 @@ export default {
           const status = await stub.fetch("https://poller/status");
           diagnostics.poller = await status.json();
         }
+        const newsStub = env.NEWS_POLLER && env.NEWS_POLLER.get(env.NEWS_POLLER.idFromName("football-live-news"));
+        if (newsStub) {
+          const status = await newsStub.fetch("https://news-poller/status");
+          diagnostics.newsPoller = await status.json();
+        }
         return json(diagnostics);
       } catch (error) {
         return json({ ok: false, error: error.message }, 502);
@@ -1102,12 +1107,18 @@ export default {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
       if (!env.POLLER) return json({ error: "Durable Object binding POLLER is not configured" }, 500);
       const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
-      return stub.fetch("https://poller/start", { method: "POST" });
+      const newsStub = env.NEWS_POLLER.get(env.NEWS_POLLER.idFromName("football-live-news"));
+      const live = await stub.fetch("https://poller/start", { method: "POST" });
+      const news = await newsStub.fetch("https://news-poller/start", { method: "POST" });
+      return json({ ok: true, poller: await live.json(), newsPoller: await news.json() });
     }
     if (url.pathname === "/stop" && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
       const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
-      return stub.fetch("https://poller/stop", { method: "POST" });
+      const newsStub = env.NEWS_POLLER.get(env.NEWS_POLLER.idFromName("football-live-news"));
+      await stub.fetch("https://poller/stop", { method: "POST" });
+      await newsStub.fetch("https://news-poller/stop", { method: "POST" });
+      return json({ ok: true, running: false });
     }
     if (url.pathname === "/poller-status") {
       const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
@@ -1154,24 +1165,6 @@ export class Poller {
       const intervalSeconds = hasLiveMatches ? 10 : 20;
       await this.ctx.storage.put("poll-interval-seconds", intervalSeconds);
 
-      // News checks have their own persisted cadence and diagnostics.
-      // Publishing remains restricted to quiet windows so news never interrupts live match alerts.
-      const lastNewsCheck = await this.ctx.storage.get("last-news-check") || 0;
-      if (Date.now() - lastNewsCheck >= 15 * 60 * 1000) {
-        if (hasLiveMatches) {
-          await this.ctx.storage.put("last-news-result", { published: 0, reason: "live_matches", checkedAt: new Date().toISOString() });
-        } else {
-          try {
-            const newsResult = await publishFootballNews(this.env);
-            await this.ctx.storage.put("last-news-result", { ...newsResult, checkedAt: new Date().toISOString() });
-            if (newsResult.published) console.log("Football news published", newsResult);
-          } catch (newsError) {
-            await this.ctx.storage.put("last-news-result", { published: 0, reason: "error", error: newsError.message, checkedAt: new Date().toISOString() });
-            console.error("Football news publication failed", newsError);
-          }
-        }
-        await this.ctx.storage.put("last-news-check", Date.now());
-      }
       const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
       const get = type => parts.find(part => part.type === type).value;
       const moscowDay = get("year") + get("month") + get("day");
@@ -1187,6 +1180,58 @@ export class Poller {
       const intervalSeconds = await this.ctx.storage.get("poll-interval-seconds") || 20;
       await this.ctx.storage.setAlarm(Date.now() + intervalSeconds * 1000);
       await this.ctx.storage.delete("alarm-started-at");
+    }
+  }
+}
+
+// Independent news alarm: article collection and Telegram publishing never wait for match polling.
+export class NewsPoller {
+  constructor(ctx, env) { this.ctx = ctx; this.env = env; }
+  async fetch(request) {
+    const path = new URL(request.url).pathname;
+    if (path === "/start") {
+      await this.ctx.storage.setAlarm(Date.now() + 1000);
+      return json({ ok: true, running: true, intervalSeconds: 60 });
+    }
+    if (path === "/stop") {
+      await this.ctx.storage.deleteAlarm();
+      return json({ ok: true, running: false });
+    }
+    if (path === "/status") {
+      const alarm = await this.ctx.storage.getAlarm();
+      const lastCheck = await this.ctx.storage.get("last-news-check") || null;
+      const lastResult = await this.ctx.storage.get("last-news-result") || null;
+      const started = await this.ctx.storage.get("news-alarm-started-at") || null;
+      const busy = !!(started && Date.now() - started < 5 * 60 * 1000);
+      return json({ running: alarm !== null || busy, busy, nextRun: alarm ? new Date(alarm).toISOString() : null, intervalSeconds: 60, lastNewsCheck: lastCheck ? new Date(lastCheck).toISOString() : null, lastNewsResult: lastResult });
+    }
+    return json({ error: "Not found" }, 404);
+  }
+  async alarm() {
+    await this.ctx.storage.put("news-alarm-started-at", Date.now());
+    try {
+      const lastCheck = await this.ctx.storage.get("last-news-check") || 0;
+      if (Date.now() - lastCheck >= 15 * 60 * 1000) {
+        const live = await this.env.DB.prepare("SELECT COUNT(*) AS total FROM matches WHERE status = 'in' AND updated_at >= ?").bind(new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString()).first();
+        if (Number(live && live.total || 0) > 0) {
+          await this.ctx.storage.put("last-news-result", { published: 0, reason: "live_matches", liveMatches: Number(live.total), checkedAt: new Date().toISOString() });
+        } else {
+          try {
+            const result = await publishFootballNews(this.env);
+            await this.ctx.storage.put("last-news-result", { ...result, checkedAt: new Date().toISOString() });
+            if (result.published) console.log("Independent news poller published", result);
+          } catch (error) {
+            await this.ctx.storage.put("last-news-result", { published: 0, reason: "error", error: error.message, checkedAt: new Date().toISOString() });
+            console.error("Independent news poller failed", error);
+          }
+        }
+        await this.ctx.storage.put("last-news-check", Date.now());
+      }
+    } catch (error) {
+      console.error("News poller alarm failed", error);
+    } finally {
+      await this.ctx.storage.setAlarm(Date.now() + 60 * 1000);
+      await this.ctx.storage.delete("news-alarm-started-at");
     }
   }
 }

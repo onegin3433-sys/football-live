@@ -5,11 +5,13 @@
   "compatibility_date": "2026-12-09",
   "durable_objects": {
     "bindings": [
-      { "name": "POLLER", "class_name": "Poller" }
+      { "name": "POLLER", "class_name": "Poller" },
+      { "name": "NEWS_POLLER", "class_name": "NewsPoller" }
     ]
   },
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["Poller"] }
+    { "tag": "v1", "new_sqlite_classes": ["Poller"] },
+    { "tag": "v2", "new_sqlite_classes": ["NewsPoller"] }
   ],
   "d1_databases": [
     {
