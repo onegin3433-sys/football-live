@@ -132,6 +132,7 @@ function footballNewsHashtags(item, summary) {
   // People with particles, transliterations and common Russian spellings.
   // These aliases avoid broken tags such as #КевинДе or #Брёйне.
   const people = [
+    [/флориан\s+вирц|вирц[аеуыом]?|florian\s+wirtz|wirtz/i, "#Вирц"],
     [/джошуа\s+зиркзее|зиркзее|joshua\s+zirkzee|zirkzee/i, "#ДжошуаЗиркзее"],
     [/кевин\s+де\s+бр[её]йн[еэ]|де\s+бр[её]йн[еэ]|kevin\s+de\s+bruyne|de\s+bruyne/i, "#ДеБрёйне"],
     [/эрлинг\s+холанд|холанд[ауыом]*|erling\s+haaland|haaland/i, "#Холанд"],
@@ -197,7 +198,7 @@ function footballNewsHashtags(item, summary) {
     [/лига\s+чемпионов|champions\s+league/i, "#ЛигаЧемпионов"],
     [/лига\s+европы|europa\s+league/i, "#ЛигаЕвропы"],
     [/лига\s+конференций|conference\s+league/i, "#ЛигаКонференций"],
-    [/премьер-лиг[аеы]\s+англи[ия]|английск\w*\s+премьер-лиг|premier\s+league/i, "#АПЛ"],
+    [/премьер-лиг[аеы]\s+англи[ия]|английск\w*\s+премьер-лиг|премьер-лиг[аеы]|чемпионат\s+англии|английск\w*\s+чемпионат|premier\s+league/i, "#АПЛ"],
     [/ла\s*лиг[аеы]|la\s+liga/i, "#ЛаЛига"],
     [/бундеслиг[аеуы]|bundesliga/i, "#Бундеслига"],
     [/серия\s+а|serie\s+a/i, "#СерияА"],
