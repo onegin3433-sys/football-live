@@ -253,7 +253,7 @@ async function extractNewsArticle(item) {
   try {
     const response = await fetch(item.link, {
       headers: { "User-Agent": "Mozilla/5.0 (compatible; FootballLive/1.0)", "Accept": "text/html,application/xhtml+xml" },
-      redirect: "follow"
+      redirect: "follow", signal: AbortSignal.timeout(10000)
     });
     if (!response.ok) return { summary: "", imageUrls: [...new Set(imageUrls)] };
     const html = (await response.text()).slice(0, 1800000);
@@ -302,7 +302,7 @@ async function telegramPhoto(env, photoUrl, caption) {
   form.append("photo", new Blob([bytes], { type: contentType }), "football-news." + extension);
   const response = await fetch("https://api.telegram.org/bot" + env.TG_BOT_TOKEN + "/sendPhoto", {
     method: "POST",
-    body: form
+    body: form, signal: AbortSignal.timeout(15000)
   });
   const data = await response.json();
   if (!response.ok || !data.ok) throw new Error("Telegram photo error: " + (data.description || response.status));
