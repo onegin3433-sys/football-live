@@ -118,6 +118,49 @@ jobs:
         env:
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
 
+      # [publish-results-manual] One-time recovery when Durable Object lost the saved schedule snapshot
+      - name: Publish reconstructed results for December 11
+        if: contains(github.event.head_commit.message, '[publish-results-manual]')
+        run: |
+          node <<'NODE'
+          const text = [
+            "🏁 <b>ИТОГИ ВСЕХ МАТЧЕЙ</b>",
+            "11 декабря 2026 · МСК",
+            "━━━━━━━━━━━━━━━━━━",
+            "<b>Бундеслига</b>",
+            "«Гамбург» — «Шальке»",
+            "<b>1 : 3</b>",
+            "",
+            "<b>Серия А</b>",
+            "«Удинезе» — «Фрозиноне»",
+            "<b>2 : 3</b>",
+            "",
+            "<b>Лига 1</b>",
+            "«Осер» — «Тулуза»",
+            "<b>0 : 0</b>",
+            "",
+            "<b>Ла Лига</b>",
+            "«Эльче» — «Севилья»",
+            "<b>0 : 0</b>",
+            "━━━━━━━━━━━━━━━━━━",
+            '<i><a href="https://t.me/ProFbNews">PRO Футбол</a></i>'
+          ].join("\n");
+          const response = await fetch("https://api.telegram.org/bot" + process.env.TG_BOT_TOKEN + "/sendMessage", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ chat_id: process.env.TG_CHANNEL_ID, text, parse_mode: "HTML", disable_web_page_preview: true })
+          });
+          const result = await response.json();
+          if (!response.ok || !result.ok || !result.result?.message_id) {
+            console.error("Telegram did not confirm recovered results post:", result);
+            process.exit(1);
+          }
+          console.log("Telegram accepted recovered results post, message ID:", result.result.message_id);
+          NODE
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHANNEL_ID: ${{ secrets.TG_CHANNEL_ID }}
+
       - name: Verify football news feeds (non-blocking)
         run: |
           RESPONSE=$(curl --fail-with-body --silent --show-error "https://football-live.onegin343.workers.dev/news-diagnostics")
