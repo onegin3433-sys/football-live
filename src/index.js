@@ -339,7 +339,7 @@ async function diagnoseFootballNews(env) {
       .filter(item => item.publishedAt <= Date.now() + 5 * 60 * 1000 && item.publishedAt >= cutoff)
       .sort((a, b) => b.publishedAt - a.publishedAt)
       .filter(item => {
-        const key = item.title.toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, "");
+        const key = item.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
