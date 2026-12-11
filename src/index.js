@@ -86,6 +86,15 @@ function isFootballNews(item, articleText = "") {
 
   return /футбол|футбольн|soccer|\bfootball\b|\bфк\b|\bfc\b|\bгол\b|\bголы\b|\bматч\b|\bматча\b|\bматчей\b|\bклуб\b|\bкоманд\b|\bигрок\b|\bтренер\b|сборн\w*|чемпионат|премьер-лиг|лига чемпионов|лига европ|кубок|трансфер|нападающ|защитник|полузащитник|вратар|пенальти|еврокуб/i.test(text);
 }
+// Editorial priority: roughly two thirds of posts from England, Spain and the
+// Champions League; the remaining slot is reserved for other football leagues.
+// Club aliases help classify stories that do not name the competition explicitly.
+function footballNewsPriority(item) {
+  const text = (String(item && item.title || "") + " " +
+    String(item && item.description || "")).toLowerCase();
+  const priorityTerms = /англи[яи]|премьер-лиг[аеы]\s*англ|ла\s*лиг[аеы]|испанск\w*\s+чемпионат|лига\s+чемпионов|champions\s+league|premier\s+league|la\s+liga|манчестер\s+сити|манчестер\s+юнайтед|манчестер\s+ютд|ливерпул\w*|арсенал\w*|челси|тоттенхэм|ньюкасл|астон\s+вилл|реал\s+мадрид|барселон\w*|атлетико\s+мадрид|жирон\w*|севиль\w*|бильбао|реал\s+сосьедад|бетис|вильярреал|валенси\w*|осасун\w*|эспаньол/i;
+  return priorityTerms.test(text) ? 0 : 1;
+}
 function newsDayKey(date = new Date()) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 }
@@ -317,8 +326,15 @@ async function publishFootballNews(env) {
       return true;
     });
 
+  // Two priority posts (England, Spain, Champions League) for every one
+  // post from other leagues. Fall back if the preferred group has no valid story.
+  const prioritySlot = (Number(count && count.total || 0) + 1) % 3 !== 0;
+  const preferredCandidates = candidates.filter(item => footballNewsPriority(item) === (prioritySlot ? 0 : 1));
+  const fallbackCandidates = candidates.filter(item => footballNewsPriority(item) !== (prioritySlot ? 0 : 1));
+  const orderedCandidates = [...preferredCandidates, ...fallbackCandidates];
+
   let published = 0;
-  for (const item of candidates) {
+  for (const item of orderedCandidates) {
     if (published >= 1) break; // Never publish more than one news item in a polling window; 15-minute minimum between posts.
     const exists = await env.DB.prepare("SELECT news_key FROM news_posts WHERE news_key = ?").bind(item.guid).first();
     if (exists) continue;
