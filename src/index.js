@@ -354,8 +354,46 @@ function newsSummary(description, title) {
   const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean);
   return (sentences.slice(0, 2).join(" ") || text).slice(0, 420).trim();
 }
+function sanitizeArticleText(value) {
+  let text = String(value || "").replace(/\s+/g, " ").trim();
+  if (!text) return "";
+
+  // Remove publisher boilerplate, legal notices, navigation and recommendation modules.
+  const footerMarkers = [
+    /\bвсё о спорте авторитетно и профессионально\b/i,
+    /\bсми\s+[«"']?спорт-экспресс/i,
+    /\bсетевое издание\b/i,
+    /\bучредител[ьяю]\b/i,
+    /\bглавн(?:ый|ого) редактор\b/i,
+    /\bдля читателей старше\s+18\s+лет\b/i,
+    /\bна информационном ресурсе применяются рекомендательные технологии\b/i,
+    /\bизда[её]тся с\s+\d{4}\b/i,
+    /©\s*(?:ао|ооо)\b/i,
+    /\bчитайте также\b/i,
+    /\bпохожие новости\b/i,
+    /\bрекомендуем к прочтению\b/i
+  ];
+  let cutAt = text.length;
+  for (const marker of footerMarkers) {
+    const match = marker.exec(text);
+    if (match && match.index < cutAt) cutAt = match.index;
+  }
+  text = text.slice(0, cutAt).trim();
+
+  // Publishers sometimes append a neighbouring story headline to articleBody.
+  // Remove a standalone "Name — о/об/«..." headline after a completed sentence.
+  const relatedHeadline = /\s+([А-ЯЁ][а-яё-]{2,}(?:\s+[А-ЯЁ][а-яё-]{2,}){0,2})\s+[—–]\s+(?=(?:о\b|об\b|«|“|"))/g;
+  let match;
+  let lastRelatedHeadline = -1;
+  while ((match = relatedHeadline.exec(text)) !== null) {
+    const before = text.slice(0, match.index).trimEnd();
+    if (/[.!?][»”"')\]]?$/.test(before)) lastRelatedHeadline = match.index;
+  }
+  if (lastRelatedHeadline >= 0) text = text.slice(0, lastRelatedHeadline).trim();
+  return text.replace(/\s+/g, " ").trim();
+}
 function htmlNewsText(html) {
-  return decodeXml(String(html || "")
+  return sanitizeArticleText(decodeXml(String(html || "")
     .replace(/<script\b[\s\S]*?<\/script>/gi, " ")
     .replace(/<style\b[\s\S]*?<\/style>/gi, " ")
     .replace(/<(?:br|\/p|\/div|\/li|\/h[1-6]|\/section|\/article)>/gi, "\n")
@@ -364,7 +402,7 @@ function htmlNewsText(html) {
     .replace(/[ \t]+/g, " ")
     .replace(/\n\s*\n+/g, "\n")
     .replace(/\s+/g, " ")
-    .trim();
+    .trim());
 }
 function articleBodyFromHtml(html) {
   const scripts = html.match(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi) || [];
@@ -412,9 +450,9 @@ function articleBodyFromHtml(html) {
   return pageText.length >= 160 ? pageText : "";
 }
 function summarizeArticleText(value) {
+  // Sanitize again at the final publishing boundary, including structured articleBody.
   // Short interview/news items can be complete in two substantial paragraphs.
-  // This threshold applies only to text extracted from the article page, never RSS teasers.
-  const text = String(value || "").replace(/\s+/g, " ").trim();
+  const text = sanitizeArticleText(value);
   const sentences = text.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || [];
   const useful = sentences.map(x => x.trim()).filter(x => x.length > 25);
   if (text.length < 160 || useful.length < 2) return "";
