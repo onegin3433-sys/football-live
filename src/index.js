@@ -328,10 +328,10 @@ async function telegramPhoto(env,photoUrl,caption) {
   const response=await fetch(photoUrl,{headers:{"User-Agent":"Mozilla/5.0 (compatible; FootballLive/1.0)","Accept":"image/avif,image/webp,image/apng,image/*,*/*;q=0.8"},redirect:"follow",signal:AbortSignal.timeout(10000)});
   if(!response.ok)throw new Error("Image HTTP "+response.status);
   const type=(response.headers.get("content-type")||"").split(";")[0].toLowerCase();
-  if(!type.startsWith("image/")||type==="image/svg+xml")throw new Error("Unsupported image type: "+type);
+  if(!type.startsWith("image/")||type==="image/svg+xml"||type==="image/avif")throw new Error("Unsupported image type: "+type);
   const bytes=await response.arrayBuffer();
   if(!bytes.byteLength||bytes.byteLength>10*1024*1024)throw new Error("Image size is invalid: "+bytes.byteLength);
-  if(bytes.byteLength<30000)throw new Error("Image rejected: file too small ("+bytes.byteLength+" bytes)");
+  if(bytes.byteLength<8000)throw new Error("Image rejected: file too small ("+bytes.byteLength+" bytes)");
   const dimensions=getImageDimensions(bytes);
   if(dimensions&&(dimensions.width<640||dimensions.height<360))throw new Error("Image rejected: low resolution "+dimensions.width+"x"+dimensions.height);
   let watermarkedBytes;
@@ -537,6 +537,7 @@ async function publishFootballNews(env) {
     let messageId;
     const imageUrls = article.imageUrls || [];
     let photoSent = false;
+    const photoErrors = [];
     // One news item is exactly one Telegram post: photo plus a compact article caption.
     for (const imageUrl of imageUrls) {
       try {
@@ -545,12 +546,18 @@ async function publishFootballNews(env) {
         console.log("Football news photo and full caption published", { guid: item.guid, imageHost: new URL(imageUrl).hostname, captionChars: caption.length });
         break;
       } catch (photoError) {
-        console.error("Football news image candidate failed", { guid: item.guid, imageUrl, error: photoError.message });
+        const reason = String(photoError && photoError.message || photoError).slice(0, 240);
+        if (photoErrors.length < 4) photoErrors.push(reason);
+        console.error("Football news image candidate failed", { guid: item.guid, imageUrl, error: reason });
       }
     }
     if (!photoSent) {
-      skips.photoFailed++; note("photo_failed", item, "candidates=" + imageUrls.length);
-      console.error("Skipping news item: no usable photo could be published", { guid: item.guid, candidates: imageUrls.length, captionChars: caption.length });
+      skips.photoFailed++;
+      const detail = imageUrls.length
+        ? "candidates=" + imageUrls.length + "; errors=" + photoErrors.join(" | ")
+        : "no_image_candidates; RSS and article page returned no usable image";
+      note("photo_failed", item, detail);
+      console.error("Skipping news item: no usable photo could be published", { guid: item.guid, candidates: imageUrls.length, errors: photoErrors, captionChars: caption.length });
       continue;
     }
     await env.DB.prepare(
