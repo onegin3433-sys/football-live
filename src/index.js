@@ -25,7 +25,7 @@ function decodeXml(value) {
     trade: "™", deg: "°", plusmn: "±", times: "×", divide: "÷",
     rsquor: "’", ldquor: "„", lsquor: "‚"
   };
-  let text = String(value || "").replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, "$1");
+  let text = String(value || "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1");
   // Decode repeatedly so double-escaped entities such as &amp;laquo; are handled too.
   for (let pass = 0; pass < 3; pass++) {
     const decoded = text
