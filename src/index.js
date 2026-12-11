@@ -383,7 +383,7 @@ async function diagnoseFootballNews(env) {
   }
   return {
     checkedAt: new Date().toISOString(),
-    policy: { dailyLimit: 20, requirePhoto: true, requireFullArticle: true, maxAgeHours: 36, minimumIntervalMinutes: 15 },
+    policy: { dailyLimit: 25, requirePhoto: true, requireFullArticle: true, maxAgeHours: 36, minimumIntervalMinutes: 15 },
     feeds, db, selection
   };
 }
@@ -433,7 +433,7 @@ async function publishFootballNews(env) {
   }
   const today = newsDayKey();
   const count = await env.DB.prepare("SELECT COUNT(*) AS total FROM news_posts WHERE day_key = ?").bind(today).first();
-  let remaining = Math.max(0, 20 - Number(count && count.total || 0));
+  let remaining = Math.max(0, 25 - Number(count && count.total || 0));
   if (!remaining) return { published: 0, reason: "daily_limit" };
 
   const collected = [];
@@ -764,7 +764,7 @@ async function publishSchedule(env, storage = null) {
           if (state === "post") continue;
           const home = cs.find(x => x.homeAway === "home") || cs[0];
           const away = cs.find(x => x.homeAway === "away") || cs[1];
-          if (!fixtures.some(x => String(x.id) === String(event.id))) fixtures.push({ id: event.id, kickoff, league: league.name, home: teamName(home), away: teamName(away), state });
+          if (!fixtures.some(x => String(x.id) === String(event.id))) fixtures.push({ id: String(event.id), leagueId: league.id, kickoff: kickoff.toISOString(), league: league.name, home: teamName(home), away: teamName(away), state });
         }
       } catch (e) {
         console.error("Schedule fetch failed", league.id, key, e);
@@ -825,8 +825,87 @@ async function publishSchedule(env, storage = null) {
     if (sentId) messageIds.push(sentId);
   }
   for (const sentId of messageIds) await telegramPin(env, sentId);
-  if (storage) await storage.put("daily-schedule-message-ids", messageIds);
+  if (storage) {
+    await storage.put("daily-schedule-message-ids", messageIds);
+    await storage.put("daily-schedule-date", scheduleDateKey);
+    await storage.put("daily-schedule-fixtures", fixtures.map(match => ({ ...match, kickoff: new Date(match.kickoff).toISOString() })));
+    await storage.delete("daily-results-published");
+  }
   return { messageId: messageIds[0] || null, messageIds, pinned: messageIds.length, messages: messages.length, matches: fixtures.length, scheduleDate: scheduleDateKey, nextFootballDay, leaguesWithErrors: failures.length, failures };
+}
+
+async function publishDailyResultsIfReady(env, storage) {
+  const fixtures = await storage.get("daily-schedule-fixtures") || [];
+  const scheduleDate = await storage.get("daily-schedule-date");
+  const alreadyPublished = await storage.get("daily-results-published");
+  if (!fixtures.length || !scheduleDate || alreadyPublished === scheduleDate) return { published: false, reason: "no_pending_schedule" };
+
+  const byLeague = new Map();
+  for (const fixture of fixtures) {
+    if (!byLeague.has(fixture.leagueId)) byLeague.set(fixture.leagueId, []);
+    byLeague.get(fixture.leagueId).push(fixture);
+  }
+  const found = new Map();
+  for (const [leagueId, leagueFixtures] of byLeague) {
+    const board = await getJson(ESPN + "/" + leagueId + "/scoreboard?dates=" + scheduleDate + "&limit=100");
+    for (const event of board.events || []) {
+      if (leagueFixtures.some(fixture => String(fixture.id) === String(event.id))) found.set(String(event.id), event);
+    }
+  }
+
+  const completed = [];
+  for (const fixture of fixtures) {
+    const event = found.get(String(fixture.id));
+    const state = event && event.status && event.status.type && event.status.type.state;
+    if (!event || state !== "post") return { published: false, reason: "matches_still_pending", completed: completed.length, total: fixtures.length };
+    const competitors = event.competitions && event.competitions[0] && event.competitions[0].competitors || [];
+    const home = competitors.find(team => team.homeAway === "home") || competitors[0];
+    const away = competitors.find(team => team.homeAway === "away") || competitors[1];
+    if (!home || !away) return { published: false, reason: "match_score_unavailable", eventId: fixture.id };
+    completed.push({
+      fixture,
+      home: teamName(home),
+      away: teamName(away),
+      homeScore: scoreOf(home),
+      awayScore: scoreOf(away),
+      status: statusOf(event)
+    });
+  }
+
+  const dateLabel = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", day: "numeric", month: "long", year: "numeric" })
+    .format(new Date(Date.UTC(Number(scheduleDate.slice(0, 4)), Number(scheduleDate.slice(4, 6)) - 1, Number(scheduleDate.slice(6, 8)), 12)));
+  const lines = [
+    "🏁 <b>ИТОГИ ВСЕХ МАТЧЕЙ</b>",
+    dateLabel + " · МСК",
+    "━━━━━━━━━━━━━━━━━━"
+  ];
+  for (const result of completed) {
+    lines.push(
+      "<b>" + escapeHtml(result.fixture.league) + "</b>",
+      teamLabel(result.home) + " — " + teamLabel(result.away),
+      "<b>" + result.homeScore + " : " + result.awayScore + "</b>",
+      ""
+    );
+  }
+  lines.push("━━━━━━━━━━━━━━━━━━", '<i><a href="https://t.me/LiveScoreFB">PRO Футбол</a></i>');
+  const fullMessage = lines.join("\n").trim();
+  const chunks = [];
+  let chunk = "";
+  for (const line of fullMessage.split("\n")) {
+    const next = chunk ? chunk + "\n" + line : line;
+    if (next.length > 3900 && chunk) {
+      chunks.push(chunk);
+      chunk = "🏁 <b>ИТОГИ МАТЧЕЙ · ПРОДОЛЖЕНИЕ</b>\n\n" + line;
+    } else chunk = next;
+  }
+  if (chunk) chunks.push(chunk);
+  const messageIds = [];
+  for (const message of chunks) {
+    const id = await telegram(env, message);
+    if (id) messageIds.push(id);
+  }
+  await storage.put("daily-results-published", scheduleDate);
+  return { published: true, matches: completed.length, messages: messageIds.length, scheduleDate };
 }
 
 async function processLeague(env, league) {
@@ -1173,6 +1252,8 @@ export class Poller {
         await this.ctx.storage.put("daily-schedule-day", moscowDay);
         console.log("Daily schedule published", result);
       }
+      const resultsPost = await publishDailyResultsIfReady(this.env, this.ctx.storage);
+      if (resultsPost.published) console.log("Daily match results published", resultsPost);
     } catch (error) {
       console.error("Poller alarm failed", error);
     } finally {
