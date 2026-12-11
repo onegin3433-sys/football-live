@@ -845,7 +845,7 @@ async function publishSchedule(env, storage = null) {
   if (failures.length) header.push("", "⚠️ Не удалось загрузить некоторые турниры.");
 
   // Keep the daily schedule in one Telegram post whenever it fits the 4096-character limit.
-  const footer = ["", "━━━━━━━━━━━━━━━━━━", '<a href="https://t.me/ProFbNews">FOOTBALL LIVE</a>'].join("\n");
+  const footer = ["", "━━━━━━━━━━━━━━━━━━", '<a href="https://t.me/ProFbNews">PRO Футбол</a>'].join("\n");
   const intro = header.join("\n");
   const blocks = fixtures.map(match => {
     const liveLabel = match.state === "in" ? " 🔴 LIVE" : "";
