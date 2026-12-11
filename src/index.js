@@ -72,7 +72,7 @@ function parseNewsFeed(xml) {
   const items=[];
   const matches=String(xml||"").match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi)||[];
   for(const raw of matches){
-    const field=name=>{const safeName=name.replace(/[.*+?^${}()|[\]\\]/g,"\\const field=name=>{const safeName=name.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");const m=raw.match(new RegExp("<"+safeName+"(?:\s[^>]*)?>([\s\\S]*?)<\\/"+safeName+">","i"));return m?decodeXml(m[1]):"";};");const m=raw.match(new RegExp("<"+safeName+"(?:\\s[^>]*)?>([\\s\\S]*?)<\\/"+safeName+">","i"));return m?decodeXml(m[1]):"";};
+    const field=name=>{const m=raw.match(new RegExp("<"+name+"(?:\\s[^>]*)?>([\\s\\S]*?)<\\/"+name+">","i"));return m?decodeXml(m[1]):"";};
     const title=cleanNewsText(field("title")),rawDescription=field("description"),rawContent=field("content:encoded");
     const description=cleanNewsText(rawContent).length>cleanNewsText(rawDescription).length?cleanNewsText(rawContent):cleanNewsText(rawDescription);
     const link=cleanNewsText(field("link")),guid=cleanNewsText(field("guid"))||link||title,date=Date.parse(field("pubDate")||field("dc:date")||"");
