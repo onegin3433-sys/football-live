@@ -431,7 +431,7 @@ async function applyProFootballWatermark(sourceBytes) {
   const overlayHeight = badgeSize + gap + plateHeight;
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + overlayWidth + '" height="' + overlayHeight + '" viewBox="0 0 ' + overlayWidth + ' ' + overlayHeight + '">' +
     '<rect x="' + Math.round((overlayWidth-plateWidth)/2) + '" y="' + (badgeSize+gap) + '" width="' + plateWidth + '" height="' + plateHeight + '" rx="8" fill="#101010" fill-opacity="0.86" stroke="#d71920" stroke-opacity="0.95" stroke-width="2"/>' +
-    '<text x="' + (overlayWidth/2) + '" y="' + (badgeSize+gap+padY+fontSize*0.82) + '" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="' + fontSize + '" font-weight="700" letter-spacing="0.2" fill="#ffffff">' + label + '</text></svg>';
+    '<text x="' + (overlayWidth/2) + '" y="' + (badgeSize+gap+padY+fontSize*0.82) + '" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="' + fontSize + '" font-weight="600" letter-spacing="0.25" fill="#ffffff">' + label + '</text></svg>';
   const overlay = await Image.renderSVG(svg);
   const x = photo.width - overlay.width - margin;
   const y = photo.height - overlay.height - margin;
