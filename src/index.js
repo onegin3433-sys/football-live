@@ -18,11 +18,37 @@ const NEWS_FEEDS = [
   "https://www.euro-football.ru/feed"
 ];
 function decodeXml(value) {
-  return String(value || "")
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)));
+  const namedEntities = {
+    nbsp: " ", laquo: "«", raquo: "»", ndash: "–", mdash: "—",
+    hellip: "…", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”",
+    bull: "•", middot: "·", euro: "€", copy: "©", reg: "®",
+    trade: "™", deg: "°", plusmn: "±", times: "×", divide: "÷",
+    rsquor: "’", ldquor: "„", lsquor: "‚"
+  };
+  let text = String(value || "").replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, "$1");
+  // Decode repeatedly so double-escaped entities such as &amp;laquo; are handled too.
+  for (let pass = 0; pass < 3; pass++) {
+    const decoded = text
+      .replace(/&#x([0-9a-f]+);/gi, (_, n) => {
+        const code = parseInt(n, 16);
+        return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "�";
+      })
+      .replace(/&#(\\d+);/g, (_, n) => {
+        const code = Number(n);
+        return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "�";
+      })
+      .replace(/&([a-z][a-z0-9]+);/gi, (match, name) =>
+        Object.prototype.hasOwnProperty.call(namedEntities, name.toLowerCase())
+          ? namedEntities[name.toLowerCase()] : match)
+      .replace(/&amp;/gi, "&")
+      .replace(/&quot;/gi, '"')
+      .replace(/&apos;/gi, "'")
+      .replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">");
+    if (decoded === text) break;
+    text = decoded;
+  }
+  return text;
 }
 function cleanNewsText(value) {
   return decodeXml(value).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
