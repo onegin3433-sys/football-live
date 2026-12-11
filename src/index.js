@@ -1070,6 +1070,11 @@ export default {
           const status = await stub.fetch("https://poller/status");
           diagnostics.poller = await status.json();
         }
+        const newsStub = env.NEWS_POLLER && env.NEWS_POLLER.get(env.NEWS_POLLER.idFromName("football-live-news"));
+        if (newsStub) {
+          const status = await newsStub.fetch("https://news-poller/status");
+          diagnostics.newsPoller = await status.json();
+        }
         return json(diagnostics);
       } catch (error) {
         return json({ ok: false, error: error.message }, 502);
@@ -1102,12 +1107,18 @@ export default {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
       if (!env.POLLER) return json({ error: "Durable Object binding POLLER is not configured" }, 500);
       const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
-      return stub.fetch("https://poller/start", { method: "POST" });
+      const newsStub = env.NEWS_POLLER.get(env.NEWS_POLLER.idFromName("football-live-news"));
+      const live = await stub.fetch("https://poller/start", { method: "POST" });
+      const news = await newsStub.fetch("https://news-poller/start", { method: "POST" });
+      return json({ ok: true, poller: await live.json(), newsPoller: await news.json() });
     }
     if (url.pathname === "/stop" && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
       const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
-      return stub.fetch("https://poller/stop", { method: "POST" });
+      const newsStub = env.NEWS_POLLER.get(env.NEWS_POLLER.idFromName("football-live-news"));
+      await stub.fetch("https://poller/stop", { method: "POST" });
+      await newsStub.fetch("https://news-poller/stop", { method: "POST" });
+      return json({ ok: true, running: false });
     }
     if (url.pathname === "/poller-status") {
       const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
@@ -1154,24 +1165,6 @@ export class Poller {
       const intervalSeconds = hasLiveMatches ? 10 : 20;
       await this.ctx.storage.put("poll-interval-seconds", intervalSeconds);
 
-      // News checks have their own persisted cadence and diagnostics.
-      // Publishing remains restricted to quiet windows so news never interrupts live match alerts.
-      const lastNewsCheck = await this.ctx.storage.get("last-news-check") || 0;
-      if (Date.now() - lastNewsCheck >= 15 * 60 * 1000) {
-        if (hasLiveMatches) {
-          await this.ctx.storage.put("last-news-result", { published: 0, reason: "live_matches", checkedAt: new Date().toISOString() });
-        } else {
-          try {
-            const newsResult = await publishFootballNews(this.env);
-            await this.ctx.storage.put("last-news-result", { ...newsResult, checkedAt: new Date().toISOString() });
-            if (newsResult.published) console.log("Football news published", newsResult);
-          } catch (newsError) {
-            await this.ctx.storage.put("last-news-result", { published: 0, reason: "error", error: newsError.message, checkedAt: new Date().toISOString() });
-            console.error("Football news publication failed", newsError);
-          }
-        }
-        await this.ctx.storage.put("last-news-check", Date.now());
-      }
       const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
       const get = type => parts.find(part => part.type === type).value;
       const moscowDay = get("year") + get("month") + get("day");
