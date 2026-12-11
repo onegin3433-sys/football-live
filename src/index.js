@@ -6,7 +6,10 @@ const LEAGUES = [
   { id: "fra.1", name: "Франция · Лига 1" },
   { id: "rus.1", name: "Россия · Премьер-лига (РПЛ)" },
   { id: "uefa.champions", name: "Лига чемпионов" },
-  { id: "uefa.europa", name: "Лига Европы" }
+  { id: "uefa.europa", name: "Лига Европы" },
+  { id: "fifa.world", name: "Чемпионат мира" },
+  { id: "uefa.euro", name: "Чемпионат Европы" },
+  { id: "uefa.nations", name: "Лига наций УЕФА" }
 ];
 const ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer";
 
@@ -118,7 +121,7 @@ function isFootballNews(item, articleText = "") {
 function footballNewsPriority(item) {
   const text = (String(item && item.title || "") + " " +
     String(item && item.description || "")).toLowerCase();
-  const priorityTerms = /англи[яи]|премьер-лиг[аеы]\s*англ|ла\s*лиг[аеы]|испанск\w*\s+чемпионат|лига\s+чемпионов|champions\s+league|premier\s+league|la\s+liga|манчестер\s+сити|манчестер\s+юнайтед|манчестер\s+ютд|ливерпул\w*|арсенал\w*|челси|тоттенхэм|ньюкасл|астон\s+вилл|реал\s+мадрид|барселон\w*|атлетико\s+мадрид|жирон\w*|севиль\w*|бильбао|реал\s+сосьедад|бетис|вильярреал|валенси\w*|осасун\w*|эспаньол/i;
+  const priorityTerms = /чемпионат\s+мира|кубок\s+мира|world\s+cup|fifa\s+world\s+cup|чемпионат\s+европы|евро-?20\d{2}|uefa\s+euro|european\s+championship|лига\s+наций|nations\s+league|англи[яи]|премьер-лиг[аеы]\s*англ|ла\s*лиг[аеы]|испанск\w*\s+чемпионат|лига\s+чемпионов|champions\s+league|premier\s+league|la\s+liga|манчестер\s+сити|манчестер\s+юнайтед|манчестер\s+ютд|ливерпул\w*|арсенал\w*|челси|тоттенхэм|ньюкасл|астон\s+вилл|реал\s+мадрид|барселон\w*|атлетико\s+мадрид|жирон\w*|севиль\w*|бильбао|реал\s+сосьедад|бетис|вильярреал|валенси\w*|осасун\w*|эспаньол/i;
   return priorityTerms.test(text) ? 0 : 1;
 }
 function newsDayKey(date = new Date()) {
