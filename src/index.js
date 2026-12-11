@@ -449,11 +449,13 @@ async function telegramPhoto(env,photoUrl,caption) {
   if(bytes.byteLength<8000)throw new Error("Image rejected: file too small ("+bytes.byteLength+" bytes)");
   const dimensions=getImageDimensions(bytes);
   if(dimensions&&(dimensions.width<640||dimensions.height<360))throw new Error("Image rejected: low resolution "+dimensions.width+"x"+dimensions.height);
-  let watermarkedBytes;
+  let watermarkedBytes = bytes;
   try {
     watermarkedBytes = await applyProFootballWatermark(bytes);
   } catch (error) {
-    throw new Error("Could not apply PRO Football watermark: " + error.message);
+    // Keep news publishing available while the approved original logo asset is repaired.
+    // Never draw or substitute another logo; temporarily publish the source photo unchanged.
+    console.error("PRO Football watermark unavailable; publishing original photo without watermark", error);
   }
   if (!watermarkedBytes || watermarkedBytes.byteLength > 10 * 1024 * 1024) throw new Error("Watermarked image size is invalid");
   const form=new FormData();form.append("chat_id",env.TG_CHANNEL_ID);form.append("caption",caption);form.append("parse_mode","HTML");form.append("photo",new Blob([watermarkedBytes],{type:"image/jpeg"}),"football-news.jpg");
