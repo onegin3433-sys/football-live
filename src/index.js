@@ -532,32 +532,45 @@ async function diagnoseFootballNews(env) {
   };
 }
 function buildSinglePostCaption(title, articleText, hashtags) {
-  const cleanTitle = String(title || "").replace(/\s+/g, " ").trim();
-  const cleanBody = String(articleText || "").replace(/\s+/g, " ").trim();
+  const cleanTitle = String(title || "").replace(/\\s+/g, " ").trim();
+  const cleanBody = String(articleText || "").replace(/\\s+/g, " ").trim();
   const footer = '<i><a href="https://t.me/ProFbNews">PRO Футбол</a></i>';
   const safeTitle = cleanTitle.slice(0, 180);
   const titleHtml = "<b>" + escapeHtml(safeTitle) + "</b>";
   const tagsHtml = escapeHtml(hashtags || "");
-  const sentences = cleanBody.match(/[^.!?]+[.!?]+(?:["»”)]*)|[^.!?]+$/g) || [cleanBody];
-  const chosen = [];
-  for (const sentence of sentences) {
-    const candidate = [...chosen, sentence.trim()].filter(Boolean).join(" ");
-    const caption = [titleHtml, "", escapeHtml(candidate), "", tagsHtml, "", footer].join("\n");
-    if (caption.length > 1000) break;
-    chosen.push(sentence.trim());
+
+  // Format a substantial direct quotation as Telegram's native blockquote.
+  // Keep the original quotation marks and leave attribution/source text outside.
+  const quoteMatch = cleanBody.match(/«[^«»]{50,}»|“[^“”]{50,}”|"[^"]{50,}"/);
+  let bodyHtml = escapeHtml(cleanBody);
+  if (quoteMatch) {
+    const quote = quoteMatch[0];
+    const before = cleanBody.slice(0, quoteMatch.index).trim();
+    const after = cleanBody.slice(quoteMatch.index + quote.length).trim();
+    bodyHtml = [
+      before ? escapeHtml(before) : "",
+      "<blockquote>" + escapeHtml(quote) + "</blockquote>",
+      after ? escapeHtml(after) : ""
+    ].filter(Boolean).join("\\n\\n");
   }
-  let body = chosen.join(" ");
-  if (!body) {
-    const fixed = [titleHtml, "", "", tagsHtml, "", footer].join("\n");
-    const room = Math.max(0, 1000 - fixed.length - 3);
-    body = cleanBody.slice(0, room).trim();
-  } else if (body.length < cleanBody.length) {
-    body = body.replace(/[\s.,;:!?-]+$/, "") + "…";
-  }
-  let caption = [titleHtml, "", escapeHtml(body), "", tagsHtml, "", footer].join("\n");
-  while (caption.length > 1024 && body.length) {
-    body = body.slice(0, Math.max(0, body.length - (caption.length - 1000))).trimEnd();
-    caption = [titleHtml, "", escapeHtml(body), "", tagsHtml, "", footer].join("\n");
+
+  const captionFor = htmlBody => [titleHtml, "", htmlBody, "", tagsHtml, "", footer].join("\\n");
+  let caption = captionFor(bodyHtml);
+  // Telegram photo captions are limited to 1024 characters after entity parsing.
+  // Be conservative with HTML markup and trim only the end of the article text.
+  if (caption.length > 1024) {
+    let plain = cleanBody;
+    while (plain.length && caption.length > 1000) {
+      plain = plain.slice(0, Math.max(0, plain.length - Math.max(20, caption.length - 1000))).trimEnd();
+      const clippedQuote = plain.match(/«[^«»]{50,}»|“[^“”]{50,}”|"[^"]{50,}"/);
+      let clippedHtml = escapeHtml(plain);
+      if (clippedQuote) {
+        const q = clippedQuote[0], before = plain.slice(0, clippedQuote.index).trim(), after = plain.slice(clippedQuote.index + q.length).trim();
+        clippedHtml = [before ? escapeHtml(before) : "", "<blockquote>" + escapeHtml(q) + "</blockquote>", after ? escapeHtml(after) : ""].filter(Boolean).join("\\n\\n");
+      }
+      bodyHtml = clippedHtml;
+      caption = captionFor(bodyHtml);
+    }
   }
   if (caption.length > 1024) throw new Error("Telegram caption exceeds 1024 characters");
   return caption;
