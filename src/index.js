@@ -17,9 +17,13 @@ const ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer";
 // Russian football news feeds. Links are retained only for internal deduplication;
 // Telegram posts intentionally contain no source URL.
 const NEWS_FEEDS = [
+  // Established Russian football news feeds.
   "https://www.championat.com/rss/news/football/",
   "https://www.sport-express.ru/services/materials/news/football/se/",
-  "https://www.euro-football.ru/feed"
+  "https://www.euro-football.ru/feed",
+  // Additional football-focused sources to widen coverage and provide alternatives.
+  "https://news.sportbox.ru/taxonomy/term/118/0/feed",
+  "https://www.sports.ru/rss/rubric.xml?s=208"
 ];
 function decodeXml(value) {
   const namedEntities = {
