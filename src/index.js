@@ -431,10 +431,34 @@ async function loadProFootballLogo() {
   }
   return proFootballLogoBytesPromise;
 }
+let proFootballMontserratFontPromise = null;
+async function loadProFootballMontserratFont() {
+  if (!proFootballMontserratFontPromise) {
+    proFootballMontserratFontPromise = (async () => {
+      // Official Montserrat variable TTF from Google Fonts (SIL Open Font License).
+      const response = await fetch("https://raw.githubusercontent.com/google/fonts/main/ofl/montserrat/Montserrat%5Bwght%5D.ttf", {
+        headers: { "User-Agent": "PRO-Futbol-Watermark/1.0" },
+        signal: AbortSignal.timeout(10000)
+      });
+      if (!response.ok) throw new Error("Montserrat font HTTP " + response.status);
+      const bytes = await response.arrayBuffer();
+      if (bytes.byteLength < 10000 || bytes.byteLength > 2000000) {
+        throw new Error("Montserrat font size is invalid: " + bytes.byteLength);
+      }
+      return bytes;
+    })().catch(error => {
+      proFootballMontserratFontPromise = null;
+      throw error;
+    });
+  }
+  return proFootballMontserratFontPromise;
+}
 async function applyProFootballWatermark(sourceBytes) {
-  // Use only the exact original PNG attached by the channel owner. Never redraw
-  // or alter the emblem; resize it uniformly and preserve its transparent exterior.
-  const logoBytes = await loadProFootballLogo();
+  // Keep the exact original logo PNG untouched; only its uniform size changes.
+  const [logoBytes, montserratFont] = await Promise.all([
+    loadProFootballLogo(),
+    loadProFootballMontserratFont()
+  ]);
   const photo = await Image.decode(sourceBytes);
   const logo = await Image.decode(logoBytes);
   const badgeSize = Math.max(116, Math.min(168, Math.round(photo.width * 0.105)));
@@ -449,42 +473,15 @@ async function applyProFootballWatermark(sourceBytes) {
   const plateHeight = fontSize + padY * 2;
   const overlayWidth = Math.max(badgeSize, plateWidth);
   const overlayHeight = badgeSize + gap + plateHeight;
-  // Render the URL as bitmap glyphs instead of SVG <text>: the image
-  // renderer may omit fonts, which previously left an empty dark plate.
-  const glyphs = {
-    "T":["11111","00100","00100","00100","00100","00100","00100"],
-    "M":["10001","11011","10101","10101","10001","10001","10001"],
-    "E":["11111","10000","10000","11110","10000","10000","11111"],
-    "P":["11110","10001","10001","11110","10000","10000","10000"],
-    "R":["11110","10001","10001","11110","10100","10010","10001"],
-    "O":["01110","10001","10001","10001","10001","10001","01110"],
-    "F":["11111","10000","10000","11110","10000","10000","10000"],
-    "B":["11110","10001","10001","11110","10001","10001","11110"],
-    "N":["10001","11001","10101","10011","10001","10001","10001"],
-    "W":["10001","10001","10001","10101","10101","11011","10001"],
-    "S":["01111","10000","10000","01110","00001","00001","11110"],
-    ".":["00000","00000","00000","00000","00000","00110","00110"],
-    "/":["00001","00010","00100","01000","10000","00000","00000"]
-  };
-  const bitmapScale = Math.max(2, Math.floor(fontSize / 7));
-  const charAdvance = 6 * bitmapScale;
-  const textWidth = label.length * charAdvance - bitmapScale;
-  const textX = Math.round((overlayWidth - textWidth) / 2);
-  const textY = badgeSize + gap + Math.round((plateHeight - 7 * bitmapScale) / 2);
-  let pixelRects = "";
-  [...label.toUpperCase()].forEach((character, index) => {
-    const glyph = glyphs[character];
-    if (!glyph) return;
-    glyph.forEach((line, row) => {
-      [...line].forEach((bit, col) => {
-        if (bit === "1") pixelRects += '<rect x="' + (textX + index * charAdvance + col * bitmapScale) + '" y="' + (textY + row * bitmapScale) + '" width="' + bitmapScale + '" height="' + bitmapScale + '" fill="#ffffff"/>';
-      });
-    });
-  });
+  const plateX = Math.round((overlayWidth - plateWidth) / 2);
+  const textCenterX = Math.round(overlayWidth / 2);
+  const textCenterY = badgeSize + gap + Math.round(plateHeight / 2);
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + overlayWidth + '" height="' + overlayHeight + '" viewBox="0 0 ' + overlayWidth + ' ' + overlayHeight + '">' +
-    '<rect x="' + Math.round((overlayWidth-plateWidth)/2) + '" y="' + (badgeSize+gap) + '" width="' + plateWidth + '" height="' + plateHeight + '" rx="8" fill="#101010" fill-opacity="0.86" stroke="#d71920" stroke-opacity="0.95" stroke-width="2"/>' +
-    pixelRects + '</svg>';
-  const overlay = await Image.renderSVG(svg);
+    '<rect x="' + plateX + '" y="' + (badgeSize + gap) + '" width="' + plateWidth + '" height="' + plateHeight + '" rx="8" fill="#101010" fill-opacity="0.86" stroke="#d71920" stroke-opacity="0.95" stroke-width="2"/>' +
+    '<text x="' + textCenterX + '" y="' + textCenterY + '" text-anchor="middle" dominant-baseline="central" font-family="Montserrat" font-size="' + fontSize + '" font-weight="600" letter-spacing="0.15" fill="#ffffff">' + label + '</text>' +
+    '</svg>';
+  // Pass the actual TTF to ImageScript: no system-font assumption and no bitmap fallback.
+  const overlay = await Image.renderSVG(svg, { fonts: [montserratFont] });
   const x = photo.width - overlay.width - margin;
   const y = photo.height - overlay.height - margin;
   photo.composite(resizedLogo, { x: x + Math.round((overlay.width - badgeSize)/2), y, opacity: 1 });
