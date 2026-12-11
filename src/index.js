@@ -677,12 +677,22 @@ function buildSinglePostCaption(title, articleText, hashtags) {
     ].filter(Boolean).join("\n\n");
   }
 
-  const captionFor = htmlBody => [titleHtml, "", htmlBody, "", tagsHtml, "", footer].join("\n");
-  let caption = captionFor(bodyHtml);
-  // Never silently cut an article to fit Telegram's 1024-character photo caption.
-  // An incomplete story is worse than skipping the post.
+  const captionFor = (htmlBody, includeTags = true, includeFooter = true) => [
+    titleHtml,
+    "",
+    htmlBody,
+    ...(includeTags && hashtags ? ["", tagsHtml] : []),
+    ...(includeFooter ? ["", footer] : [])
+  ].join("\n");
+  let caption = captionFor(bodyHtml, true, true);
+
+  // Preserve the full article text. If metadata alone pushes the caption
+  // over Telegram's limit, remove hashtags first, then the channel signature.
+  // Never shorten the article body to make it fit.
+  if (caption.length > 1024) caption = captionFor(bodyHtml, false, true);
+  if (caption.length > 1024) caption = captionFor(bodyHtml, false, false);
   if (caption.length > 1024) {
-    throw new Error("article_too_long_for_single_photo_caption:" + caption.length);
+    throw new Error("article_too_long_even_without_hashtags_and_footer:" + caption.length);
   }
   return caption;
 }
