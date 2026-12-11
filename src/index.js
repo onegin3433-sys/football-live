@@ -650,9 +650,11 @@ async function processLeague(env, league) {
     const hs = scoreOf(home), as = scoreOf(away);
     const state = event.status && event.status.type && event.status.type.state;
     if (state === "in") liveMatches++;
-    const previous = await env.DB.prepare("SELECT status FROM matches WHERE event_id = ?").bind(id).first();
+    const previous = await env.DB.prepare("SELECT status, home_score, away_score FROM matches WHERE event_id = ?").bind(id).first();
     const firstSeen = !previous;
     const previousState = previous && previous.status;
+    const previousHomeScore = previous ? Number(previous.home_score || 0) : hs;
+    const previousAwayScore = previous ? Number(previous.away_score || 0) : as;
 
     await env.DB.prepare(
       "INSERT INTO matches (event_id, league, home_team, away_team, home_score, away_score, status, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(event_id) DO UPDATE SET home_score=excluded.home_score, away_score=excluded.away_score, status=excluded.status, updated_at=excluded.updated_at"
@@ -755,6 +757,36 @@ async function processLeague(env, league) {
     const summary = await getJson(ESPN + "/" + league.id + "/summary?event=" + encodeURIComponent(id));
     checked++;
     const goals = goalPlays(summary, comp);
+
+    // If the live scoreboard rolls back after a goal was published, treat it as a VAR cancellation.
+    // Send one correction for the most recent published goal and mark it to prevent duplicates.
+    const scoreWentBack = hs < previousHomeScore || as < previousAwayScore;
+    if (scoreWentBack) {
+      const lastPublishedGoal = await env.DB.prepare(
+        "SELECT event_key, message_id FROM published_events WHERE event_id = ? AND event_type IN ('goal', 'goal_pending') ORDER BY published_at DESC LIMIT 1"
+      ).bind(id).first();
+      if (lastPublishedGoal) {
+        const cancelKey = id + ":varcancel:" + lastPublishedGoal.event_key;
+        const alreadyCancelled = await env.DB.prepare("SELECT event_key FROM published_events WHERE event_key = ?").bind(cancelKey).first();
+        if (!alreadyCancelled) {
+          const cancellationMessage = [
+            "❌ <b>ГОЛ ОТМЕНЁН VAR</b>",
+            "",
+            teamLabel(teamName(home)) + " — " + teamLabel(teamName(away)),
+            "<b>Текущий счёт: " + hs + " : " + as + "</b>",
+            "",
+            matchHashtag(teamName(home), teamName(away)) + " " + leagueHashtag(league.name)
+          ].join("\n");
+          const cancellationMessageId = await telegramMatch(env, cancellationMessage);
+          await env.DB.prepare(
+            "UPDATE published_events SET event_type = 'goal_cancelled' WHERE event_key = ?"
+          ).bind(lastPublishedGoal.event_key).run();
+          await env.DB.prepare(
+            "INSERT OR IGNORE INTO published_events (event_key, event_id, event_type, message_id, published_at) VALUES (?, ?, 'var_cancel', ?, ?)"
+          ).bind(cancelKey, id, cancellationMessageId, new Date().toISOString()).run();
+        }
+      }
+    }
 
     for (let goalIndex = 0; goalIndex < goals.length; goalIndex++) {
       const play = goals[goalIndex];
