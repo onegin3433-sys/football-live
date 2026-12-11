@@ -56,54 +56,31 @@ function decodeXml(value) {
 function cleanNewsText(value) {
   return decodeXml(value).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 }
-function parseNewsFeed(xml) {
-  const items = [];
-  const matches = String(xml || "").match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi) || [];
-  for (const raw of matches) {
-    const field = name => {
-      const match = raw.match(new RegExp("<" + name + "(?:\\s[^>]*)?>([\\s\\S]*?)<\\/" + name + ">", "i"));
-      return match ? decodeXml(match[1]) : "";
-    };
-    const title = cleanNewsText(field("title"));
-    const rawDescription = field("description");
-    const rawContent = field("content:encoded");
-    // Prefer content:encoded when it contains more than the short RSS teaser.
-    const description = cleanNewsText(rawContent).length > cleanNewsText(rawDescription).length
-      ? cleanNewsText(rawContent) : cleanNewsText(rawDescription);
-    const link = cleanNewsText(field("link"));
-    const guid = cleanNewsText(field("guid")) || link || title;
-    const date = Date.parse(field("pubDate") || field("dc:date") || "");
-    const imageCandidates = [];
-    const addImage = value => {
-      let url = decodeXml(value || "").trim().replace(/^\/\//, "https://");
-      if (url.startsWith("http://")) url = "https://" + url.slice(7);
-      if (url.startsWith("https://") && !/\.svg(?:[?#]|$)/i.test(url) && !imageCandidates.includes(url)) imageCandidates.push(url);
-    };
-    for (const tag of ["media:content", "media:thumbnail", "enclosure"]) {
-      const re = new RegExp("<" + tag + "\\b([^>]*)>", "gi");
-      let match;
-      while ((match = re.exec(raw))) {
-        const attrs = match[1];
-        const urlMatch = attrs.match(/\burl\s*=\s*["']([^"']+)["']/i);
-        const typeMatch = attrs.match(/\btype\s*=\s*["']([^"']+)["']/i);
-        if (urlMatch && (!typeMatch || /^image\//i.test(typeMatch[1]) || tag !== "enclosure")) addImage(urlMatch[1]);
-      }
-    }
-    const html = decodeXml(rawDescription + " " + rawContent);
-    const imgMatches = html.match(/<img\b[^>]*>/gi) || [];
-    for (const img of imgMatches) {
-      const src = img.match(/\b(?:src|data-src|data-original)\s*=\s*["']([^"']+)["']/i);
-      if (src) addImage(src[1]);
-      const srcset = img.match(/\bsrcset\s*=\s*["']([^"']+)["']/i);
-      if (srcset) {
-        const first = srcset[1].split(",")[0].trim().split(/\s+/)[0];
-        if (first) addImage(first);
-      }
-    }
-    if (title && guid) items.push({ title, description, guid, link, imageUrl: imageCandidates[0] || "", imageUrls: imageCandidates, publishedAt: Number.isFinite(date) ? date : Date.now() });
-  }
-  return items;
+function imageUrlQuality(url) {
+  const v=String(url||"").toLowerCase();
+  return (/(?:large|original|full|master|hd)/.test(v)?15:0)-(/(?:thumb|thumbnail|small|preview|mini|avatar|150x|300x|320x)/.test(v)?35:0)+(/(?:w|width|resize|size)[=_/-]?(?:1200|1600|1920|2048)/.test(v)?30:0);
 }
+function parseSrcset(value) {
+  return String(value||"").split(",").map(x=>{const p=x.trim().split(/\s+/);return {url:p[0],n:Number.parseFloat(p[1]||"")||0};}).filter(x=>/^https?:\/\//i.test(x.url)).sort((a,b)=>b.n-a.n).map(x=>x.url);
+}
+function parseNewsFeed(xml) {
+  const items=[];
+  const matches=String(xml||"").match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi)||[];
+  for(const raw of matches){
+    const field=name=>{const m=raw.match(new RegExp("<"+name+"(?:\\s[^>]*)?>([\\s\\S]*?)<\\/"+name+">","i"));return m?decodeXml(m[1]):"";};
+    const title=cleanNewsText(field("title")),rawDescription=field("description"),rawContent=field("content:encoded");
+    const description=cleanNewsText(rawContent).length>cleanNewsText(rawDescription).length?cleanNewsText(rawContent):cleanNewsText(rawDescription);
+    const link=cleanNewsText(field("link")),guid=cleanNewsText(field("guid"))||link||title,date=Date.parse(field("pubDate")||field("dc:date")||"");
+    const images=[];
+    const add=(value,priority=0)=>{let url=decodeXml(value||"").trim().replace(/^\/\//,"https://");if(url.startsWith("http://"))url="https://"+url.slice(7);if(/^https:\/\//i.test(url)&&!/\.svg(?:[?#]|$)/i.test(url)&&!images.some(x=>x.url===url))images.push({url,score:priority+imageUrlQuality(url)});};
+    for(const tag of ["media:content","media:thumbnail","enclosure"]){const re=new RegExp("<"+tag+"\\b([^>]*)>","gi");let m;while((m=re.exec(raw))){const a=m[1],u=a.match(/\burl\s*=\s*["']([^"']+)["']/i),t=a.match(/\btype\s*=\s*["']([^"']+)["']/i),w=Number((a.match(/\bwidth\s*=\s*["']?(\d+)/i)||[])[1]||0),h=Number((a.match(/\bheight\s*=\s*["']?(\d+)/i)||[])[1]||0);if(u&&(!t||/^image\//i.test(t[1])||tag!=="enclosure"))add(u[1],w*h?Math.min(40,w*h/30000):0);}}
+    const html=decodeXml(rawDescription+" "+rawContent);
+    for(const img of html.match(/<img\b[^>]*>/gi)||[]){const ss=img.match(/\bsrcset\s*=\s*["']([^"']+)["']/i);if(ss)parseSrcset(ss[1]).forEach((u,i)=>add(u,20-i));const src=img.match(/\b(?:src|data-src|data-original)\s*=\s*["']([^"']+)["']/i);if(src)add(src[1]);}
+    images.sort((a,b)=>b.score-a.score);const imageUrls=images.map(x=>x.url);
+    if(title&&guid)items.push({title,description,guid,link,imageUrl:imageUrls[0]||"",imageUrls,publishedAt:Number.isFinite(date)?date:Date.now()});
+  }return items;
+}
+
 function isFootballNews(item, articleText = "") {
   const text = (String(item && item.title || "") + " " +
     String(item && item.description || "") + " " + String(articleText || "")).toLowerCase();
@@ -275,66 +252,47 @@ function summarizeRssFallback(value, title) {
   return summary.length >= 90 ? summary : "";
 }
 async function extractNewsArticle(item) {
-  const imageUrls = [...(item.imageUrls || []), item.imageUrl].filter(Boolean);
-  if (!item.link || !/^https:\/\//i.test(item.link)) return { summary: "", imageUrls: [...new Set(imageUrls)] };
-  try {
-    const response = await fetch(item.link, {
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; FootballLive/1.0)", "Accept": "text/html,application/xhtml+xml" },
-      redirect: "follow", signal: AbortSignal.timeout(10000)
-    });
-    if (!response.ok) return { summary: "", imageUrls: [...new Set(imageUrls)] };
-    const html = (await response.text()).slice(0, 1800000);
-    const tags = html.match(/<meta\b[^>]*>/gi) || [];
-    const candidates = [];
-    for (const tag of tags) {
-      const property = tag.match(/\b(?:property|name)\s*=\s*["']([^"']+)["']/i);
-      const content = tag.match(/\bcontent\s*=\s*["']([^"']+)["']/i);
-      if (property && content && /^(og:image|og:image:url|twitter:image|twitter:image:src)$/i.test(property[1])) candidates.push(content[1]);
-    }
-    const linkImages = html.match(/<link\b[^>]*>/gi) || [];
-    for (const tag of linkImages) {
-      if (!/\brel\s*=\s*["'][^"']*image_src/i.test(tag)) continue;
-      const href = tag.match(/\bhref\s*=\s*["']([^"']+)["']/i);
-      if (href) candidates.push(href[1]);
-    }
-    for (const candidate of candidates) {
-      try {
-        const absolute = new URL(decodeXml(candidate), response.url || item.link).href;
-        if (/^https:\/\//i.test(absolute) && !/\.svg(?:[?#]|$)/i.test(absolute) && !imageUrls.includes(absolute)) imageUrls.push(absolute);
-      } catch (_) {}
-    }
-    const articleText = articleBodyFromHtml(html);
-    return { summary: summarizeArticleText(articleText), imageUrls: [...new Set(imageUrls)].slice(0, 8) };
-  } catch (error) {
-    console.error("Could not extract full football article", item.guid, error);
-    return { summary: "", imageUrls: [...new Set(imageUrls)] };
-  }
+  const rssImages=[...(item.imageUrls||[]),item.imageUrl].filter(Boolean);
+  if(!item.link||!/^https:\/\//i.test(item.link))return {summary:"",imageUrls:[...new Set(rssImages)]};
+  try{
+    const response=await fetch(item.link,{headers:{"User-Agent":"Mozilla/5.0 (compatible; FootballLive/1.0)","Accept":"text/html,application/xhtml+xml"},redirect:"follow",signal:AbortSignal.timeout(10000)});
+    if(!response.ok)return {summary:"",imageUrls:[...new Set(rssImages)]};
+    const html=(await response.text()).slice(0,1800000),page=[];
+    const add=(value,score)=>{try{const url=new URL(decodeXml(value),response.url||item.link).href;if(/^https:\/\//i.test(url)&&!/\.svg(?:[?#]|$)/i.test(url)&&!page.some(x=>x.url===url))page.push({url,score:score+imageUrlQuality(url)});}catch(_){}};
+    for(const tag of html.match(/<meta\b[^>]*>/gi)||[]){const p=tag.match(/\b(?:property|name)\s*=\s*["']([^"']+)["']/i),c=tag.match(/\bcontent\s*=\s*["']([^"']+)["']/i);if(p&&c){if(/^(og:image|og:image:url)$/i.test(p[1]))add(c[1],100);else if(/^twitter:image(?::src)?$/i.test(p[1]))add(c[1],85);}}
+    for(const tag of html.match(/<link\b[^>]*>/gi)||[]){if(/\brel\s*=\s*["'][^"']*image_src/i.test(tag)){const h=tag.match(/\bhref\s*=\s*["']([^"']+)["']/i);if(h)add(h[1],80);}}
+    for(const tag of html.match(/<img\b[^>]*>/gi)||[]){const ss=tag.match(/\bsrcset\s*=\s*["']([^"']+)["']/i);if(ss)parseSrcset(ss[1]).forEach((u,i)=>add(u,70-i));const src=tag.match(/\b(?:data-src|data-original|src)\s*=\s*["']([^"']+)["']/i);if(src)add(src[1],5);}
+    page.sort((a,b)=>b.score-a.score);
+    const imageUrls=[...new Set([...page.map(x=>x.url),...rssImages])].slice(0,12);
+    return {summary:summarizeArticleText(articleBodyFromHtml(html)),imageUrls};
+  }catch(error){console.error("Could not extract full football article",item.guid,error);return {summary:"",imageUrls:[...new Set(rssImages)]};}
 }
-async function telegramPhoto(env, photoUrl, caption) {
-  if (!env.TG_BOT_TOKEN || !env.TG_CHANNEL_ID) throw new Error("Missing TG_BOT_TOKEN or TG_CHANNEL_ID");
-  const imageResponse = await fetch(photoUrl, {
-    headers: { "User-Agent": "Mozilla/5.0 (compatible; FootballLive/1.0)", "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8" },
-    redirect: "follow", signal: AbortSignal.timeout(10000)
-  });
-  if (!imageResponse.ok) throw new Error("Image HTTP " + imageResponse.status);
-  const contentType = (imageResponse.headers.get("content-type") || "").split(";")[0].toLowerCase();
-  if (!contentType.startsWith("image/") || contentType === "image/svg+xml") throw new Error("URL did not return a supported raster image: " + contentType);
-  const bytes = await imageResponse.arrayBuffer();
-  if (!bytes.byteLength || bytes.byteLength > 10 * 1024 * 1024) throw new Error("Image size is invalid for Telegram: " + bytes.byteLength);
-  const extension = contentType.includes("png") ? "png" : contentType.includes("webp") ? "webp" : contentType.includes("gif") ? "gif" : "jpg";
-  const form = new FormData();
-  form.append("chat_id", env.TG_CHANNEL_ID);
-  form.append("caption", caption);
-  form.append("parse_mode", "HTML");
-  form.append("photo", new Blob([bytes], { type: contentType }), "football-news." + extension);
-  const response = await fetch("https://api.telegram.org/bot" + env.TG_BOT_TOKEN + "/sendPhoto", {
-    method: "POST",
-    body: form, signal: AbortSignal.timeout(15000)
-  });
-  const data = await response.json();
-  if (!response.ok || !data.ok) throw new Error("Telegram photo error: " + (data.description || response.status));
-  return data.result && data.result.message_id || null;
+
+function getImageDimensions(bytes) {
+  const u=new Uint8Array(bytes);
+  if(u.length>=24&&u[0]===137&&u[1]===80&&u[2]===78&&u[3]===71){const v=new DataView(bytes);return {width:v.getUint32(16),height:v.getUint32(20)};}
+  if(u.length>4&&u[0]===255&&u[1]===216){let i=2;while(i+9<u.length){if(u[i]!==255){i++;continue;}const m=u[i+1],n=(u[i+2]<<8)|u[i+3];if([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(m))return {height:(u[i+5]<<8)|u[i+6],width:(u[i+7]<<8)|u[i+8]};if(n<2)break;i+=2+n;}}
+  if(u.length>=30&&String.fromCharCode(...u.slice(0,4))==="RIFF"&&String.fromCharCode(...u.slice(8,12))==="WEBP"){const t=String.fromCharCode(...u.slice(12,16));if(t==="VP8X")return {width:1+u[24]+(u[25]<<8)+(u[26]<<16),height:1+u[27]+(u[28]<<8)+(u[29]<<16)};}
+  return null;
 }
+async function telegramPhoto(env,photoUrl,caption) {
+  if(!env.TG_BOT_TOKEN||!env.TG_CHANNEL_ID)throw new Error("Missing TG_BOT_TOKEN or TG_CHANNEL_ID");
+  const response=await fetch(photoUrl,{headers:{"User-Agent":"Mozilla/5.0 (compatible; FootballLive/1.0)","Accept":"image/avif,image/webp,image/apng,image/*,*/*;q=0.8"},redirect:"follow",signal:AbortSignal.timeout(10000)});
+  if(!response.ok)throw new Error("Image HTTP "+response.status);
+  const type=(response.headers.get("content-type")||"").split(";")[0].toLowerCase();
+  if(!type.startsWith("image/")||type==="image/svg+xml")throw new Error("Unsupported image type: "+type);
+  const bytes=await response.arrayBuffer();
+  if(!bytes.byteLength||bytes.byteLength>10*1024*1024)throw new Error("Image size is invalid: "+bytes.byteLength);
+  if(bytes.byteLength<30000)throw new Error("Image rejected: file too small ("+bytes.byteLength+" bytes)");
+  const dimensions=getImageDimensions(bytes);
+  if(dimensions&&(dimensions.width<640||dimensions.height<360))throw new Error("Image rejected: low resolution "+dimensions.width+"x"+dimensions.height);
+  const ext=type.includes("png")?"png":type.includes("webp")?"webp":type.includes("gif")?"gif":"jpg";
+  const form=new FormData();form.append("chat_id",env.TG_CHANNEL_ID);form.append("caption",caption);form.append("parse_mode","HTML");form.append("photo",new Blob([bytes],{type}),"football-news."+ext);
+  const sent=await fetch("https://api.telegram.org/bot"+env.TG_BOT_TOKEN+"/sendPhoto",{method:"POST",body:form,signal:AbortSignal.timeout(15000)}),data=await sent.json();
+  if(!sent.ok||!data.ok)throw new Error("Telegram photo error: "+(data.description||sent.status));
+  return data.result&&data.result.message_id||null;
+}
+
 async function diagnoseFootballNews(env) {
   const feeds = [];
   const cutoff = Date.now() - 36 * 60 * 60 * 1000;
