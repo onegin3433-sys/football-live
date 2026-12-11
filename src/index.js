@@ -4,6 +4,7 @@ const LEAGUES = [
   { id: "ger.1", name: "Германия · Бундеслига" },
   { id: "ita.1", name: "Италия · Серия А" },
   { id: "fra.1", name: "Франция · Лига 1" },
+  { id: "rus.1", name: "Россия · Премьер-лига (РПЛ)" },
   { id: "uefa.champions", name: "Лига чемпионов" },
   { id: "uefa.europa", name: "Лига Европы" }
 ];
