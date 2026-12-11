@@ -1434,19 +1434,18 @@ export class NewsPoller {
   async alarm() {
     await this.ctx.storage.put("news-alarm-started-at", Date.now());
     try {
-      const lastCheck = await this.ctx.storage.get("last-news-check") || 0;
-      if (Date.now() - lastCheck >= 15 * 60 * 1000) {
-        // News publishing is independent of football matches; no live-match pause.
-        try {
-          const result = await publishFootballNews(this.env);
-          await this.ctx.storage.put("last-news-result", { ...result, checkedAt: new Date().toISOString() });
-          if (result.published) console.log("Independent news poller published", result);
-        } catch (error) {
-          await this.ctx.storage.put("last-news-result", { published: 0, reason: "error", error: error.message, checkedAt: new Date().toISOString() });
-          console.error("Independent news poller failed", error);
-        }
-        await this.ctx.storage.put("last-news-check", Date.now());
+      // Retry every minute when a story was not published. The 15-minute
+      // cooldown is enforced only by publishFootballNews after a successful
+      // Telegram send has been recorded in D1; failed attempts never start it.
+      try {
+        const result = await publishFootballNews(this.env);
+        await this.ctx.storage.put("last-news-result", { ...result, checkedAt: new Date().toISOString() });
+        if (result.published) console.log("Independent news poller published", result);
+      } catch (error) {
+        await this.ctx.storage.put("last-news-result", { published: 0, reason: "error", error: error.message, checkedAt: new Date().toISOString() });
+        console.error("Independent news poller failed", error);
       }
+      await this.ctx.storage.put("last-news-check", Date.now());
     } catch (error) {
       console.error("News poller alarm failed", error);
     } finally {
