@@ -76,6 +76,12 @@ function parseNewsFeed(xml) {
 function isFootballNews(item, articleText = "") {
   const text = (String(item && item.title || "") + " " +
     String(item && item.description || "") + " " + String(articleText || "")).toLowerCase();
+
+  // Reject hockey explicitly before checking generic sports vocabulary:
+  // "match", "club", "player" and "championship" also occur in hockey coverage.
+  const hockeyTerms = /хокке\w*|кхл|вхл|мхл|нхл|\bnhl\b|\bkhl\b|шайб\w*|буллит\w*|силов\w*\s+при[её]м\w*|хоккейной\s+лиги|\bpower play\b|\bfaceoff\b/i;
+  if (hockeyTerms.test(text)) return false;
+
   return /футбол|футбольн|soccer|\bfootball\b|\bфк\b|\bfc\b|\bгол\b|\bголы\b|\bматч\b|\bматча\b|\bматчей\b|\bклуб\b|\bкоманд\b|\bигрок\b|\bтренер\b|сборн\w*|чемпионат|премьер-лиг|лига чемпионов|лига европ|кубок|трансфер|нападающ|защитник|полузащитник|вратар|пенальти|еврокуб/i.test(text);
 }
 function newsDayKey(date = new Date()) {
