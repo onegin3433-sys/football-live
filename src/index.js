@@ -1310,8 +1310,11 @@ export class NewsPoller {
   async fetch(request) {
     const path = new URL(request.url).pathname;
     if (path === "/start") {
+      // A manual/startup request must trigger an immediate news attempt even
+      // when the previous worker instance checked less than 15 minutes ago.
+      await this.ctx.storage.delete("last-news-check");
       await this.ctx.storage.setAlarm(Date.now() + 1000);
-      return json({ ok: true, running: true, intervalSeconds: 60 });
+      return json({ ok: true, running: true, immediateCheck: true, intervalSeconds: 60 });
     }
     if (path === "/stop") {
       await this.ctx.storage.deleteAlarm();
