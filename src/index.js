@@ -558,7 +558,10 @@ function competitionLabel(name) {
     "Италия · Серия А": "🇮🇹",
     "Франция · Лига 1": "🇫🇷",
     "Лига чемпионов": "🏆",
-    "Лига Европы": "🏆"
+    "Лига Европы": "🏆",
+    "Чемпионат мира": "🌍",
+    "Чемпионат Европы": "🇪🇺",
+    "Лига наций УЕФА": "🏆"
   };
   return (icons[name] || "🏆") + " <b>" + escapeHtml(name) + "</b>";
 }
@@ -577,7 +580,10 @@ function leagueHashtag(name) {
     "Италия · Серия А": "#SerieA",
     "Франция · Лига 1": "#Ligue1",
     "Лига чемпионов": "#ChampionsLeague",
-    "Лига Европы": "#EuropaLeague"
+    "Лига Европы": "#EuropaLeague",
+    "Чемпионат мира": "#WorldCup",
+    "Чемпионат Европы": "#Euro",
+    "Лига наций УЕФА": "#NationsLeague"
   };
   return tags[name] || "#Football";
 }
