@@ -185,6 +185,16 @@ function footballNewsHashtags(item, summary) {
     if (latinTitleName && !stopNames.has(latinTitleName[1].toLowerCase())) protagonistTag = "#" + latinTitleName[2];
   }
   if (!protagonistTag) {
+    // If the headline describes the role/club but omits the person's name,
+    // identify the lead person from the opening of the actual article body.
+    const opening = article.slice(0, 420);
+    const openingNames = /(?:защитник|полузащитник|нападающий|вратарь|футболист|игрок|тренер|капитан|форвард|полузащитница|нападающая)\\s+(?:«[^»]+»\\s*)?([А-ЯЁ][а-яё-]{2,})\\s+([А-ЯЁ][а-яё-]{2,})/i;
+    const namedLead = opening.match(openingNames);
+    if (namedLead && !stopNames.has(namedLead[1].toLowerCase())) {
+      protagonistTag = "#" + namedLead[2];
+    }
+  }
+  if (!protagonistTag) {
     // Capture the person named after a reporting verb in an attribution,
     // including the single-surname Russian style: "— сказал Почеттино".
     const attributionRe = new RegExp("[—–-]\\s*" + reportingVerb + "\\s+([А-ЯЁ][а-яё-]{2,}(?:\\s+[А-ЯЁ][а-яё-]{2,}){0,2}|[A-Z][a-z-]{2,}(?:\\s+[A-Z][a-z-]{2,}){0,2})", "gi");
