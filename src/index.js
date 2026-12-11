@@ -132,6 +132,8 @@ function footballNewsHashtags(item, summary) {
   // People with particles, transliterations and common Russian spellings.
   // These aliases avoid broken tags such as #КевинДе or #Брёйне.
   const people = [
+    [/никита\\s+кривцов|кривцов[ауыом]?|nikita\\s+krivtsov|krivtsov/i, "#Кривцов"],
+    [/джон\\s+кордоб[ауыое]|кордоб[ауыое]?|john\\s+cordova|cordoba/i, "#Кордоба"],
     [/флориан\s+вирц|вирц[аеуыом]?|florian\s+wirtz|wirtz/i, "#Вирц"],
     [/джошуа\s+зиркзее|зиркзее|joshua\s+zirkzee|zirkzee/i, "#ДжошуаЗиркзее"],
     [/кевин\s+де\s+бр[её]йн[еэ]|де\s+бр[её]йн[еэ]|kevin\s+de\s+bruyne|de\s+bruyne/i, "#ДеБрёйне"],
@@ -159,6 +161,7 @@ function footballNewsHashtags(item, summary) {
 
   // Clubs: aliases cover Russian inflections, common short names and English names.
   const clubs = [
+    [/краснодар[аеуыом]?|fc\\s+krasnodar/i, "#Краснодар"],
     [/(^|[^а-яё])комо(?=$|[^а-яё])|como\s+(?:1907|calcio)|\bcomo\b/i, "#Комо"],
     [/псв(?:\s+эйндховен)?|psv(?:\s+eindhoven)?/i, "#ПСВ"],
     [/наполи|неапол[ьяею]|napoli/i, "#Наполи"],
