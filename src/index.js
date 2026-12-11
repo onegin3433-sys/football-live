@@ -375,7 +375,7 @@ async function diagnoseFootballNews(env) {
 function buildSinglePostCaption(title, articleText, hashtags) {
   const cleanTitle = String(title || "").replace(/\s+/g, " ").trim();
   const cleanBody = String(articleText || "").replace(/\s+/g, " ").trim();
-  const footer = '<i><a href="https://t.me/LiveScoreFB">PRO Футбол</a></i>';
+  const footer = '<i><a href="https://t.me/ProFbNews">PRO Футбол</a></i>';
   const safeTitle = cleanTitle.slice(0, 180);
   const titleHtml = "<b>" + escapeHtml(safeTitle) + "</b>";
   const tagsHtml = escapeHtml(hashtags || "");
@@ -779,7 +779,7 @@ async function publishSchedule(env, storage = null) {
   if (failures.length) header.push("", "⚠️ Не удалось загрузить некоторые турниры.");
 
   // Keep the daily schedule in one Telegram post whenever it fits the 4096-character limit.
-  const footer = ["", "━━━━━━━━━━━━━━━━━━", '<a href="https://t.me/LiveScoreFB">FOOTBALL LIVE</a>'].join("\n");
+  const footer = ["", "━━━━━━━━━━━━━━━━━━", '<a href="https://t.me/ProFbNews">FOOTBALL LIVE</a>'].join("\n");
   const intro = header.join("\n");
   const blocks = fixtures.map(match => {
     const liveLabel = match.state === "in" ? " 🔴 LIVE" : "";
@@ -872,7 +872,7 @@ async function publishDailyResultsIfReady(env, storage) {
       ""
     );
   }
-  lines.push("━━━━━━━━━━━━━━━━━━", '<i><a href="https://t.me/LiveScoreFB">PRO Футбол</a></i>');
+  lines.push("━━━━━━━━━━━━━━━━━━", '<i><a href="https://t.me/ProFbNews">PRO Футбол</a></i>');
   const fullMessage = lines.join("\n").trim();
   const chunks = [];
   let chunk = "";
