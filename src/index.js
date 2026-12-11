@@ -137,7 +137,7 @@ function footballNewsHashtags(item, summary) {
     return value;
   };
   const seenPeople = new Set();
-  const pairPattern = /([А-ЯЁ][а-яё-]{2,})\\s+([А-ЯЁ][а-яё-]{2,})/g;
+  const pairPattern = /([А-ЯЁ][а-яё-]{2,})\s+([А-ЯЁ][а-яё-]{2,})/g;
   let match;
   while ((match = pairPattern.exec(sourceText)) && tags.length < 8) {
     const first = match[1];
@@ -157,29 +157,29 @@ function footballNewsHashtags(item, summary) {
   add(/балтик[а-я]*/i, "#Балтика");
   add(/ростов[а-я]*/i, "#Ростов");
   add(/ковентри|coventry/i, "#Ковентри");
-  add(/бавари[яюи]|bayern\\s+munich|fc\\s+bayern/i, "#Бавария");
-  add(/манчестер\\s+сити|manchester\\s+city/i, "#МанчестерСити");
-  add(/манчестер\\s+юнайтед|манчестер\\s+юн\\w*|manchester\\s+united/i, "#МанчестерЮнайтед");
-  add(/реал\\s+мадрид|real\\s+madrid/i, "#РеалМадрид");
-  add(/барселон\\w*|barcelona/i, "#Барселона");
-  add(/ливерпул\\w*|liverpool/i, "#Ливерпуль");
-  add(/арсенал\\w*|arsenal/i, "#Арсенал");
+  add(/бавари[яюи]|bayern\s+munich|fc\s+bayern/i, "#Бавария");
+  add(/манчестер\s+сити|manchester\s+city/i, "#МанчестерСити");
+  add(/манчестер\s+юнайтед|манчестер\s+юн\w*|manchester\s+united/i, "#МанчестерЮнайтед");
+  add(/реал\s+мадрид|real\s+madrid/i, "#РеалМадрид");
+  add(/барселон\w*|barcelona/i, "#Барселона");
+  add(/ливерпул\w*|liverpool/i, "#Ливерпуль");
+  add(/арсенал\w*|arsenal/i, "#Арсенал");
   add(/челси|chelsea/i, "#Челси");
   add(/тоттенхэм|тоттенхем|tottenham/i, "#Тоттенхэм");
   add(/ньюкасл|newcastle/i, "#Ньюкасл");
   add(/лестер|leicester/i, "#Лестер");
   add(/эвертон|everton/i, "#Эвертон");
 
-  add(/рпл|российск\\w*\\s+премьер-лиг/i, "#РПЛ");
-  add(/золот\\w*\\s+мяч|ballon\\s+d.?or/i, "#ЗолотойМяч");
-  add(/лига\\s+чемпионов|champions\\s+league/i, "#ЛигаЧемпионов");
-  add(/лига\\s+европы|europa\\s+league/i, "#ЛигаЕвропы");
-  add(/чемпионат\\s+мира|кубок\\s+мира|world\\s+cup/i, "#ЧемпионатМира");
-  add(/премьер-лиг[аеы]\\s*англ|англи[яи]|premier\\s+league/i, "#АПЛ");
-  add(/ла\\s*лиг[аеыы]|испанск\\w*\\s+чемпионат|la\\s+liga/i, "#ЛаЛига");
+  add(/рпл|российск\w*\s+премьер-лиг/i, "#РПЛ");
+  add(/золот\w*\s+мяч|ballon\s+d.?or/i, "#ЗолотойМяч");
+  add(/лига\s+чемпионов|champions\s+league/i, "#ЛигаЧемпионов");
+  add(/лига\s+европы|europa\s+league/i, "#ЛигаЕвропы");
+  add(/чемпионат\s+мира|кубок\s+мира|world\s+cup/i, "#ЧемпионатМира");
+  add(/премьер-лиг[аеы]\s*англ|англи[яи]|premier\s+league/i, "#АПЛ");
+  add(/ла\s*лиг[аеыы]|испанск\w*\s+чемпионат|la\s+liga/i, "#ЛаЛига");
   add(/бундеслиг|bundesliga/i, "#Бундеслига");
-  add(/серия\\s+а|serie\\s+a/i, "#СерияА");
-  add(/трансфер\\w*|переход\\w*|подписал\\w*\\s+контракт/i, "#Трансферы");
+  add(/серия\s+а|serie\s+a/i, "#СерияА");
+  add(/трансфер\w*|переход\w*|подписал\w*\s+контракт/i, "#Трансферы");
 
   return tags.join(" ");
 }
