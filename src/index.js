@@ -132,6 +132,7 @@ function footballNewsHashtags(item, summary) {
   // People with particles, transliterations and common Russian spellings.
   // These aliases avoid broken tags such as #КевинДе or #Брёйне.
   const people = [
+    [/маурисио\\s+почеттино|почеттино|mauricio\\s+pochettino|pochettino/i, "#Почеттино"],
     [/никита\\s+кривцов|кривцов[ауыом]?|nikita\\s+krivtsov|krivtsov/i, "#Кривцов"],
     [/джон\\s+кордоб[ауыое]|кордоб[ауыое]?|john\\s+cordova|cordoba/i, "#Кордоба"],
     [/флориан\s+вирц|вирц[аеуыом]?|florian\s+wirtz|wirtz/i, "#Вирц"],
