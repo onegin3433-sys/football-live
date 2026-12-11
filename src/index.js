@@ -212,15 +212,13 @@ function articleBodyFromHtml(html) {
   return blocks.sort((a, b) => b.length - a.length)[0] || "";
 }
 function summarizeArticleText(value) {
+  // Keep the complete extracted article body instead of reducing it to a short teaser.
   const text = String(value || "").replace(/\s+/g, " ").trim();
   const sentences = text.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || [];
-  const useful = sentences.map(x => x.trim()).filter(x => x.length > 45);
-  // A shorter, substantial article body is acceptable; short RSS teasers remain rejected.
-  if (text.length < 350 || useful.length < 2) return "";
-  let summary = useful.slice(0, 5).join(" ");
-  if (summary.length > 900) summary = summary.slice(0, 897).replace(/\s+\S*$/, "") + "…";
-  if (summary.length < 180) return "";
-  return summary;
+  const useful = sentences.map(x => x.trim()).filter(x => x.length > 35);
+  if (text.length < 350 || useful.length < 3) return "";
+  // Telegram text messages allow up to 4096 characters; leave room for title and footer.
+  return text.slice(0, 3600).trim();
 }
 function summarizeRssFallback(value, title) {
   const text = String(value || "").replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
@@ -423,14 +421,14 @@ async function publishFootballNews(env) {
     if (published >= 1) break; // Never publish more than one news item in a polling window; 15-minute minimum between posts.
     const exists = await env.DB.prepare("SELECT news_key FROM news_posts WHERE news_key = ?").bind(item.guid).first();
     if (exists) continue;
-    // Use the publisher's fresh RSS teaser immediately when it is informative enough.
-    // Fetch the article page only when the RSS item has no usable summary; this avoids
-    // serial page requests delaying or starving the news publisher.
-    let summary = summarizeRssFallback(item.description, item.title);
-    let article = { summary: "", imageUrls: [...(item.imageUrls || []), item.imageUrl].filter(Boolean) };
-    if (!summary) {
-      article = await extractNewsArticle(item);
-      summary = article.summary || "";
+    // Always try to extract the actual article first. Short RSS teasers are not full news.
+    let article = await extractNewsArticle(item);
+    let summary = article.summary || "";
+    // RSS is an acceptable fallback only when it contains a genuinely substantial body.
+    if (!summary && (item.description || "").length >= 700) {
+      const rssText = String(item.description).replace(/\s+/g, " ").trim();
+      const rssSentences = rssText.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || [];
+      if (rssSentences.length >= 4) summary = rssText.slice(0, 3600);
     }
     if (!isFootballNews(item, summary)) {
       console.log("Skipping non-football news item", item.guid);
@@ -452,18 +450,23 @@ async function publishFootballNews(env) {
     let messageId;
     const imageUrls = article.imageUrls || [];
     let photoSent = false;
-    for (const imageUrl of imageUrls) {
-      try {
-        messageId = await telegramPhoto(env, imageUrl, message);
-        photoSent = true;
-        console.log("Football news photo published", { guid: item.guid, imageHost: new URL(imageUrl).hostname });
-        break;
-      } catch (photoError) {
-        console.error("Football news image candidate failed", { guid: item.guid, imageUrl, error: photoError.message });
+    // Telegram photo captions are limited to 1024 characters. Long full-text articles
+    // are sent as text messages so their body is not silently shortened or rejected.
+    if (message.length <= 950) {
+      for (const imageUrl of imageUrls) {
+        try {
+          messageId = await telegramPhoto(env, imageUrl, message);
+          photoSent = true;
+          console.log("Football news photo published", { guid: item.guid, imageHost: new URL(imageUrl).hostname });
+          break;
+        } catch (photoError) {
+          console.error("Football news image candidate failed", { guid: item.guid, imageUrl, error: photoError.message });
+        }
       }
     }
     if (!photoSent) {
-      console.error("No usable photo found for football news item", { guid: item.guid, candidates: imageUrls.length });
+      if (imageUrls.length && message.length > 950) console.log("Sending full article as text because it exceeds Telegram photo-caption limit", { guid: item.guid, chars: message.length });
+      else console.error("No usable photo found for football news item", { guid: item.guid, candidates: imageUrls.length });
       messageId = await telegram(env, message);
     }
     await env.DB.prepare(
