@@ -134,22 +134,24 @@ function footballNewsHashtags(item, summary) {
     if (pattern.test(text) && !tags.includes(tag) && tags.length < 8) tags.push(tag);
   };
 
-  // Detect named people from the actual story, not from a fixed list of famous players.
-  // Keep the original casing so names can be converted into readable Telegram hashtags.
+  // Extract adjacent name tokens with a sliding window. This deliberately checks
+  // overlapping pairs, so a role word before a person's name cannot hide the name.
   const excludedNameWords = new Set([
     "бывший", "бывшая", "главный", "главная", "тренер", "футболист", "полузащитник",
     "нападающий", "защитник", "вратарь", "игрок", "эксперт", "корреспондент",
     "сетевого", "издания", "россии", "российский", "английский", "испанский",
-    "премьер", "лига", "чемпионат", "кубок", "матч", "сезон", "команда",
-    "клуб", "футбольный", "спортивный", "сборная", "директор", "президент"
+    "премьер", "лига", "чемпионат", "кубок", "матч", "сезон", "команда", "команды",
+    "клуб", "футбольный", "спортивный", "сборная", "директор", "президент",
+    "менеджер", "капитан", "нападающего", "полузащитника", "защитника"
   ]);
+  const nameTokens = sourceText.match(/[А-ЯЁA-Z][а-яёa-z-]{2,}/g) || [];
   const seenPeople = new Set();
-  const personPattern = /\b([А-ЯЁ][а-яё-]{2,})\s+([А-ЯЁ][а-яё-]{2,})\b/g;
-  let personMatch;
-  while ((personMatch = personPattern.exec(sourceText)) && tags.length < 8) {
-    const first = personMatch[1];
-    const last = personMatch[2];
+  for (let i = 0; i + 1 < nameTokens.length && tags.length < 8; i++) {
+    const first = nameTokens[i];
+    const last = nameTokens[i + 1];
     if (excludedNameWords.has(first.toLowerCase()) || excludedNameWords.has(last.toLowerCase())) continue;
+    // Avoid turning sentence starts and generic capitalized phrases into person tags.
+    if (!/^[А-ЯЁ][а-яё-]+$/.test(first) || !/^[А-ЯЁ][а-яё-]+$/.test(last)) continue;
     const hashtag = "#" + first.replace(/[^А-ЯЁа-яёA-Za-z0-9]/g, "") +
       last.replace(/[^А-ЯЁа-яёA-Za-z0-9]/g, "");
     if (hashtag.length < 6 || seenPeople.has(hashtag.toLowerCase())) continue;
@@ -157,17 +159,23 @@ function footballNewsHashtags(item, summary) {
     tags.push(hashtag);
   }
 
-  // Important football clubs and competitions. Names of people above take priority.
+  // Club aliases, including one-word club names, are detected independently of people.
   add(/зенит[а-я]*/i, "#Зенит");
   add(/балтик[а-я]*/i, "#Балтика");
   add(/ростов[а-я]*/i, "#Ростов");
-  add(/\bбавари[яюи]\b|\bbayern\s+munich\b|\bfc\s+bayern\b/i, "#Бавария");
-  add(/манчестер\s+сити|\bmanchester\s+city\b/i, "#МанчестерСити");
-  add(/манчестер\s+юнайтед|манчестер\s+юн\w*|\bmanchester\s+united\b/i, "#МанчестерЮнайтед");
-  add(/реал\s+мадрид|\breal\s+madrid\b/i, "#РеалМадрид");
-  add(/барселон\w*|\bbarcelona\b/i, "#Барселона");
-  add(/ливерпул\w*|\bliverpool\b/i, "#Ливерпуль");
-  add(/арсенал\w*|\barsenal\b/i, "#Арсенал");
+  add(/ковентри|coventry/i, "#Ковентри");
+  add(/бавари[яюи]|bayern\s+munich|fc\s+bayern/i, "#Бавария");
+  add(/манчестер\s+сити|manchester\s+city/i, "#МанчестерСити");
+  add(/манчестер\s+юнайтед|манчестер\s+юн\w*|manchester\s+united/i, "#МанчестерЮнайтед");
+  add(/реал\s+мадрид|real\s+madrid/i, "#РеалМадрид");
+  add(/барселон\w*|barcelona/i, "#Барселона");
+  add(/ливерпул\w*|liverpool/i, "#Ливерпуль");
+  add(/арсенал\w*|arsenal/i, "#Арсенал");
+  add(/челси|chelsea/i, "#Челси");
+  add(/тоттенхэм|тоттенхем|tottenham/i, "#Тоттенхэм");
+  add(/ньюкасл|newcastle/i, "#Ньюкасл");
+  add(/лестер|leicester/i, "#Лестер");
+  add(/эвертон|everton/i, "#Эвертон");
 
   add(/рпл|российск\w*\s+премьер-лиг/i, "#РПЛ");
   add(/золот\w*\s+мяч|ballon\s+d.?or/i, "#ЗолотойМяч");
