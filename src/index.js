@@ -404,7 +404,7 @@ function articleBodyFromHtml(html) {
 function summarizeArticleText(value) {
   // Short interview/news items can be complete in two substantial paragraphs.
   // This threshold applies only to text extracted from the article page, never RSS teasers.
-  const text = String(value || "").replace(/\\s+/g, " ").trim();
+  const text = String(value || "").replace(/\s+/g, " ").trim();
   const sentences = text.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || [];
   const useful = sentences.map(x => x.trim()).filter(x => x.length > 25);
   if (text.length < 160 || useful.length < 2) return "";
