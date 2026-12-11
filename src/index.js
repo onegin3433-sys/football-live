@@ -324,14 +324,49 @@ async function diagnoseFootballNews(env) {
     feeds.push(report);
   }
   let db = { latestPublishedAt: null, todayCount: 0 };
+  let selection = { recent: 0, unique: 0, usableSummary: 0, football: 0, notPublished: 0, samples: [] };
   try {
     const latest = await env.DB.prepare("SELECT published_at FROM news_posts ORDER BY published_at DESC LIMIT 1").first();
     const count = await env.DB.prepare("SELECT COUNT(*) AS total FROM news_posts WHERE day_key = ?").bind(newsDayKey()).first();
     db = { latestPublishedAt: latest && latest.published_at || null, todayCount: Number(count && count.total || 0) };
+    const collected = [];
+    for (const feed of NEWS_FEEDS) {
+      const response = await fetch(feed, { headers: { "User-Agent": "FootballLive/0.1", "Accept": "application/rss+xml, application/xml, text/xml" } });
+      if (response.ok) collected.push(...parseNewsFeed(await response.text()));
+    }
+    const seen = new Set();
+    const candidates = collected
+      .filter(item => item.publishedAt <= Date.now() + 5 * 60 * 1000 && item.publishedAt >= cutoff)
+      .sort((a, b) => b.publishedAt - a.publishedAt)
+      .filter(item => {
+        const key = item.title.toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, "");
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    selection.recent = collected.filter(item => item.publishedAt <= Date.now() + 5 * 60 * 1000 && item.publishedAt >= cutoff).length;
+    selection.unique = candidates.length;
+    for (const item of candidates) {
+      const summary = summarizeRssFallback(item.description, item.title);
+      const football = isFootballNews(item, summary);
+      const exists = await env.DB.prepare("SELECT news_key FROM news_posts WHERE news_key = ?").bind(item.guid).first();
+      if (summary) selection.usableSummary++;
+      if (football) selection.football++;
+      if (!exists) selection.notPublished++;
+      if (selection.samples.length < 12) selection.samples.push({
+        title: item.title,
+        ageHours: Math.round((Date.now() - item.publishedAt) / 360000) / 10,
+        rssChars: item.description.length,
+        summaryChars: summary.length,
+        football,
+        alreadyPublished: !!exists,
+        priority: footballNewsPriority(item)
+      });
+    }
   } catch (error) {
-    db.error = error.message;
+    selection.error = error.message;
   }
-  return { checkedAt: new Date().toISOString(), feeds, db };
+  return { checkedAt: new Date().toISOString(), feeds, db, selection };
 }
 async function publishFootballNews(env) {
   // Quiet hours are Moscow time: do not publish from 02:00 inclusive to 07:00 exclusive.
