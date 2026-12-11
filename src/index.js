@@ -223,7 +223,7 @@ function summarizeArticleText(value) {
   return summary;
 }
 function summarizeRssFallback(value, title) {
-  const text = String(value || "").replace(/https?:\\/\\/\\S+/g, "").replace(/\\s+/g, " ").trim();
+  const text = String(value || "").replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
   if (text.length < 90 || text.toLowerCase() === String(title || "").toLowerCase()) return "";
   const sentences = (text.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || [])
     .map(x => x.trim()).filter(x => x.length >= 35);
