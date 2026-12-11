@@ -677,23 +677,11 @@ function buildSinglePostCaption(title, articleText, hashtags) {
 
   const captionFor = htmlBody => [titleHtml, "", htmlBody, "", tagsHtml, "", footer].join("\n");
   let caption = captionFor(bodyHtml);
-  // Telegram photo captions are limited to 1024 characters after entity parsing.
-  // Be conservative with HTML markup and trim only the end of the article text.
+  // Never silently cut an article to fit Telegram's 1024-character photo caption.
+  // An incomplete story is worse than skipping the post.
   if (caption.length > 1024) {
-    let plain = cleanBody;
-    while (plain.length && caption.length > 1000) {
-      plain = plain.slice(0, Math.max(0, plain.length - Math.max(20, caption.length - 1000))).trimEnd();
-      const clippedQuote = plain.match(/«[^«»]{50,}»|“[^“”]{50,}”|"[^"]{50,}"/);
-      let clippedHtml = escapeHtml(plain);
-      if (clippedQuote) {
-        const q = clippedQuote[0], before = plain.slice(0, clippedQuote.index).trim(), after = plain.slice(clippedQuote.index + q.length).trim();
-        clippedHtml = [before ? escapeHtml(before) : "", "<blockquote>" + escapeHtml(q) + "</blockquote>", after ? escapeHtml(after) : ""].filter(Boolean).join("\n\n");
-      }
-      bodyHtml = clippedHtml;
-      caption = captionFor(bodyHtml);
-    }
+    throw new Error("article_too_long_for_single_photo_caption:" + caption.length);
   }
-  if (caption.length > 1024) throw new Error("Telegram caption exceeds 1024 characters");
   return caption;
 }
 async function publishFootballNews(env) {
@@ -760,10 +748,9 @@ async function publishFootballNews(env) {
     let article;
     try { article = await extractNewsArticle(item); }
     catch (error) { skips.errors++; note("article_extraction_error", item, error.message); continue; }
-    // Prefer the extracted full article. If the publisher blocks extraction, use
-    // the editorial RSS summary rather than silently dropping every short teaser.
-    // summarizeRssFallback enforces a minimum useful length and removes bare links.
-    let summary = article.summary || summarizeRssFallback(item.description, item.title);
+    // Only publish text extracted from the actual article page.
+    // RSS descriptions are teasers and must never be presented as complete news.
+    const summary = article.summary;
     if (!isFootballNews(item, summary)) {
       skips.nonFootball++; note("non_football", item); console.log("Skipping non-football news item", item.guid);
       continue;
@@ -772,7 +759,15 @@ async function publishFootballNews(env) {
       skips.articleUnavailable++; note("article_text_unavailable", item, "rssChars=" + (item.description || "").length + "; extractedChars=" + String(article.summary || "").length); console.log("Skipping incomplete article; full text could not be extracted", JSON.stringify({ guid: item.guid, title: item.title, rssChars: (item.description || "").length, publishedAt: item.publishedAt }));
       continue;
     }
-    const caption = buildSinglePostCaption(item.title, summary, footballNewsHashtags(item, summary));
+    let caption;
+    try {
+      caption = buildSinglePostCaption(item.title, summary, footballNewsHashtags(item, summary));
+    } catch (captionError) {
+      skips.articleUnavailable++;
+      note("article_exceeds_single_post_limit", item, String(captionError && captionError.message || captionError));
+      console.log("Skipping article rather than publishing an incomplete caption", JSON.stringify({ guid: item.guid, title: item.title, articleChars: summary.length, reason: String(captionError && captionError.message || captionError) }));
+      continue;
+    }
     let messageId;
     const imageUrls = article.imageUrls || [];
     let photoSent = false;
