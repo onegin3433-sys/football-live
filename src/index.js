@@ -146,10 +146,12 @@ function articleBodyFromHtml(html) {
 function summarizeArticleText(value) {
   const text = String(value || "").replace(/\s+/g, " ").trim();
   const sentences = text.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || [];
-  const useful = sentences.map(x => x.trim()).filter(x => x.length > 35);
-  if (text.length < 300 || useful.length < 2) return "";
-  let summary = useful.slice(0, 4).join(" ");
-  if (summary.length > 700) summary = summary.slice(0, 697).replace(/\s+\S*$/, "") + "…";
+  const useful = sentences.map(x => x.trim()).filter(x => x.length > 45);
+  // Require a substantial article body and enough complete sentences to avoid teaser-like posts.
+  if (text.length < 500 || useful.length < 3) return "";
+  let summary = useful.slice(0, 5).join(" ");
+  if (summary.length > 900) summary = summary.slice(0, 897).replace(/\s+\S*$/, "") + "…";
+  if (summary.length < 240) return "";
   return summary;
 }
 function summarizeRssFallback(value, title) {
@@ -309,8 +311,9 @@ async function publishFootballNews(env) {
     if (exists) continue;
     // Never publish an RSS teaser as a complete news item. Require readable full article text.
     const article = await extractNewsArticle(item);
-    // Never publish RSS teasers as complete news. Only use text extracted from the full article page.
-    const summary = article.summary || summarizeRssFallback(item.description, item.title);
+    // Never publish RSS teasers or short feed digests as complete news.
+    // Only a sufficiently substantial body extracted from the linked article is publishable.
+    const summary = article.summary;
     if (!isFootballNews(item, summary)) {
       console.log("Skipping non-football news item", item.guid);
       continue;
