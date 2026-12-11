@@ -455,7 +455,7 @@ async function publishFootballNews(env) {
     if (!summary && (item.description || "").length >= 700) {
       const rssText = String(item.description).replace(/\s+/g, " ").trim();
       const rssSentences = rssText.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || [];
-      if (rssSentences.length >= 4) summary = rssText.slice(0, 3600);
+      if (rssSentences.length >= 4) summary = rssText;
     }
     if (!isFootballNews(item, summary)) {
       console.log("Skipping non-football news item", item.guid);
