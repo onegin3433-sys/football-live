@@ -517,13 +517,10 @@ async function publishFootballNews(env) {
     let article;
     try { article = await extractNewsArticle(item); }
     catch (error) { skips.errors++; note("article_extraction_error", item, error.message); continue; }
-    let summary = article.summary || "";
-    // RSS is an acceptable fallback only when it contains a genuinely substantial body.
-    if (!summary && (item.description || "").length >= 700) {
-      const rssText = String(item.description).replace(/\s+/g, " ").trim();
-      const rssSentences = rssText.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || [];
-      if (rssSentences.length >= 4) summary = rssText;
-    }
+    // Prefer the extracted full article. If the publisher blocks extraction, use
+    // the editorial RSS summary rather than silently dropping every short teaser.
+    // summarizeRssFallback enforces a minimum useful length and removes bare links.
+    let summary = article.summary || summarizeRssFallback(item.description, item.title);
     if (!isFootballNews(item, summary)) {
       skips.nonFootball++; note("non_football", item); console.log("Skipping non-football news item", item.guid);
       continue;
