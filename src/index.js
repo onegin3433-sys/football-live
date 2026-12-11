@@ -188,7 +188,7 @@ function footballNewsHashtags(item, summary) {
     // If the headline describes the role/club but omits the person's name,
     // identify the lead person from the opening of the actual article body.
     const opening = article.slice(0, 420);
-    const openingNames = /(?:защитник|полузащитник|нападающий|вратарь|футболист|игрок|тренер|капитан|форвард|полузащитница|нападающая)\\s+(?:«[^»]+»\\s*)?([А-ЯЁ][а-яё-]{2,})\\s+([А-ЯЁ][а-яё-]{2,})/i;
+    const openingNames = /(?:защитник|полузащитник|нападающий|вратарь|футболист|игрок|тренер|капитан|форвард|полузащитница|нападающая)\s+(?:«[^»]+»\s*)?([А-ЯЁ][а-яё-]{2,})\s+([А-ЯЁ][а-яё-]{2,})/i;
     const namedLead = opening.match(openingNames);
     if (namedLead && !stopNames.has(namedLead[1].toLowerCase())) {
       protagonistTag = "#" + namedLead[2];
