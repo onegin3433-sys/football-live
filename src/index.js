@@ -683,7 +683,7 @@ function buildSinglePostCaption(title, articleText, hashtags) {
     htmlBody,
     ...(includeTags && hashtags ? ["", tagsHtml] : []),
     ...(includeFooter ? ["", footer] : [])
-  ].join("\\n");
+  ].join("\n");
   let caption = captionFor(bodyHtml, true, true);
 
   // Preserve the full article text. If metadata alone pushes the caption
