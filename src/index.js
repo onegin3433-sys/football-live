@@ -384,8 +384,23 @@ function decodeBase64Bytes(value) {
   return bytes;
 }
 async function applyProFootballWatermark(sourceBytes) {
+  // Fail closed: never draw, approximate, or substitute the PRO Football logo.
+  // The only permitted mark is the original approved PNG asset. The embedded
+  // legacy payload is retained temporarily but must pass the PNG signature check.
+  const logoBytes = decodeBase64Bytes(PRO_FUTBOL_LOGO_BASE64);
+  const isPng = logoBytes.length > 8 &&
+    logoBytes[0] === 0x89 && logoBytes[1] === 0x50 &&
+    logoBytes[2] === 0x4e && logoBytes[3] === 0x47 &&
+    logoBytes[4] === 0x0d && logoBytes[5] === 0x0a &&
+    logoBytes[6] === 0x1a && logoBytes[7] === 0x0a;
+  if (!isPng) {
+    throw new Error("Original PRO Football logo asset is missing or invalid; refusing to redraw or substitute it");
+  }
+
   const photo = await Image.decode(sourceBytes);
+  const logo = await Image.decode(logoBytes);
   const badgeSize = Math.max(116, Math.min(168, Math.round(photo.width * 0.105)));
+  const resizedLogo = logo.resize(badgeSize, badgeSize);
   const scale = Math.max(3, Math.round(badgeSize / 36));
   const glyphs = {
     "t":["01110","00100","00100","00100","00100","00100","00011"], ".":["00000","00000","00000","00000","00000","00110","00110"],
@@ -415,16 +430,11 @@ async function applyProFootballWatermark(sourceBytes) {
     }
     cursorX += glyphWidth + charGap;
   }
-  const cx = overlayWidth / 2, cy = badgeSize / 2;
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + overlayWidth + '" height="' + overlayHeight + '" viewBox="0 0 ' + overlayWidth + ' ' + overlayHeight + '">' +
-    '<circle cx="' + cx + '" cy="' + cy + '" r="' + (badgeSize/2-2) + '" fill="#101010" fill-opacity="0.88" stroke="#d71920" stroke-width="' + Math.max(4, badgeSize*0.045) + '"/>' +
-    '<circle cx="' + cx + '" cy="' + cy + '" r="' + (badgeSize*0.37) + '" fill="none" stroke="#ffffff" stroke-opacity="0.92" stroke-width="' + Math.max(2, badgeSize*0.018) + '"/>' +
-    '<path d="M ' + (cx-badgeSize*0.22) + ' ' + (cy-badgeSize*0.08) + ' L ' + (cx-badgeSize*0.18) + ' ' + (cy-badgeSize*0.27) + ' L ' + (cx-badgeSize*0.06) + ' ' + (cy-badgeSize*0.16) + ' L ' + cx + ' ' + (cy-badgeSize*0.31) + ' L ' + (cx+badgeSize*0.07) + ' ' + (cy-badgeSize*0.16) + ' L ' + (cx+badgeSize*0.19) + ' ' + (cy-badgeSize*0.27) + ' L ' + (cx+badgeSize*0.22) + ' ' + (cy-badgeSize*0.08) + ' L ' + (cx+badgeSize*0.17) + ' ' + (cy+badgeSize*0.02) + ' L ' + (cx-badgeSize*0.17) + ' ' + (cy+badgeSize*0.02) + ' Z" fill="#d71920" stroke="#ffffff" stroke-width="' + Math.max(1.5, badgeSize*0.012) + '" stroke-linejoin="round"/>' +
-    '<path d="M ' + (cx-badgeSize*0.17) + ' ' + (cy+badgeSize*0.10) + ' Q ' + cx + ' ' + (cy+badgeSize*0.02) + ' ' + (cx+badgeSize*0.17) + ' ' + (cy+badgeSize*0.10) + ' L ' + (cx+badgeSize*0.14) + ' ' + (cy+badgeSize*0.25) + ' Q ' + cx + ' ' + (cy+badgeSize*0.34) + ' ' + (cx-badgeSize*0.14) + ' ' + (cy+badgeSize*0.25) + ' Z" fill="#ffffff" stroke="#d71920" stroke-width="' + Math.max(1.5, badgeSize*0.012) + '"/>' +
-    '<path d="M ' + (cx-badgeSize*0.055) + ' ' + (cy+badgeSize*0.12) + ' L ' + (cx+badgeSize*0.045) + ' ' + (cy+badgeSize*0.12) + ' L ' + (cx+badgeSize*0.075) + ' ' + (cy+badgeSize*0.20) + ' L ' + cx + ' ' + (cy+badgeSize*0.26) + ' L ' + (cx-badgeSize*0.075) + ' ' + (cy+badgeSize*0.20) + ' Z" fill="#101010"/>' +
-    '<rect x="0" y="' + (badgeSize+gap) + '" width="' + overlayWidth + '" height="' + plateHeight + '" rx="7" fill="#101010" fill-opacity="0.82" stroke="#d71920" stroke-opacity="0.9" stroke-width="2"/>' +
+    '<rect x="' + Math.round((overlayWidth-plateWidth)/2) + '" y="' + (badgeSize+gap) + '" width="' + plateWidth + '" height="' + plateHeight + '" rx="7" fill="#101010" fill-opacity="0.82" stroke="#d71920" stroke-opacity="0.9" stroke-width="2"/>' +
     pixelRects.join("") + '</svg>';
   const overlay = await Image.renderSVG(svg);
+  photo.composite(resizedLogo, { x: photo.width - resizedLogo.width - margin, y: photo.height - overlay.height - margin, opacity: 1 });
   photo.composite(overlay, { x: photo.width - overlay.width - margin, y: photo.height - overlay.height - margin, opacity: 0.88 });
   return await photo.encodeJPEG({ quality: 92 });
 }
