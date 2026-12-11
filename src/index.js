@@ -155,7 +155,8 @@ function footballNewsHashtags(item, summary) {
     [/карло\s+анчелотти|анчелотти|carlo\s+ancelotti/i, "#Анчелотти"],
     [/жозе\s+моуринью|моуринью|jose\s+mourinho/i, "#Моуринью"],
     [/ю[рр]ген\s+клопп|клопп|jurgen\s+klopp/i, "#Клопп"],
-    [/маттео\s+моретто|моретто|matteo\s+moretto/i, "#Моретто"]
+    [/маттео\s+моретто|моретто|matteo\s+moretto/i, "#Моретто"],
+    [/энтони\s+гордон|гордон[ауеом]?|anthony\s+gordon/i, "#ЭнтониГордон"]
   ];
   for (const [pattern, tag] of people) add(pattern, tag);
 
@@ -195,6 +196,12 @@ function footballNewsHashtags(item, summary) {
     [/балтик[аеуы]?|baltika/i, "#Балтика"]
   ];
   for (const [pattern, tag] of clubs) add(pattern, tag);
+
+  // Associate the club named in the story with its domestic league.
+  // This is useful when the article discusses adaptation or transfers without
+  // spelling out the competition name.
+  if (/барселон[ауы]|barcelona/i.test(allText)) add(/барселон[ауы]|barcelona/i, "#ЛаЛига");
+  if (/ньюкасл[ауыом]?|newcastle/i.test(allText)) add(/ньюкасл[ауыом]?|newcastle/i, "#АПЛ");
 
   // Competitions and national teams.
   const competitions = [
