@@ -99,3 +99,6 @@ Workflow автоматически передаёт `TG_BOT_TOKEN`, `TG_CHANNEL
 ### Schedule test
 
 A commit containing `[publish-schedule]` triggers a one-time publication of the next seven days of fixtures to the configured Telegram channel after deployment.
+
+
+<!-- One-time publication trigger: December 11 match results recovery. -->
