@@ -259,7 +259,7 @@ function footballNewsHashtags(item, summary) {
   };
   // A single surname at the start of a headline is a common Russian
   // football-news format ("Сенников назвал...", "Карпин объяснил...").
-  const leadingSurname = title.match(/^([А-ЯЁ][а-яё-]{2,})\s+(?=(?:назвал|назвала|назвали|рассказал|рассказала|заявил|заявила|объяснил|объяснила|считает|оценил|прокомментировал|высказался|ответил|сообщил|подтвердил|раскрыл|предупредил)\b)/i);
+  const leadingSurname = title.match(/^([А-ЯЁ][а-яё-]{2,})\s+(?=(?:попал|попала|попали|вош[её]л|вошла|вошли|вернулся|вернулась|восстановился|восстановилась|назвал|назвала|назвали|рассказал|рассказала|заявил|заявила|объяснил|объяснила|считает|оценил|прокомментировал|высказался|ответил|сообщил|подтвердил|раскрыл|предупредил)\b)/i);
   if (leadingSurname && tags.length < 8 && !excluded.has(leadingSurname[1].toLowerCase())) {
     const tag = "#" + normalize(leadingSurname[1]);
     if (!seen.has(tag.toLowerCase())) { tags.push(tag); seen.add(tag.toLowerCase()); }
