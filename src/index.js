@@ -212,13 +212,12 @@ function articleBodyFromHtml(html) {
   return blocks.sort((a, b) => b.length - a.length)[0] || "";
 }
 function summarizeArticleText(value) {
-  // Keep the complete extracted article body instead of reducing it to a short teaser.
+  // Accept only a substantial extracted article body; never relabel a short RSS teaser as a full article.
   const text = String(value || "").replace(/\s+/g, " ").trim();
   const sentences = text.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || [];
   const useful = sentences.map(x => x.trim()).filter(x => x.length > 35);
   if (text.length < 350 || useful.length < 3) return "";
-  // Telegram text messages allow up to 4096 characters; leave room for title and footer.
-  return text.slice(0, 3600).trim();
+  return text;
 }
 function summarizeRssFallback(value, title) {
   const text = String(value || "").replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
@@ -364,8 +363,36 @@ async function diagnoseFootballNews(env) {
   } catch (error) {
     selection.error = error.message;
   }
-  return { checkedAt: new Date().toISOString(), feeds, db, selection };
+  return {
+    checkedAt: new Date().toISOString(),
+    policy: { dailyLimit: 20, requirePhoto: true, requireFullArticle: true, maxAgeHours: 36, minimumIntervalMinutes: 15 },
+    feeds, db, selection
+  };
 }
+async function sendFullNewsText(env, text) {
+  // Telegram limits each message to 4096 characters. Split at word boundaries
+  // so the complete article is delivered across consecutive messages.
+  const source = String(text || "").replace(/\s+/g, " ").trim();
+  const chunks = [];
+  let remaining = source;
+  while (remaining.length) {
+    if (remaining.length <= 3800) {
+      chunks.push(remaining);
+      break;
+    }
+    let cut = remaining.lastIndexOf(" ", 3800);
+    if (cut < 2500) cut = 3800;
+    chunks.push(remaining.slice(0, cut).trim());
+    remaining = remaining.slice(cut).trim();
+  }
+  const ids = [];
+  for (const chunk of chunks) {
+    const id = await telegram(env, escapeHtml(chunk));
+    if (id) ids.push(id);
+  }
+  return ids;
+}
+
 async function publishFootballNews(env) {
   // Quiet hours are Moscow time: do not publish from 02:00 inclusive to 07:00 exclusive.
   const moscowHour = Number(new Intl.DateTimeFormat("en-GB", {
@@ -381,7 +408,7 @@ async function publishFootballNews(env) {
   }
   const today = newsDayKey();
   const count = await env.DB.prepare("SELECT COUNT(*) AS total FROM news_posts WHERE day_key = ?").bind(today).first();
-  let remaining = Math.max(0, 30 - Number(count && count.total || 0));
+  let remaining = Math.max(0, 20 - Number(count && count.total || 0));
   if (!remaining) return { published: 0, reason: "daily_limit" };
 
   const collected = [];
@@ -428,20 +455,18 @@ async function publishFootballNews(env) {
     if (!summary && (item.description || "").length >= 700) {
       const rssText = String(item.description).replace(/\s+/g, " ").trim();
       const rssSentences = rssText.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || [];
-      if (rssSentences.length >= 4) summary = rssText.slice(0, 3600);
+      if (rssSentences.length >= 4) summary = rssText;
     }
     if (!isFootballNews(item, summary)) {
       console.log("Skipping non-football news item", item.guid);
       continue;
     }
     if (!summary) {
-      console.log("Skipping incomplete RSS item; no usable article summary", JSON.stringify({ guid: item.guid, title: item.title, rssChars: (item.description || "").length, publishedAt: item.publishedAt }));
+      console.log("Skipping incomplete article; full text could not be extracted", JSON.stringify({ guid: item.guid, title: item.title, rssChars: (item.description || "").length, publishedAt: item.publishedAt }));
       continue;
     }
-    const message = [
+    const caption = [
       "<b>" + escapeHtml(item.title) + "</b>",
-      "",
-      escapeHtml(summary),
       "",
       escapeHtml(footballNewsHashtags(item, summary)),
       "",
@@ -450,12 +475,12 @@ async function publishFootballNews(env) {
     let messageId;
     const imageUrls = article.imageUrls || [];
     let photoSent = false;
-    // Telegram photo captions are limited to 1024 characters. Long full-text articles
-    // are sent as text messages so their body is not silently shortened or rejected.
-    if (message.length <= 950) {
+    // Photo is mandatory. The complete article body is sent in separate Telegram
+    // messages to avoid the 1024-character photo-caption limit.
+    if (caption.length <= 950) {
       for (const imageUrl of imageUrls) {
         try {
-          messageId = await telegramPhoto(env, imageUrl, message);
+          messageId = await telegramPhoto(env, imageUrl, caption);
           photoSent = true;
           console.log("Football news photo published", { guid: item.guid, imageHost: new URL(imageUrl).hostname });
           break;
@@ -465,10 +490,11 @@ async function publishFootballNews(env) {
       }
     }
     if (!photoSent) {
-      if (imageUrls.length && message.length > 950) console.log("Sending full article as text because it exceeds Telegram photo-caption limit", { guid: item.guid, chars: message.length });
-      else console.error("No usable photo found for football news item", { guid: item.guid, candidates: imageUrls.length });
-      messageId = await telegram(env, message);
+      console.error("Skipping news item: no usable photo could be published", { guid: item.guid, candidates: imageUrls.length, captionChars: caption.length });
+      continue;
     }
+    const articleMessageIds = await sendFullNewsText(env, summary);
+    console.log("Full football article published", { guid: item.guid, chars: summary.length, textMessages: articleMessageIds.length });
     await env.DB.prepare(
       "INSERT OR IGNORE INTO news_posts (news_key, title, day_key, message_id, published_at) VALUES (?, ?, ?, ?, ?)"
     ).bind(item.guid, item.title, today, messageId, new Date().toISOString()).run();
@@ -1099,12 +1125,15 @@ export class Poller {
       const intervalSeconds = await this.ctx.storage.get("poll-interval-seconds") || 20;
       const lastNewsCheck = await this.ctx.storage.get("last-news-check") || null;
       const lastNewsResult = await this.ctx.storage.get("last-news-result") || null;
-      return json({ running: alarm !== null, nextRun: alarm ? new Date(alarm).toISOString() : null, intervalSeconds, lastNewsCheck: lastNewsCheck ? new Date(lastNewsCheck).toISOString() : null, lastNewsResult });
+      const alarmStartedAt = await this.ctx.storage.get("alarm-started-at") || null;
+      const busy = !!(alarmStartedAt && Date.now() - alarmStartedAt < 10 * 60 * 1000);
+      return json({ running: alarm !== null || busy, busy, nextRun: alarm ? new Date(alarm).toISOString() : null, intervalSeconds, lastNewsCheck: lastNewsCheck ? new Date(lastNewsCheck).toISOString() : null, lastNewsResult });
     }
     return json({ error: "Not found" }, 404);
   }
 
   async alarm() {
+    await this.ctx.storage.put("alarm-started-at", Date.now());
     try {
       const results = await poll(this.env);
       const hasLiveMatches = results.some(result => result.ok && result.liveMatches > 0);
@@ -1143,6 +1172,7 @@ export class Poller {
     } finally {
       const intervalSeconds = await this.ctx.storage.get("poll-interval-seconds") || 20;
       await this.ctx.storage.setAlarm(Date.now() + intervalSeconds * 1000);
+      await this.ctx.storage.delete("alarm-started-at");
     }
   }
 }
