@@ -72,7 +72,7 @@ function parseNewsFeed(xml) {
   const items=[];
   const matches=String(xml||"").match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi)||[];
   for(const raw of matches){
-    const field=name=>{const m=raw.match(new RegExp("<"+name+"(?:\\s[^>]*)?>([\\s\\S]*?)<\\/"+name+">","i"));return m?decodeXml(m[1]):"";};
+    const field=name=>{const m=raw.match(new RegExp("<"+name+"(?:\s[^>]*)?>([\s\\S]*?)<\\/"+name+">","i"));return m?decodeXml(m[1]):"";};
     const title=cleanNewsText(field("title")),rawDescription=field("description"),rawContent=field("content:encoded");
     const description=cleanNewsText(rawContent).length>cleanNewsText(rawDescription).length?cleanNewsText(rawContent):cleanNewsText(rawDescription);
     const link=cleanNewsText(field("link")),guid=cleanNewsText(field("guid"))||link||title,date=Date.parse(field("pubDate")||field("dc:date")||"");
@@ -159,7 +159,7 @@ function footballNewsHashtags(item, summary) {
 
   // Explicit football entity aliases for names that the two-word Cyrillic
   // person extractor cannot reliably recognize (particles, transliterations).
-  add(/кевин\\s+де\\s+бр[её]йн[еэ]|де\\s+бр[её]йн[еэ]|kevin\\s+de\\s+bruyne|de\\s+bruyne/i, "#ДеБрёйне");
+  add(/кевин\s+де\s+бр[её]йн[еэ]|де\s+бр[её]йн[еэ]|kevin\s+de\s+bruyne|de\s+bruyne/i, "#ДеБрёйне");
   // Club aliases, including one-word club names, are detected independently of people.
   add(/зенит[а-я]*/i, "#Зенит");
   add(/балтик[а-я]*/i, "#Балтика");
@@ -177,7 +177,7 @@ function footballNewsHashtags(item, summary) {
   add(/ньюкасл|newcastle/i, "#Ньюкасл");
   add(/лестер|leicester/i, "#Лестер");
   add(/эвертон|everton/i, "#Эвертон");
-  add(/псв|psv|псв\\s+эйндховен/i, "#ПСВ");
+  add(/псв|psv|псв\s+эйндховен/i, "#ПСВ");
   add(/наполи|napoli/i, "#Наполи");
 
   add(/рпл|российск\w*\s+премьер-лиг/i, "#РПЛ");
