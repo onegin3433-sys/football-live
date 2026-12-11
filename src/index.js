@@ -130,19 +130,19 @@ function footballNewsHashtags(item, summary) {
     String(item && item.description || "") + " " + String(summary || "")).toLowerCase();
   const tags = ["#Футбол", "#НовостиФутбола"];
   const add = (pattern, tag) => { if (pattern.test(text) && tags.length < 5 && !tags.includes(tag)) tags.push(tag); };
-  add(/чемпионат\\s+мира|кубок\\s+мира|world\\s+cup|fifa\\s+world\\s+cup/i, "#ЧемпионатМира");
-  add(/чемпионат\\s+европы|евро-?20\\d{2}|uefa\\s+euro|european\\s+championship/i, "#Евро");
-  add(/лига\\s+наций|nations\\s+league/i, "#ЛигаНаций");
-  add(/лига\\s+чемпионов|champions\\s+league/i, "#ЛигаЧемпионов");
-  add(/лига\\s+европы|europa\\s+league/i, "#ЛигаЕвропы");
-  add(/премьер-лиг[аеы]\\s*англ|англи[яи]|premier\\s+league/i, "#АПЛ");
-  add(/ла\\s*лиг[аеы]|испанск\\w*\\s+чемпионат|la\\s+liga/i, "#ЛаЛига");
+  add(/чемпионат\s+мира|кубок\s+мира|world\s+cup|fifa\s+world\s+cup/i, "#ЧемпионатМира");
+  add(/чемпионат\s+европы|евро-?20\d{2}|uefa\s+euro|european\s+championship/i, "#Евро");
+  add(/лига\s+наций|nations\s+league/i, "#ЛигаНаций");
+  add(/лига\s+чемпионов|champions\s+league/i, "#ЛигаЧемпионов");
+  add(/лига\s+европы|europa\s+league/i, "#ЛигаЕвропы");
+  add(/премьер-лиг[аеы]\s*англ|англи[яи]|premier\s+league/i, "#АПЛ");
+  add(/ла\s*лиг[аеы]|испанск\w*\s+чемпионат|la\s+liga/i, "#ЛаЛига");
   add(/бундеслиг|bundesliga/i, "#Бундеслига");
-  add(/серия\\s+а|serie\\s+a/i, "#СерияА");
-  add(/лига\\s*1|ligue\\s*1/i, "#Лига1");
+  add(/серия\s+а|serie\s+a/i, "#СерияА");
+  add(/лига\s*1|ligue\s*1/i, "#Лига1");
   add(/рпл|росси[яи].{0,20}премьер-лиг|премьер-лиг.{0,20}росси/i, "#РПЛ");
-  add(/сборн\\w*|национальн\\w*\\s+команд/i, "#Сборная");
-  add(/трансфер\\w*|переход\\w*|подписал\\w*\\s+контракт/i, "#Трансферы");
+  add(/сборн\w*|национальн\w*\s+команд/i, "#Сборная");
+  add(/трансфер\w*|переход\w*|подписал\w*\s+контракт/i, "#Трансферы");
   return tags.slice(0, 5).join(" ");
 }
 function newsDayKey(date = new Date()) {
