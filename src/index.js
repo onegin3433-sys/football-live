@@ -366,46 +366,48 @@ function articleBodyFromHtml(html) {
     if (value["@graph"]) collect(value["@graph"]);
     if (value.mainEntity) collect(value.mainEntity);
     if (value.mainEntityOfPage) collect(value.mainEntityOfPage);
+    if (value.hasPart) collect(value.hasPart);
   };
   for (const script of scripts) {
     const raw = script.replace(/^<script\b[^>]*>/i, "").replace(/<\/script>$/i, "");
     try { collect(JSON.parse(raw)); } catch (_) {}
   }
-  const candidates = structured.map(htmlNewsText).filter(text => text.length >= 300);
+  const candidates = structured.map(htmlNewsText).filter(text => text.length >= 160);
   if (candidates.length) return candidates.sort((a, b) => b.length - a.length)[0];
 
-  const blocks = [];
-  const containers = html.match(/<(?:article|main)\b[^>]*>[\s\S]*?<\/(?:article|main)>/gi) || [];
-  for (const container of containers) {
-    const paragraphs = container.match(/<p\b[^>]*>[\s\S]*?<\/p>/gi) || [];
-    const text = paragraphs.map(htmlNewsText).filter(x => x.length > 45).join(" ");
-    if (text.length > 0) blocks.push(text);
-  }
+  const extractParagraphs = container => {
+    const paragraphs = container.match(/<(?:p|h[2-4])\b[^>]*>[\s\S]*?<\/(?:p|h[2-4])>/gi) || [];
+    return [...new Set(paragraphs.map(htmlNewsText)
+      .filter(x => x.length > 35)
+      .filter(x => !/^(подписаться|читайте также|читайте нас|реклама|все новости|похожие новости|©|источник:|смотрите также)/i.test(x)))].join(" ");
+  };
 
-  // Some publishers put article text in layout-specific divs rather than semantic containers.
-  const pageParagraphs = html.match(/<p\b[^>]*>[\s\S]*?<\/p>/gi) || [];
-  const pageText = [...new Set(pageParagraphs
-    .map(htmlNewsText)
-    .filter(x => x.length > 55)
-    .filter(x => !/^(подписаться|читайте также|читайте нас|реклама|все новости|похожие новости|©|источник:)/i.test(x)))].join(" ");
-  if (pageText.length > 0) blocks.push(pageText);
+  // Prefer the publisher's semantic article container. Do not let unrelated
+  // sidebar/recommended-story paragraphs outweigh the actual article.
+  const semantic = html.match(/<article\b[^>]*>[\s\S]*?<\/article>/gi) || [];
+  const semanticTexts = semantic.map(extractParagraphs).filter(x => x.length >= 160);
+  if (semanticTexts.length) return semanticTexts.sort((a, b) => b.length - a.length)[0];
 
-  // Try article-specific div containers used by publishers without semantic article tags.
-  const articleDivs = html.match(/<div\b[^>]*class=["'][^"']*(?:article|story|content|material|text)[^"']*["'][^>]*>[\s\S]*?<\/div>/gi) || [];
-  for (const container of articleDivs) {
-    const paragraphs = container.match(/<p\b[^>]*>[\s\S]*?<\/p>/gi) || [];
-    const text = [...new Set(paragraphs.map(htmlNewsText).filter(x => x.length > 55))].join(" ");
-    if (text.length > 0) blocks.push(text);
-  }
+  const mains = html.match(/<main\b[^>]*>[\s\S]*?<\/main>/gi) || [];
+  const mainTexts = mains.map(extractParagraphs).filter(x => x.length >= 160);
+  if (mainTexts.length) return mainTexts.sort((a, b) => b.length - a.length)[0];
 
-  return blocks.sort((a, b) => b.length - a.length)[0] || "";
+  // Fallback for publishers whose article body is placed in named content blocks.
+  const articleDivs = html.match(/<div\b[^>]*class=["'][^"']*(?:article-body|article__text|article-content|news-content|material-text|story-body|post-content|content__body)[^"']*["'][^>]*>[\s\S]*?<\/div>/gi) || [];
+  const divTexts = articleDivs.map(extractParagraphs).filter(x => x.length >= 160);
+  if (divTexts.length) return divTexts.sort((a, b) => b.length - a.length)[0];
+
+  // Last resort: page paragraphs, with navigation and recommendation labels removed.
+  const pageText = extractParagraphs(html);
+  return pageText.length >= 160 ? pageText : "";
 }
 function summarizeArticleText(value) {
-  // Accept only a substantial extracted article body; never relabel a short RSS teaser as a full article.
+  // Short interview/news items can be complete in two substantial paragraphs.
+  // This threshold applies only to text extracted from the article page, never RSS teasers.
   const text = String(value || "").replace(/\s+/g, " ").trim();
   const sentences = text.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || [];
-  const useful = sentences.map(x => x.trim()).filter(x => x.length > 35);
-  if (text.length < 350 || useful.length < 3) return "";
+  const useful = sentences.map(x => x.trim()).filter(x => x.length > 25);
+  if (text.length < 160 || useful.length < 2) return "";
   return text;
 }
 function summarizeRssFallback(value, title) {
