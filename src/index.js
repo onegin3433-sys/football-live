@@ -554,8 +554,8 @@ async function diagnoseFootballNews(env) {
 }
 function buildSinglePostCaption(title, articleText, hashtags) {
   const cleanTitle = String(title || "").replace(/\s+/g, " ").trim();
-  const cleanBody = String(articleText || "").replace(/\s+/g, " ").trim();
-  const footer = '<i><a href="https://t.me/ProFbNews">PRO Футбол</a></i>';
+  const cleanBody = String(articleText || "").replace(/\s+/g, " ").trim().replace(/([»”"])\s*,\s*([–—-])/g, "$1 $2");
+  const footer = '<b><a href="https://t.me/ProFbNews">PRO Футбол</a></b>';
   const safeTitle = cleanTitle.slice(0, 180);
   const titleHtml = "<b>" + escapeHtml(safeTitle) + "</b>";
   const tagsHtml = escapeHtml(hashtags || "");
