@@ -1529,9 +1529,9 @@ export class Poller {
   async fetch(request) {
     const path = new URL(request.url).pathname;
     if (path === "/start") {
-      await this.ctx.storage.put("poll-interval-seconds", 60);
+      await this.ctx.storage.put("poll-interval-seconds", 20);
       await this.ctx.storage.setAlarm(Date.now() + 1000);
-      return json({ ok: true, running: true, mode: "daily_schedule_only", intervalSeconds: 60, liveNotifications: false });
+      return json({ ok: true, running: true, mode: "daily_schedule_and_results", intervalSeconds: 20, liveNotifications: false, resultsAutoPublish: true });
     }
     if (path === "/stop") {
       await this.ctx.storage.deleteAlarm();
@@ -1548,12 +1548,17 @@ export class Poller {
     }
     if (path === "/status") {
       const alarm = await this.ctx.storage.getAlarm();
-      const intervalSeconds = await this.ctx.storage.get("poll-interval-seconds") || 60;
+      const intervalSeconds = await this.ctx.storage.get("poll-interval-seconds") || 20;
       const lastNewsCheck = await this.ctx.storage.get("last-news-check") || null;
       const lastNewsResult = await this.ctx.storage.get("last-news-result") || null;
+      const scheduleDate = await this.ctx.storage.get("daily-schedule-date") || null;
+      const scheduledFixtures = await this.ctx.storage.get("daily-schedule-fixtures") || [];
+      const resultsPublished = await this.ctx.storage.get("daily-results-published") || null;
+      const lastResultsCheck = await this.ctx.storage.get("last-results-check") || null;
+      const lastResultsResult = await this.ctx.storage.get("last-results-result") || null;
       const alarmStartedAt = await this.ctx.storage.get("alarm-started-at") || null;
       const busy = !!(alarmStartedAt && Date.now() - alarmStartedAt < 10 * 60 * 1000);
-      return json({ running: alarm !== null || busy, busy, nextRun: alarm ? new Date(alarm).toISOString() : null, intervalSeconds, lastNewsCheck: lastNewsCheck ? new Date(lastNewsCheck).toISOString() : null, lastNewsResult });
+      return json({ running: alarm !== null || busy, busy, nextRun: alarm ? new Date(alarm).toISOString() : null, intervalSeconds, scheduleDate, scheduledMatches: scheduledFixtures.length, resultsPublished, lastResultsCheck: lastResultsCheck ? new Date(lastResultsCheck).toISOString() : null, lastResultsResult, lastNewsCheck: lastNewsCheck ? new Date(lastNewsCheck).toISOString() : null, lastNewsResult });
     }
     return json({ error: "Not found" }, 404);
   }
@@ -1563,14 +1568,16 @@ export class Poller {
     try {
       // Live match notifications are disabled. Keep this lightweight alarm only
       // to preserve the existing once-daily match schedule publication.
-      await this.ctx.storage.put("poll-interval-seconds", 60);
+      await this.ctx.storage.put("poll-interval-seconds", 20);
 
       const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
       const get = type => parts.find(part => part.type === type).value;
       const moscowDay = get("year") + get("month") + get("day");
       // Check saved fixtures before today's schedule can replace them.
       const resultsPost = await publishDailyResultsIfReady(this.env, this.ctx.storage);
-      if (resultsPost.published) console.log("Daily match results published", resultsPost);
+      await this.ctx.storage.put("last-results-check", Date.now());
+      await this.ctx.storage.put("last-results-result", { ...resultsPost, checkedAt: new Date().toISOString() });
+      if (resultsPost.published) console.log("Daily match results published automatically", resultsPost);
       const alreadyPublished = await this.ctx.storage.get("daily-schedule-day");
       if (get("hour") === "12" && alreadyPublished !== moscowDay) {
         const result = await publishSchedule(this.env, this.ctx.storage);
@@ -1580,7 +1587,7 @@ export class Poller {
     } catch (error) {
       console.error("Poller alarm failed", error);
     } finally {
-      const intervalSeconds = await this.ctx.storage.get("poll-interval-seconds") || 60;
+      const intervalSeconds = await this.ctx.storage.get("poll-interval-seconds") || 20;
       await this.ctx.storage.setAlarm(Date.now() + intervalSeconds * 1000);
       await this.ctx.storage.delete("alarm-started-at");
     }
