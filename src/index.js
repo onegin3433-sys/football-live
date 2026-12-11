@@ -1506,6 +1506,12 @@ export default {
       await newsStub.fetch("https://news-poller/stop", { method: "POST" });
       return json({ ok: true, running: false });
     }
+    if (url.pathname === "/publish-results" && request.method === "POST") {
+      if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
+      const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+      const response = await stub.fetch("https://poller/publish-results", { method: "POST" });
+      return response;
+    }
     if (url.pathname === "/poller-status") {
       const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
       return stub.fetch("https://poller/status");
@@ -1531,6 +1537,15 @@ export class Poller {
       await this.ctx.storage.deleteAlarm();
       return json({ ok: true, running: false });
     }
+    if (path === "/publish-results" && request.method === "POST") {
+      try {
+        const result = await publishDailyResultsIfReady(this.env, this.ctx.storage);
+        return json({ ok: true, ...result });
+      } catch (error) {
+        console.error("Manual daily results check failed", error);
+        return json({ ok: false, error: error.message }, 502);
+      }
+    }
     if (path === "/status") {
       const alarm = await this.ctx.storage.getAlarm();
       const intervalSeconds = await this.ctx.storage.get("poll-interval-seconds") || 60;
@@ -1553,14 +1568,15 @@ export class Poller {
       const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
       const get = type => parts.find(part => part.type === type).value;
       const moscowDay = get("year") + get("month") + get("day");
+      // Check yesterday's saved fixtures before today's schedule can replace them.
+      const resultsPost = await publishDailyResultsIfReady(this.env, this.ctx.storage);
+      if (resultsPost.published) console.log("Daily match results published", resultsPost);
       const alreadyPublished = await this.ctx.storage.get("daily-schedule-day");
       if (get("hour") === "12" && alreadyPublished !== moscowDay) {
         const result = await publishSchedule(this.env, this.ctx.storage);
         await this.ctx.storage.put("daily-schedule-day", moscowDay);
         console.log("Daily schedule published", result);
       }
-      const resultsPost = await publishDailyResultsIfReady(this.env, this.ctx.storage);
-      if (resultsPost.published) console.log("Daily match results published", resultsPost);
     } catch (error) {
       console.error("Poller alarm failed", error);
     } finally {
