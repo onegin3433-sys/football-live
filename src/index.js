@@ -72,7 +72,7 @@ function parseNewsFeed(xml) {
   const items=[];
   const matches=String(xml||"").match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi)||[];
   for(const raw of matches){
-    const field=name=>{const m=raw.match(new RegExp("<"+name+"(?:\\s[^>]*)?>([\\s\\S]*?)<\\/"+name+">","i"));return m?decodeXml(m[1]):"";};
+    const field=name=>{const m=raw.match(new RegExp("<"+name+"(?:\s[^>]*)?>([\s\\S]*?)<\\/"+name+">","i"));return m?decodeXml(m[1]):"";};
     const title=cleanNewsText(field("title")),rawDescription=field("description"),rawContent=field("content:encoded");
     const description=cleanNewsText(rawContent).length>cleanNewsText(rawDescription).length?cleanNewsText(rawContent):cleanNewsText(rawDescription);
     const link=cleanNewsText(field("link")),guid=cleanNewsText(field("guid"))||link||title,date=Date.parse(field("pubDate")||field("dc:date")||"");
@@ -157,6 +157,9 @@ function footballNewsHashtags(item, summary) {
     tags.push(hashtag);
   }
 
+  // Explicit football entity aliases for names that the two-word Cyrillic
+  // person extractor cannot reliably recognize (particles, transliterations).
+  add(/кевин\s+де\s+бр[её]йн[еэ]|де\s+бр[её]йн[еэ]|kevin\s+de\s+bruyne|de\s+bruyne/i, "#ДеБрёйне");
   // Club aliases, including one-word club names, are detected independently of people.
   add(/зенит[а-я]*/i, "#Зенит");
   add(/балтик[а-я]*/i, "#Балтика");
@@ -174,6 +177,8 @@ function footballNewsHashtags(item, summary) {
   add(/ньюкасл|newcastle/i, "#Ньюкасл");
   add(/лестер|leicester/i, "#Лестер");
   add(/эвертон|everton/i, "#Эвертон");
+  add(/псв|psv|псв\s+эйндховен/i, "#ПСВ");
+  add(/наполи|napoli/i, "#Наполи");
 
   add(/рпл|российск\w*\s+премьер-лиг/i, "#РПЛ");
   add(/золот\w*\s+мяч|ballon\s+d.?or/i, "#ЗолотойМяч");
@@ -305,23 +310,24 @@ function decodeBase64Bytes(value) {
 }
 async function applyProFootballWatermark(sourceBytes) {
   const photo = await Image.decode(sourceBytes);
-  const logoSize = Math.max(88, Math.min(150, Math.round(photo.width * 0.095)));
-  const labelHeight = Math.max(24, Math.round(logoSize * 0.22));
-  const padX = Math.round(logoSize * 0.07);
+  const logoSize = Math.max(104, Math.min(172, Math.round(photo.width * 0.11)));
+  const labelHeight = Math.max(30, Math.round(logoSize * 0.27));
+  const padX = Math.round(logoSize * 0.09);
   const overlayWidth = logoSize + padX * 2;
-  const overlayHeight = logoSize + labelHeight + 10;
+  const overlayHeight = logoSize + labelHeight + 12;
   const logoX = Math.round((overlayWidth - logoSize) / 2);
-  const labelY = logoSize + 7;
-  const fontSize = Math.max(12, Math.round(logoSize * 0.115));
+  const labelY = logoSize + 8;
+  const fontSize = Math.max(14, Math.round(logoSize * 0.13));
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + overlayWidth + '" height="' + overlayHeight + '" viewBox="0 0 ' + overlayWidth + ' ' + overlayHeight + '">' +
     '<defs><clipPath id="circle"><circle cx="' + (overlayWidth/2) + '" cy="' + (logoSize/2) + '" r="' + (logoSize/2-1) + '"/></clipPath></defs>' +
+    '<circle cx="' + (overlayWidth/2) + '" cy="' + (logoSize/2) + '" r="' + (logoSize/2) + '" fill="#080808" stroke="#ffffff" stroke-width="3"/>' +
     '<image href="data:image/png;base64,' + PRO_FUTBOL_LOGO_BASE64 + '" x="' + logoX + '" y="0" width="' + logoSize + '" height="' + logoSize + '" preserveAspectRatio="xMidYMid slice" clip-path="url(#circle)"/>' +
-    '<rect x="0" y="' + labelY + '" width="' + overlayWidth + '" height="' + labelHeight + '" rx="5" fill="#080808" fill-opacity="0.78"/>' +
-    '<text x="' + (overlayWidth/2) + '" y="' + (labelY + labelHeight*0.68) + '" text-anchor="middle" font-family="Arial, sans-serif" font-size="' + fontSize + '" font-weight="600" fill="#ffffff">t.me/ProFbNews</text></svg>';
+    '<rect x="0" y="' + labelY + '" width="' + overlayWidth + '" height="' + labelHeight + '" rx="6" fill="#080808" fill-opacity="0.94" stroke="#ffffff" stroke-opacity="0.9" stroke-width="1.5"/>' +
+    '<text x="' + (overlayWidth/2) + '" y="' + (labelY + labelHeight*0.69) + '" text-anchor="middle" font-family="Arial, sans-serif" font-size="' + fontSize + '" font-weight="700" fill="#ffffff">t.me/ProFbNews</text></svg>';
   const overlay = await Image.renderSVG(svg);
-  const margin = Math.max(14, Math.round(photo.width * 0.018));
-  photo.composite(overlay, { x: photo.width - overlay.width - margin, y: photo.height - overlay.height - margin, opacity: 0.94 });
-  return await photo.encodeJPEG({ quality: 90 });
+  const margin = Math.max(18, Math.round(photo.width * 0.025));
+  photo.composite(overlay, { x: photo.width - overlay.width - margin, y: photo.height - overlay.height - margin, opacity: 1 });
+  return await photo.encodeJPEG({ quality: 92 });
 }
 async function telegramPhoto(env,photoUrl,caption) {
   if(!env.TG_BOT_TOKEN||!env.TG_CHANNEL_ID)throw new Error("Missing TG_BOT_TOKEN or TG_CHANNEL_ID");
