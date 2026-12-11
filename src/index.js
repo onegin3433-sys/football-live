@@ -504,12 +504,19 @@ async function publishFootballNews(env) {
   const orderedCandidates = [...preferredCandidates, ...fallbackCandidates];
 
   let published = 0;
+  const skips = { duplicate: 0, articleUnavailable: 0, nonFootball: 0, photoFailed: 0, errors: 0 };
+  const samples = [];
+  const note = (reason, item, detail) => {
+    if (samples.length < 8) samples.push({ reason, title: item && item.title || "", detail: detail || "" });
+  };
   for (const item of orderedCandidates) {
     if (published >= 1) break; // Never publish more than one news item in a polling window; 15-minute minimum between posts.
     const exists = await env.DB.prepare("SELECT news_key FROM news_posts WHERE news_key = ?").bind(item.guid).first();
-    if (exists) continue;
+    if (exists) { skips.duplicate++; continue; }
     // Always try to extract the actual article first. Short RSS teasers are not full news.
-    let article = await extractNewsArticle(item);
+    let article;
+    try { article = await extractNewsArticle(item); }
+    catch (error) { skips.errors++; note("article_extraction_error", item, error.message); continue; }
     let summary = article.summary || "";
     // RSS is an acceptable fallback only when it contains a genuinely substantial body.
     if (!summary && (item.description || "").length >= 700) {
@@ -518,11 +525,11 @@ async function publishFootballNews(env) {
       if (rssSentences.length >= 4) summary = rssText;
     }
     if (!isFootballNews(item, summary)) {
-      console.log("Skipping non-football news item", item.guid);
+      skips.nonFootball++; note("non_football", item); console.log("Skipping non-football news item", item.guid);
       continue;
     }
     if (!summary) {
-      console.log("Skipping incomplete article; full text could not be extracted", JSON.stringify({ guid: item.guid, title: item.title, rssChars: (item.description || "").length, publishedAt: item.publishedAt }));
+      skips.articleUnavailable++; note("article_text_unavailable", item, "rssChars=" + (item.description || "").length + "; extractedChars=" + String(article.summary || "").length); console.log("Skipping incomplete article; full text could not be extracted", JSON.stringify({ guid: item.guid, title: item.title, rssChars: (item.description || "").length, publishedAt: item.publishedAt }));
       continue;
     }
     const caption = buildSinglePostCaption(item.title, summary, footballNewsHashtags(item, summary));
@@ -541,6 +548,7 @@ async function publishFootballNews(env) {
       }
     }
     if (!photoSent) {
+      skips.photoFailed++; note("photo_failed", item, "candidates=" + imageUrls.length);
       console.error("Skipping news item: no usable photo could be published", { guid: item.guid, candidates: imageUrls.length, captionChars: caption.length });
       continue;
     }
@@ -549,7 +557,7 @@ async function publishFootballNews(env) {
     ).bind(item.guid, item.title, today, messageId, new Date().toISOString()).run();
     published++;
   }
-  return { published, available: candidates.length };
+  return { published, available: candidates.length, skips, samples };
 }
 
 // Manual schedule publication trigger.
