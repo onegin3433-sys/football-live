@@ -108,88 +108,150 @@ function footballNewsPriority(item) {
 }
 
 function footballNewsHashtags(item, summary) {
-  const sourceText = String(item && item.title || "") + " " +
-    String(item && item.description || "") + " " + String(summary || "");
-  const text = sourceText.toLowerCase();
+  const title = String(item && item.title || "");
+  const description = String(item && item.description || "");
+  const article = String(summary || "");
+  const fullText = title + " " + description + " " + article;
+  const titleText = title.toLowerCase();
+  const allText = fullText.toLowerCase();
   const tags = [];
+  const seen = new Set();
+
+  // Match a real entity first in the headline, then in the body. This keeps
+  // the most important people and clubs ahead of incidental mentions.
   const add = (pattern, tag) => {
-    if (pattern.test(text) && !tags.includes(tag) && tags.length < 8) tags.push(tag);
+    if (tags.length >= 8 || seen.has(tag.toLowerCase())) return;
+    if (pattern.test(titleText) || pattern.test(allText)) {
+      tags.push(tag);
+      seen.add(tag.toLowerCase());
+    }
   };
 
-  // Conservative Cyrillic name extraction: only adjacent capitalized word pairs.
-  // Normalize common Russian case endings before forming the hashtag.
-  const excludedNameWords = new Set([
+  // People with particles, transliterations and common Russian spellings.
+  // These aliases avoid broken tags such as #КевинДе or #Брёйне.
+  const people = [
+    [/кевин\s+де\s+бр[её]йн[еэ]|де\s+бр[её]йн[еэ]|kevin\s+de\s+bruyne|de\s+bruyne/i, "#ДеБрёйне"],
+    [/эрлинг\s+холанд|холанд[ауыом]*|erling\s+haaland|haaland/i, "#Холанд"],
+    [/криштиану\s+роналду|роналду|cristiano\s+ronaldo/i, "#Роналду"],
+    [/лионель\s+месси|месси|lionel\s+messi/i, "#Месси"],
+    [/килиан\s+мбаппе|мбаппе|kylian\s+mbappe/i, "#Мбаппе"],
+    [/мохамед\s+салах|мохаммед\s+салах|салах|mohamed\s+salah/i, "#Салах"],
+    [/винисиус\s+жуниор|винисиус|vinicius\s+junior/i, "#Винисиус"],
+    [/джуд\s+беллингем|беллингем|jude\s+bellingham/i, "#Беллингем"],
+    [/гарри\s+кейн|кейн|harry\s+kane/i, "#Кейн"],
+    [/роберт\s+левандовски|левандовски|robert\s+lewandowski/i, "#Левандовски"],
+    [/лука\s+модрич|модрич|luka\s+modric/i, "#Модрич"],
+    [/ламин\s+ямаль|ямаль|lamine\s+yamal/i, "#Ямаль"],
+    [/коул\s+палмер|палмер|cole\s+palmer/i, "#Палмер"],
+    [/морган\s+роджерс|роджерс|morgan\s+rogers/i, "#Роджерс"],
+    [/хаби\s+алонсо|алонсо|xabi\s+alonso/i, "#ХабиАлонсо"],
+    [/пеп\s+гвардиола|гвардиола|pep\s+guardiola/i, "#Гвардиола"],
+    [/карло\s+анчелотти|анчелотти|carlo\s+ancelotti/i, "#Анчелотти"],
+    [/жозе\s+моуринью|моуринью|jose\s+mourinho/i, "#Моуринью"],
+    [/ю[рр]ген\s+клопп|клопп|jurgen\s+klopp/i, "#Клопп"],
+    [/маттео\s+моретто|моретто|matteo\s+moretto/i, "#Моретто"]
+  ];
+  for (const [pattern, tag] of people) add(pattern, tag);
+
+  // Clubs: aliases cover Russian inflections, common short names and English names.
+  const clubs = [
+    [/псв(?:\s+эйндховен)?|psv(?:\s+eindhoven)?/i, "#ПСВ"],
+    [/наполи|неапол[ьяею]|napoli/i, "#Наполи"],
+    [/манчестер\s+сити|ман\s+сити|manchester\s+city/i, "#МанчестерСити"],
+    [/манчестер\s+юнайтед|ман\s+юнайтед|manchester\s+united/i, "#МанчестерЮнайтед"],
+    [/реал\s+мадрид|real\s+madrid/i, "#РеалМадрид"],
+    [/барселон[ауы]|barcelona/i, "#Барселона"],
+    [/атлетико\s+мадрид|атлетико|atletico\s+madrid/i, "#Атлетико"],
+    [/бавари[яию]|bayern\s+munich|fc\s+bayern/i, "#Бавария"],
+    [/борусси[яию]\s+дортмунд|дортмунд|borussia\s+dortmund/i, "#БоруссияД"],
+    [/ливерпул[ьяею]|liverpool/i, "#Ливерпуль"],
+    [/арсенал[ауыом]?|arsenal/i, "#Арсенал"],
+    [/челси|chelsea/i, "#Челси"],
+    [/тоттенх[эе]м|tottenham/i, "#Тоттенхэм"],
+    [/ньюкасл[ауыом]?|newcastle/i, "#Ньюкасл"],
+    [/пари\s+сен-жермен|псж|paris\s+saint-germain|psg/i, "#ПСЖ"],
+    [/интер(?:а|у|ом)?|inter\s+milan/i, "#Интер"],
+    [/милан(?:а|у|ом)?|ac\s+milan/i, "#Милан"],
+    [/ювентус|juventus/i, "#Ювентус"],
+    [/ром[аеуы]|as\s+roma/i, "#Рома"],
+    [/лацио|lazio/i, "#Лацио"],
+    [/аякс|ajax/i, "#Аякс"],
+    [/фейеноорд|feyenoord/i, "#Фейеноорд"],
+    [/бенфик[аеуы]|benfica/i, "#Бенфика"],
+    [/порт[оу]|fc\s+porto/i, "#Порту"],
+    [/спартак[аеуы]?|spartak\s+moscow/i, "#Спартак"],
+    [/зенит[аеуы]?|zenit/i, "#Зенит"],
+    [/цска|cska/i, "#ЦСКА"],
+    [/локомотив[аеуы]?|lokomotiv/i, "#Локомотив"],
+    [/ростов[аеуы]?|fc\s+rostov/i, "#Ростов"],
+    [/балтик[аеуы]?|baltika/i, "#Балтика"]
+  ];
+  for (const [pattern, tag] of clubs) add(pattern, tag);
+
+  // Competitions and national teams.
+  const competitions = [
+    [/лига\s+чемпионов|champions\s+league/i, "#ЛигаЧемпионов"],
+    [/лига\s+европы|europa\s+league/i, "#ЛигаЕвропы"],
+    [/лига\s+конференций|conference\s+league/i, "#ЛигаКонференций"],
+    [/премьер-лиг[аеы]\s+англи[ия]|английск\w*\s+премьер-лиг|premier\s+league/i, "#АПЛ"],
+    [/ла\s*лиг[аеы]|la\s+liga/i, "#ЛаЛига"],
+    [/бундеслиг[аеуы]|bundesliga/i, "#Бундеслига"],
+    [/серия\s+а|serie\s+a/i, "#СерияА"],
+    [/лига\s*1|лига\s+один|ligue\s+1/i, "#Лига1"],
+    [/российск\w*\s+премьер-лиг|рпл/i, "#РПЛ"],
+    [/чемпионат\s+мира|кубок\s+мира|world\s+cup/i, "#ЧемпионатМира"],
+    [/чемпионат\s+европы|евро-?20\d{2}|uefa\s+euro/i, "#Евро"],
+    [/кубок\s+англии|fa\s+cup/i, "#КубокАнглии"],
+    [/кубок\s+италии|coppa\s+italia/i, "#КубокИталии"],
+    [/кубок\s+испании|кубок\s+короля|copa\s+del\s+rey/i, "#КубокИспании"],
+    [/сборн\w*\s+россии|российск\w*\s+сборн/i, "#СборнаяРоссии"],
+    [/сборн\w*\s+аргентины|аргентинск\w*\s+сборн/i, "#СборнаяАргентины"]
+  ];
+  for (const [pattern, tag] of competitions) add(pattern, tag);
+
+  // News subject/event tags; include only when the story actually concerns it.
+  const topics = [
+    [/\bтрансфер\w*|переход\w*|перейд[её]т|переговор\w*|аренд\w*|подписал\w*\s+контракт/i, "#Трансферы"],
+    [/травм\w*|поврежден\w*|восстановлени\w*|операци\w*/i, "#Травмы"],
+    [/дисквалификац\w*|красн\w*\s+карточк\w*/i, "#Дисквалификация"],
+    [/уволен\w*|отставк\w*|назначен\w*|возглавит|главн\w*\s+тренер/i, "#ТренерскиеПерестановки"],
+    [/скандал\w*|конфликт\w*|расследовани\w*/i, "#Скандалы"],
+    [/контракт\w*|продлил\w*\s+соглашени|новое\s+соглашени/i, "#Контракт"],
+    [/золот\w*\s+мяч|ballon\s+d.?or/i, "#ЗолотойМяч"],
+    [/финал\w*|полуфинал\w*|четвертьфинал\w*/i, "#ПлейОфф"]
+  ];
+  for (const [pattern, tag] of topics) add(pattern, tag);
+
+  // Fallback for an unfamiliar person named in the headline. Only accept
+  // adjacent capitalized Cyrillic words, and never turn role/location phrases
+  // into hashtags. Known aliases above are inserted first and therefore win.
+  const excluded = new Set([
     "бывший", "бывшая", "главный", "главная", "тренер", "футболист", "полузащитник",
     "нападающий", "защитник", "вратарь", "игрок", "эксперт", "корреспондент",
     "сетевого", "издания", "россии", "российский", "английский", "испанский",
     "премьер", "лига", "чемпионат", "кубок", "матч", "сезон", "команда", "команды",
     "клуб", "футбольный", "спортивный", "сборная", "директор", "президент",
-    "менеджер", "капитан", "нападающего", "полузащитника", "защитника"
+    "менеджер", "капитан", "нападающего", "полузащитника", "защитника",
+    "европы", "англии", "испании", "италии", "германии", "франции"
   ]);
-  const normalizeNameToken = token => {
-    let value = token;
-    // Common instrumental/genitive/dative/prepositional endings:
-    // Палмером -> Палмер, Роджерсом -> Роджерс, Коуле -> Коул.
+  const normalize = value => {
     const endings = ["иями", "ями", "ами", "ого", "его", "ому", "ему", "ыми", "ими",
-      "ом", "ем", "ой", "ей", "ам", "ям", "ах", "ях", "ов", "ев",
-      "а", "я", "у", "ю", "е"];
+      "ом", "ем", "ой", "ей", "ам", "ям", "ах", "ях", "ов", "ев", "а", "я", "у", "ю", "е"];
     for (const ending of endings) {
-      if (value.length >= ending.length + 3 && value.toLowerCase().endsWith(ending)) {
-        value = value.slice(0, -ending.length);
-        break;
-      }
+      if (value.length >= ending.length + 3 && value.toLowerCase().endsWith(ending)) return value.slice(0, -ending.length);
     }
     return value;
   };
-  const seenPeople = new Set();
-  const pairPattern = /([А-ЯЁ][а-яё-]{2,})\s+([А-ЯЁ][а-яё-]{2,})/g;
+  const pair = /([А-ЯЁ][а-яё-]{2,})\s+([А-ЯЁ][а-яё-]{2,})/g;
   let match;
-  while ((match = pairPattern.exec(sourceText)) && tags.length < 8) {
-    const first = match[1];
-    const last = match[2];
-    if (excludedNameWords.has(first.toLowerCase()) || excludedNameWords.has(last.toLowerCase())) continue;
-    const normalizedFirst = normalizeNameToken(first);
-    const normalizedLast = normalizeNameToken(last);
-    if (normalizedFirst.length < 3 || normalizedLast.length < 3) continue;
-    const hashtag = "#" + normalizedFirst + normalizedLast;
-    if (seenPeople.has(hashtag.toLowerCase())) continue;
-    seenPeople.add(hashtag.toLowerCase());
-    tags.push(hashtag);
+  while ((match = pair.exec(title)) && tags.length < 8) {
+    if (excluded.has(match[1].toLowerCase()) || excluded.has(match[2].toLowerCase())) continue;
+    const tag = "#" + normalize(match[1]) + normalize(match[2]);
+    if (!seen.has(tag.toLowerCase())) {
+      tags.push(tag);
+      seen.add(tag.toLowerCase());
+    }
   }
-
-  // Explicit football entity aliases for names that the two-word Cyrillic
-  // person extractor cannot reliably recognize (particles, transliterations).
-  add(/кевин\s+де\s+бр[её]йн[еэ]|де\s+бр[её]йн[еэ]|kevin\s+de\s+bruyne|de\s+bruyne/i, "#ДеБрёйне");
-  // Club aliases, including one-word club names, are detected independently of people.
-  add(/зенит[а-я]*/i, "#Зенит");
-  add(/балтик[а-я]*/i, "#Балтика");
-  add(/ростов[а-я]*/i, "#Ростов");
-  add(/ковентри|coventry/i, "#Ковентри");
-  add(/бавари[яюи]|bayern\s+munich|fc\s+bayern/i, "#Бавария");
-  add(/манчестер\s+сити|manchester\s+city/i, "#МанчестерСити");
-  add(/манчестер\s+юнайтед|манчестер\s+юн\w*|manchester\s+united/i, "#МанчестерЮнайтед");
-  add(/реал\s+мадрид|real\s+madrid/i, "#РеалМадрид");
-  add(/барселон\w*|barcelona/i, "#Барселона");
-  add(/ливерпул\w*|liverpool/i, "#Ливерпуль");
-  add(/арсенал\w*|arsenal/i, "#Арсенал");
-  add(/челси|chelsea/i, "#Челси");
-  add(/тоттенхэм|тоттенхем|tottenham/i, "#Тоттенхэм");
-  add(/ньюкасл|newcastle/i, "#Ньюкасл");
-  add(/лестер|leicester/i, "#Лестер");
-  add(/эвертон|everton/i, "#Эвертон");
-  add(/псв|psv|псв\s+эйндховен/i, "#ПСВ");
-  add(/наполи|napoli/i, "#Наполи");
-
-  add(/рпл|российск\w*\s+премьер-лиг/i, "#РПЛ");
-  add(/золот\w*\s+мяч|ballon\s+d.?or/i, "#ЗолотойМяч");
-  add(/лига\s+чемпионов|champions\s+league/i, "#ЛигаЧемпионов");
-  add(/лига\s+европы|europa\s+league/i, "#ЛигаЕвропы");
-  add(/чемпионат\s+мира|кубок\s+мира|world\s+cup/i, "#ЧемпионатМира");
-  add(/премьер-лиг[аеы]\s*англ|англи[яи]|premier\s+league/i, "#АПЛ");
-  add(/ла\s*лиг[аеыы]|испанск\w*\s+чемпионат|la\s+liga/i, "#ЛаЛига");
-  add(/бундеслиг|bundesliga/i, "#Бундеслига");
-  add(/серия\s+а|serie\s+a/i, "#СерияА");
-  add(/трансфер\w*|переход\w*|подписал\w*\s+контракт/i, "#Трансферы");
 
   return tags.join(" ");
 }
