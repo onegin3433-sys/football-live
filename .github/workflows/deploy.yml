@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: football-live-production
+  group: football-live-production-deploy
   cancel-in-progress: true
 
 jobs:
