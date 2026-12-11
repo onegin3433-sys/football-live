@@ -287,7 +287,7 @@ async function telegramPhoto(env, photoUrl, caption) {
   if (!env.TG_BOT_TOKEN || !env.TG_CHANNEL_ID) throw new Error("Missing TG_BOT_TOKEN or TG_CHANNEL_ID");
   const imageResponse = await fetch(photoUrl, {
     headers: { "User-Agent": "Mozilla/5.0 (compatible; FootballLive/1.0)", "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8" },
-    redirect: "follow"
+    redirect: "follow", signal: AbortSignal.timeout(10000)
   });
   if (!imageResponse.ok) throw new Error("Image HTTP " + imageResponse.status);
   const contentType = (imageResponse.headers.get("content-type") || "").split(";")[0].toLowerCase();
@@ -439,7 +439,7 @@ async function publishFootballNews(env) {
   const collected = [];
   for (const url of NEWS_FEEDS) {
     try {
-      const response = await fetch(url, { headers: { "User-Agent": "FootballLive/0.1", "Accept": "application/rss+xml, application/xml, text/xml" } });
+      const response = await fetch(url, { headers: { "User-Agent": "FootballLive/0.1", "Accept": "application/rss+xml, application/xml, text/xml" }, signal: AbortSignal.timeout(8000) });
       if (!response.ok) throw new Error("RSS HTTP " + response.status);
       const xml = await response.text();
       collected.push(...parseNewsFeed(xml));
@@ -520,7 +520,7 @@ async function publishFootballNews(env) {
 // Manual schedule publication trigger.
 const json = (data, status = 200) => new Response(JSON.stringify(data, null, 2), { status, headers: { "content-type": "application/json; charset=utf-8" } });
 async function getJson(url) {
-  const r = await fetch(url, { headers: { "User-Agent": "FootballLive/0.1" } });
+  const r = await fetch(url, { headers: { "User-Agent": "FootballLive/0.1" }, signal: AbortSignal.timeout(8000) });
   if (!r.ok) throw new Error("Source HTTP " + r.status + ": " + url);
   return r.json();
 }
@@ -1187,6 +1187,58 @@ export class Poller {
       const intervalSeconds = await this.ctx.storage.get("poll-interval-seconds") || 20;
       await this.ctx.storage.setAlarm(Date.now() + intervalSeconds * 1000);
       await this.ctx.storage.delete("alarm-started-at");
+    }
+  }
+}
+
+// Independent news alarm: article collection and Telegram publishing never wait for match polling.
+export class NewsPoller {
+  constructor(ctx, env) { this.ctx = ctx; this.env = env; }
+  async fetch(request) {
+    const path = new URL(request.url).pathname;
+    if (path === "/start") {
+      await this.ctx.storage.setAlarm(Date.now() + 1000);
+      return json({ ok: true, running: true, intervalSeconds: 60 });
+    }
+    if (path === "/stop") {
+      await this.ctx.storage.deleteAlarm();
+      return json({ ok: true, running: false });
+    }
+    if (path === "/status") {
+      const alarm = await this.ctx.storage.getAlarm();
+      const lastCheck = await this.ctx.storage.get("last-news-check") || null;
+      const lastResult = await this.ctx.storage.get("last-news-result") || null;
+      const started = await this.ctx.storage.get("news-alarm-started-at") || null;
+      const busy = !!(started && Date.now() - started < 5 * 60 * 1000);
+      return json({ running: alarm !== null || busy, busy, nextRun: alarm ? new Date(alarm).toISOString() : null, intervalSeconds: 60, lastNewsCheck: lastCheck ? new Date(lastCheck).toISOString() : null, lastNewsResult: lastResult });
+    }
+    return json({ error: "Not found" }, 404);
+  }
+  async alarm() {
+    await this.ctx.storage.put("news-alarm-started-at", Date.now());
+    try {
+      const lastCheck = await this.ctx.storage.get("last-news-check") || 0;
+      if (Date.now() - lastCheck >= 15 * 60 * 1000) {
+        const live = await this.env.DB.prepare("SELECT COUNT(*) AS total FROM matches WHERE status = 'in'").first();
+        if (Number(live && live.total || 0) > 0) {
+          await this.ctx.storage.put("last-news-result", { published: 0, reason: "live_matches", liveMatches: Number(live.total), checkedAt: new Date().toISOString() });
+        } else {
+          try {
+            const result = await publishFootballNews(this.env);
+            await this.ctx.storage.put("last-news-result", { ...result, checkedAt: new Date().toISOString() });
+            if (result.published) console.log("Independent news poller published", result);
+          } catch (error) {
+            await this.ctx.storage.put("last-news-result", { published: 0, reason: "error", error: error.message, checkedAt: new Date().toISOString() });
+            console.error("Independent news poller failed", error);
+          }
+        }
+        await this.ctx.storage.put("last-news-check", Date.now());
+      }
+    } catch (error) {
+      console.error("News poller alarm failed", error);
+    } finally {
+      await this.ctx.storage.setAlarm(Date.now() + 60 * 1000);
+      await this.ctx.storage.delete("news-alarm-started-at");
     }
   }
 }
