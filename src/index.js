@@ -200,8 +200,8 @@ function footballNewsHashtags(item, summary) {
   // Associate the club named in the story with its domestic league.
   // This is useful when the article discusses adaptation or transfers without
   // spelling out the competition name.
-  if (/барселон[ауы]|barcelona/i.test(allText)) add(/(?:)/, "#ЛаЛига");
-  if (/ньюкасл[ауыом]?|newcastle/i.test(allText)) add(/(?:)/, "#АПЛ");
+  if (/барселон[ауы]|barcelona/i.test(allText)) add(/барселон[ауы]|barcelona/i, "#ЛаЛига");
+  if (/ньюкасл[ауыом]?|newcastle/i.test(allText)) add(/ньюкасл[ауыом]?|newcastle/i, "#АПЛ");
 
   // Competitions and national teams.
   const competitions = [
