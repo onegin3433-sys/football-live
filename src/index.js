@@ -159,6 +159,48 @@ function footballNewsHashtags(item, summary) {
     [/маттео\s+моретто|моретто|matteo\s+moretto/i, "#Моретто"],
     [/энтони\s+гордон|гордон[ауеом]?|anthony\s+gordon/i, "#ЭнтониГордон"]
   ];
+  // Determine the story's protagonist before collecting secondary tags.
+  // Priority: a person explicitly named in the headline; otherwise the named
+  // speaker/source of a direct quote in the article. This is data-driven from
+  // the actual title/body, not dependent on a hand-maintained person whitelist.
+  const reportingVerb = "(?:сказал(?:а|и)?|заявил(?:а|и)?|отметил(?:а|и)?|подчеркнул(?:а|и)?|добавил(?:а|и)?|ответил(?:а|и)?|рассказал(?:а|и)?|пояснил(?:а|и)?|сообщил(?:а|и)?|признал(?:а|и)?|напомнил(?:а|и)?|объяснил(?:а|и)?|уточнил(?:а|и)?|говорит|пишет|по\s+словам)";
+  const stopNames = new Set(["думаю","считаю","говорит","заявил","заявила","сказал","сказала","отметил","отметила","подчеркнул","подчеркнула","сообщил","сообщила","рассказал","рассказала","тренер","футболист","клуб","команда","президент","директор","главный","бывший"]);
+  let protagonistTag = "";
+  // Known aliases are used as a spelling dictionary only; the actual match
+  // position decides who is the headline's lead subject.
+  const titlePeople = people.map(([pattern, tag]) => {
+    pattern.lastIndex = 0;
+    const match = pattern.exec(title);
+    return match ? { index: match.index, length: match[0].length, tag } : null;
+  }).filter(Boolean).sort((a,b) => a.index - b.index);
+  if (titlePeople.length) protagonistTag = titlePeople[0].tag;
+  if (!protagonistTag) {
+    const titleName = title.match(/^([А-ЯЁ][а-яё-]{2,})(?:\s+([А-ЯЁ][а-яё-]{2,}))?\s+(?=(?:попал|попала|попали|вош[её]л|вернулся|назвал|назвала|заявил|заявила|объяснил|считает|оценил|прокомментировал|высказался|ответил|сообщил|подтвердил|раскрыл|предупредил)\b)/);
+    if (titleName && !stopNames.has(titleName[1].toLowerCase())) {
+      protagonistTag = "#" + (titleName[2] || titleName[1]);
+    }
+  }
+  if (!protagonistTag) {
+    const latinTitleName = title.match(/^([A-Z][a-z-]{2,})\s+([A-Z][a-z-]{2,})\s+(?=[A-Z])/);
+    if (latinTitleName && !stopNames.has(latinTitleName[1].toLowerCase())) protagonistTag = "#" + latinTitleName[2];
+  }
+  if (!protagonistTag) {
+    // Capture the person named after a reporting verb in an attribution,
+    // including the single-surname Russian style: "— сказал Почеттино".
+    const attributionRe = new RegExp("[—–-]\\s*" + reportingVerb + "\\s+([А-ЯЁ][а-яё-]{2,}(?:\\s+[А-ЯЁ][а-яё-]{2,}){0,2}|[A-Z][a-z-]{2,}(?:\\s+[A-Z][a-z-]{2,}){0,2})", "gi");
+    const attributions = [...article.matchAll(attributionRe)];
+    if (attributions.length) {
+      const rawName = attributions[attributions.length - 1][1].trim();
+      const parts = rawName.split(/\s+/);
+      const surname = parts[parts.length - 1];
+      if (!stopNames.has(surname.toLowerCase())) protagonistTag = "#" + surname;
+    }
+  }
+  if (protagonistTag) {
+    tags.push(protagonistTag);
+    seen.add(protagonistTag.toLowerCase());
+  }
+
   for (const [pattern, tag] of people) add(pattern, tag);
 
   // Clubs: aliases cover Russian inflections, common short names and English names.
