@@ -168,7 +168,7 @@ function footballNewsHashtags(item, summary) {
     [/наполи|неапол[ьяею]|napoli/i, "#Наполи"],
     [/манчестер\s+сити|ман\s+сити|manchester\s+city/i, "#МанчестерСити"],
     [/манчестер\s+юнайтед|ман\s+юнайтед|manchester\s+united/i, "#МанчестерЮнайтед"],
-    [/реал\s+мадрид|real\s+madrid/i, "#РеалМадрид"],
+    [/реал(?:а|у|ом|е)?(?:\s+мадрид)?|real\s+madrid/i, "#Реал"],
     [/барселон[ауы]|barcelona/i, "#Барселона"],
     [/атлетико\s+мадрид|атлетико|atletico\s+madrid/i, "#Атлетико"],
     [/бавари[яию]|bayern\s+munich|fc\s+bayern/i, "#Бавария"],
@@ -268,15 +268,22 @@ function footballNewsHashtags(item, summary) {
   // Generic proper-name fallback: scan both headline and article body, in
   // Cyrillic and Latin. Known people/club aliases above take precedence.
   // This avoids requiring a manually maintained player-name whitelist.
-  const properNamePair = /\\b([A-ZА-ЯЁ][a-zа-яё-]{2,})\\s+([A-ZА-ЯЁ][a-zа-яё-]{2,})\\b/g;
+  const properNamePair = /\b([A-ZА-ЯЁ][a-zа-яё-]{2,})\s+([A-ZА-ЯЁ][a-zа-яё-]{2,})\b/g;
   let match;
   while ((match = properNamePair.exec(fullText)) && tags.length < 8) {
     const first = match[1].toLowerCase();
     const second = match[2].toLowerCase();
     if (excluded.has(first) || excluded.has(second)) continue;
     if (/^(?:Newcastle|Manchester|Real|Atletico|Bayern|Borussia|Paris|Premier|La|Serie|Ligue|Europa|Champions)$/i.test(match[1])) continue;
+    // The surname itself is the useful searchable tag; normalize common
+    // Russian case endings ("Каррераса" -> "Каррерас").
+    const surnameTag = "#" + normalize(match[2]);
+    if (!seen.has(surnameTag.toLowerCase())) {
+      tags.push(surnameTag);
+      seen.add(surnameTag.toLowerCase());
+    }
     const tag = "#" + normalize(match[1]) + normalize(match[2]);
-    if (!seen.has(tag.toLowerCase())) {
+    if (!seen.has(tag.toLowerCase()) && tags.length < 8) {
       tags.push(tag);
       seen.add(tag.toLowerCase());
     }
@@ -442,9 +449,41 @@ async function applyProFootballWatermark(sourceBytes) {
   const plateHeight = fontSize + padY * 2;
   const overlayWidth = Math.max(badgeSize, plateWidth);
   const overlayHeight = badgeSize + gap + plateHeight;
+  // Render the URL as bitmap glyphs instead of SVG <text>: the image
+  // renderer may omit fonts, which previously left an empty dark plate.
+  const glyphs = {
+    "T":["11111","00100","00100","00100","00100","00100","00100"],
+    "M":["10001","11011","10101","10101","10001","10001","10001"],
+    "E":["11111","10000","10000","11110","10000","10000","11111"],
+    "P":["11110","10001","10001","11110","10000","10000","10000"],
+    "R":["11110","10001","10001","11110","10100","10010","10001"],
+    "O":["01110","10001","10001","10001","10001","10001","01110"],
+    "F":["11111","10000","10000","11110","10000","10000","10000"],
+    "B":["11110","10001","10001","11110","10001","10001","11110"],
+    "N":["10001","11001","10101","10011","10001","10001","10001"],
+    "W":["10001","10001","10001","10101","10101","11011","10001"],
+    "S":["01111","10000","10000","01110","00001","00001","11110"],
+    ".":["00000","00000","00000","00000","00000","00110","00110"],
+    "/":["00001","00010","00100","01000","10000","00000","00000"]
+  };
+  const bitmapScale = Math.max(2, Math.floor(fontSize / 7));
+  const charAdvance = 6 * bitmapScale;
+  const textWidth = label.length * charAdvance - bitmapScale;
+  const textX = Math.round((overlayWidth - textWidth) / 2);
+  const textY = badgeSize + gap + Math.round((plateHeight - 7 * bitmapScale) / 2);
+  let pixelRects = "";
+  [...label.toUpperCase()].forEach((character, index) => {
+    const glyph = glyphs[character];
+    if (!glyph) return;
+    glyph.forEach((line, row) => {
+      [...line].forEach((bit, col) => {
+        if (bit === "1") pixelRects += '<rect x="' + (textX + index * charAdvance + col * bitmapScale) + '" y="' + (textY + row * bitmapScale) + '" width="' + bitmapScale + '" height="' + bitmapScale + '" fill="#ffffff"/>';
+      });
+    });
+  });
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + overlayWidth + '" height="' + overlayHeight + '" viewBox="0 0 ' + overlayWidth + ' ' + overlayHeight + '">' +
     '<rect x="' + Math.round((overlayWidth-plateWidth)/2) + '" y="' + (badgeSize+gap) + '" width="' + plateWidth + '" height="' + plateHeight + '" rx="8" fill="#101010" fill-opacity="0.86" stroke="#d71920" stroke-opacity="0.95" stroke-width="2"/>' +
-    '<text x="' + (overlayWidth/2) + '" y="' + (badgeSize+gap+padY+fontSize*0.82) + '" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="' + fontSize + '" font-weight="600" letter-spacing="0.25" fill="#ffffff">' + label + '</text></svg>';
+    pixelRects + '</svg>';
   const overlay = await Image.renderSVG(svg);
   const x = photo.width - overlay.width - margin;
   const y = photo.height - overlay.height - margin;
