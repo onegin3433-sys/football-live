@@ -134,7 +134,7 @@ function articleBodyFromHtml(html) {
   }
 
   // Some publishers put article text in layout-specific divs rather than semantic containers.
-  const pageParagraphs = html.match(/<p\\b[^>]*>[\\s\\S]*?<\\/p>/gi) || [];
+  const pageParagraphs = html.match(/<p\b[^>]*>[\s\S]*?<\/p>/gi) || [];
   const pageText = [...new Set(pageParagraphs
     .map(htmlNewsText)
     .filter(x => x.length > 55)
@@ -142,9 +142,9 @@ function articleBodyFromHtml(html) {
   if (pageText.length > 0) blocks.push(pageText);
 
   // Try article-specific div containers used by publishers without semantic article tags.
-  const articleDivs = html.match(/<div\\b[^>]*class=["'][^"']*(?:article|story|content|material|text)[^"']*["'][^>]*>[\\s\\S]*?<\\/div>/gi) || [];
+  const articleDivs = html.match(/<div\b[^>]*class=["'][^"']*(?:article|story|content|material|text)[^"']*["'][^>]*>[\s\S]*?<\/div>/gi) || [];
   for (const container of articleDivs) {
-    const paragraphs = container.match(/<p\\b[^>]*>[\\s\\S]*?<\\/p>/gi) || [];
+    const paragraphs = container.match(/<p\b[^>]*>[\s\S]*?<\/p>/gi) || [];
     const text = [...new Set(paragraphs.map(htmlNewsText).filter(x => x.length > 55))].join(" ");
     if (text.length > 0) blocks.push(text);
   }
