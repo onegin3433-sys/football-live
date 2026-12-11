@@ -1101,7 +1101,7 @@ export default {
     }
     if (url.pathname === "/run" && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
-      return json({ results: await poll(env) });
+      return json({ ok: false, disabled: true, reason: "Live match notifications have been permanently disabled" }, 410);
     }
     if (url.pathname === "/start" && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
@@ -1137,9 +1137,9 @@ export class Poller {
   async fetch(request) {
     const path = new URL(request.url).pathname;
     if (path === "/start") {
-      await this.ctx.storage.put("poll-interval-seconds", 20);
+      await this.ctx.storage.put("poll-interval-seconds", 60);
       await this.ctx.storage.setAlarm(Date.now() + 1000);
-      return json({ ok: true, running: true, intervalSeconds: 20 });
+      return json({ ok: true, running: true, mode: "daily_schedule_only", intervalSeconds: 60, liveNotifications: false });
     }
     if (path === "/stop") {
       await this.ctx.storage.deleteAlarm();
@@ -1147,7 +1147,7 @@ export class Poller {
     }
     if (path === "/status") {
       const alarm = await this.ctx.storage.getAlarm();
-      const intervalSeconds = await this.ctx.storage.get("poll-interval-seconds") || 20;
+      const intervalSeconds = await this.ctx.storage.get("poll-interval-seconds") || 60;
       const lastNewsCheck = await this.ctx.storage.get("last-news-check") || null;
       const lastNewsResult = await this.ctx.storage.get("last-news-result") || null;
       const alarmStartedAt = await this.ctx.storage.get("alarm-started-at") || null;
@@ -1160,10 +1160,9 @@ export class Poller {
   async alarm() {
     await this.ctx.storage.put("alarm-started-at", Date.now());
     try {
-      const results = await poll(this.env);
-      const hasLiveMatches = results.some(result => result.ok && result.liveMatches > 0);
-      const intervalSeconds = hasLiveMatches ? 10 : 20;
-      await this.ctx.storage.put("poll-interval-seconds", intervalSeconds);
+      // Live match notifications are disabled. Keep this lightweight alarm only
+      // to preserve the existing once-daily match schedule publication.
+      await this.ctx.storage.put("poll-interval-seconds", 60);
 
       const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
       const get = type => parts.find(part => part.type === type).value;
@@ -1177,7 +1176,7 @@ export class Poller {
     } catch (error) {
       console.error("Poller alarm failed", error);
     } finally {
-      const intervalSeconds = await this.ctx.storage.get("poll-interval-seconds") || 20;
+      const intervalSeconds = await this.ctx.storage.get("poll-interval-seconds") || 60;
       await this.ctx.storage.setAlarm(Date.now() + intervalSeconds * 1000);
       await this.ctx.storage.delete("alarm-started-at");
     }
@@ -1212,18 +1211,14 @@ export class NewsPoller {
     try {
       const lastCheck = await this.ctx.storage.get("last-news-check") || 0;
       if (Date.now() - lastCheck >= 15 * 60 * 1000) {
-        const live = await this.env.DB.prepare("SELECT COUNT(*) AS total FROM matches WHERE status = 'in' AND updated_at >= ?").bind(new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString()).first();
-        if (Number(live && live.total || 0) > 0) {
-          await this.ctx.storage.put("last-news-result", { published: 0, reason: "live_matches", liveMatches: Number(live.total), checkedAt: new Date().toISOString() });
-        } else {
-          try {
-            const result = await publishFootballNews(this.env);
-            await this.ctx.storage.put("last-news-result", { ...result, checkedAt: new Date().toISOString() });
-            if (result.published) console.log("Independent news poller published", result);
-          } catch (error) {
-            await this.ctx.storage.put("last-news-result", { published: 0, reason: "error", error: error.message, checkedAt: new Date().toISOString() });
-            console.error("Independent news poller failed", error);
-          }
+        // News publishing is independent of football matches; no live-match pause.
+        try {
+          const result = await publishFootballNews(this.env);
+          await this.ctx.storage.put("last-news-result", { ...result, checkedAt: new Date().toISOString() });
+          if (result.published) console.log("Independent news poller published", result);
+        } catch (error) {
+          await this.ctx.storage.put("last-news-result", { published: 0, reason: "error", error: error.message, checkedAt: new Date().toISOString() });
+          console.error("Independent news poller failed", error);
         }
         await this.ctx.storage.put("last-news-check", Date.now());
       }
