@@ -130,6 +130,7 @@ function footballNewsHashtags(item, summary) {
   // People with particles, transliterations and common Russian spellings.
   // These aliases avoid broken tags such as #КевинДе or #Брёйне.
   const people = [
+    [/джошуа\s+зиркзее|зиркзее|joshua\s+zirkzee|zirkzee/i, "#ДжошуаЗиркзее"],
     [/кевин\s+де\s+бр[её]йн[еэ]|де\s+бр[её]йн[еэ]|kevin\s+de\s+bruyne|de\s+bruyne/i, "#ДеБрёйне"],
     [/эрлинг\s+холанд|холанд[ауыом]*|erling\s+haaland|haaland/i, "#Холанд"],
     [/криштиану\s+роналду|роналду|cristiano\s+ronaldo/i, "#Роналду"],
@@ -155,6 +156,7 @@ function footballNewsHashtags(item, summary) {
 
   // Clubs: aliases cover Russian inflections, common short names and English names.
   const clubs = [
+    [/комо|como\s+(?:1907|calcio)|\bcomo\b/i, "#Комо"],
     [/псв(?:\s+эйндховен)?|psv(?:\s+eindhoven)?/i, "#ПСВ"],
     [/наполи|неапол[ьяею]|napoli/i, "#Наполи"],
     [/манчестер\s+сити|ман\s+сити|manchester\s+city/i, "#МанчестерСити"],
@@ -170,7 +172,7 @@ function footballNewsHashtags(item, summary) {
     [/тоттенх[эе]м|tottenham/i, "#Тоттенхэм"],
     [/ньюкасл[ауыом]?|newcastle/i, "#Ньюкасл"],
     [/пари\s+сен-жермен|псж|paris\s+saint-germain|psg/i, "#ПСЖ"],
-    [/интер(?:а|у|ом)?|inter\s+milan/i, "#Интер"],
+    [/(^|[^а-яё])интер(?:а|у|ом)?(?=$|[^а-яё])|inter\s+milan/i, "#Интер"],
     [/милан(?:а|у|ом)?|ac\s+milan/i, "#Милан"],
     [/ювентус|juventus/i, "#Ювентус"],
     [/(^|[^а-яё])ром(?:а|у|е|ы|ой)?(?=$|[^а-яё])|as\s+roma/i, "#Рома"],
@@ -404,13 +406,15 @@ async function applyProFootballWatermark(sourceBytes) {
   }
   const cx = overlayWidth / 2, cy = badgeSize / 2;
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + overlayWidth + '" height="' + overlayHeight + '" viewBox="0 0 ' + overlayWidth + ' ' + overlayHeight + '">' +
-    '<circle cx="' + cx + '" cy="' + cy + '" r="' + (badgeSize/2-2) + '" fill="#080808" stroke="#ffffff" stroke-width="4"/>' +
-    '<circle cx="' + cx + '" cy="' + cy + '" r="' + (badgeSize*0.29) + '" fill="none" stroke="#ffffff" stroke-width="3"/>' +
-    '<path d="M ' + cx + ' ' + (cy-badgeSize*0.16) + ' L ' + (cx+badgeSize*0.15) + ' ' + (cy-badgeSize*0.05) + ' L ' + (cx+badgeSize*0.09) + ' ' + (cy+badgeSize*0.13) + ' L ' + (cx-badgeSize*0.09) + ' ' + (cy+badgeSize*0.13) + ' L ' + (cx-badgeSize*0.15) + ' ' + (cy-badgeSize*0.05) + ' Z" fill="none" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/>' +
-    '<rect x="0" y="' + (badgeSize+gap) + '" width="' + overlayWidth + '" height="' + plateHeight + '" rx="7" fill="#080808" fill-opacity="0.96" stroke="#ffffff" stroke-width="2"/>' +
+    '<circle cx="' + cx + '" cy="' + cy + '" r="' + (badgeSize/2-2) + '" fill="#101010" fill-opacity="0.88" stroke="#d71920" stroke-width="' + Math.max(4, badgeSize*0.045) + '"/>' +
+    '<circle cx="' + cx + '" cy="' + cy + '" r="' + (badgeSize*0.37) + '" fill="none" stroke="#ffffff" stroke-opacity="0.92" stroke-width="' + Math.max(2, badgeSize*0.018) + '"/>' +
+    '<path d="M ' + (cx-badgeSize*0.22) + ' ' + (cy-badgeSize*0.08) + ' L ' + (cx-badgeSize*0.18) + ' ' + (cy-badgeSize*0.27) + ' L ' + (cx-badgeSize*0.06) + ' ' + (cy-badgeSize*0.16) + ' L ' + cx + ' ' + (cy-badgeSize*0.31) + ' L ' + (cx+badgeSize*0.07) + ' ' + (cy-badgeSize*0.16) + ' L ' + (cx+badgeSize*0.19) + ' ' + (cy-badgeSize*0.27) + ' L ' + (cx+badgeSize*0.22) + ' ' + (cy-badgeSize*0.08) + ' L ' + (cx+badgeSize*0.17) + ' ' + (cy+badgeSize*0.02) + ' L ' + (cx-badgeSize*0.17) + ' ' + (cy+badgeSize*0.02) + ' Z" fill="#d71920" stroke="#ffffff" stroke-width="' + Math.max(1.5, badgeSize*0.012) + '" stroke-linejoin="round"/>' +
+    '<path d="M ' + (cx-badgeSize*0.17) + ' ' + (cy+badgeSize*0.10) + ' Q ' + cx + ' ' + (cy+badgeSize*0.02) + ' ' + (cx+badgeSize*0.17) + ' ' + (cy+badgeSize*0.10) + ' L ' + (cx+badgeSize*0.14) + ' ' + (cy+badgeSize*0.25) + ' Q ' + cx + ' ' + (cy+badgeSize*0.34) + ' ' + (cx-badgeSize*0.14) + ' ' + (cy+badgeSize*0.25) + ' Z" fill="#ffffff" stroke="#d71920" stroke-width="' + Math.max(1.5, badgeSize*0.012) + '"/>' +
+    '<path d="M ' + (cx-badgeSize*0.055) + ' ' + (cy+badgeSize*0.12) + ' L ' + (cx+badgeSize*0.045) + ' ' + (cy+badgeSize*0.12) + ' L ' + (cx+badgeSize*0.075) + ' ' + (cy+badgeSize*0.20) + ' L ' + cx + ' ' + (cy+badgeSize*0.26) + ' L ' + (cx-badgeSize*0.075) + ' ' + (cy+badgeSize*0.20) + ' Z" fill="#101010"/>' +
+    '<rect x="0" y="' + (badgeSize+gap) + '" width="' + overlayWidth + '" height="' + plateHeight + '" rx="7" fill="#101010" fill-opacity="0.82" stroke="#d71920" stroke-opacity="0.9" stroke-width="2"/>' +
     pixelRects.join("") + '</svg>';
   const overlay = await Image.renderSVG(svg);
-  photo.composite(overlay, { x: photo.width - overlay.width - margin, y: photo.height - overlay.height - margin, opacity: 1 });
+  photo.composite(overlay, { x: photo.width - overlay.width - margin, y: photo.height - overlay.height - margin, opacity: 0.88 });
   return await photo.encodeJPEG({ quality: 92 });
 }
 async function telegramPhoto(env,photoUrl,caption) {
