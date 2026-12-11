@@ -1568,7 +1568,7 @@ export class Poller {
       const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
       const get = type => parts.find(part => part.type === type).value;
       const moscowDay = get("year") + get("month") + get("day");
-      // Check yesterday's saved fixtures before today's schedule can replace them.
+      // Check saved fixtures before today's schedule can replace them.
       const resultsPost = await publishDailyResultsIfReady(this.env, this.ctx.storage);
       if (resultsPost.published) console.log("Daily match results published", resultsPost);
       const alreadyPublished = await this.ctx.storage.get("daily-schedule-day");
