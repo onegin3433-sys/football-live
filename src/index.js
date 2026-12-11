@@ -413,47 +413,30 @@ async function loadProFootballLogo() {
 }
 async function applyProFootballWatermark(sourceBytes) {
   // Use only the exact original PNG attached by the channel owner. Never redraw
-  // or alter the emblem; resize it uniformly and keep its transparent exterior.
+  // or alter the emblem; resize it uniformly and preserve its transparent exterior.
   const logoBytes = await loadProFootballLogo();
   const photo = await Image.decode(sourceBytes);
   const logo = await Image.decode(logoBytes);
   const badgeSize = Math.max(116, Math.min(168, Math.round(photo.width * 0.105)));
   const resizedLogo = logo.resize(badgeSize, badgeSize);
-  const scale = Math.max(3, Math.round(badgeSize / 36));
-  const glyphs = {
-    "t":["01110","00100","00100","00100","00100","00100","00011"], ".":["00000","00000","00000","00000","00000","00110","00110"],
-    "m":["00000","00000","11010","10101","10101","10101","10101"], "e":["00000","01110","10001","11111","10000","10001","01110"],
-    "/":["00001","00010","00100","01000","10000","00000","00000"], "P":["11110","10001","10001","11110","10000","10000","10000"],
-    "r":["00000","10110","11001","10000","10000","10000","10000"], "o":["00000","01110","10001","10001","10001","10001","01110"],
-    "F":["11111","10000","10000","11110","10000","10000","10000"], "b":["10000","10000","10110","11001","10001","10001","11110"],
-    "N":["10001","11001","11001","10101","10011","10011","10001"], "w":["00000","10001","10001","10001","10101","10101","01010"],
-    "s":["00000","01111","10000","01110","00001","10001","01110"]
-  };
-  const label = "t.me/ProFbNews";
-  const charGap = scale, glyphWidth = 5 * scale;
-  const labelWidth = label.length * (glyphWidth + charGap) - charGap;
-  const labelHeight = 7 * scale;
-  const padX = Math.max(10, Math.round(badgeSize * 0.07));
-  const labelPadY = Math.max(7, Math.round(scale * 1.4));
-  const plateWidth = labelWidth + padX * 2, plateHeight = labelHeight + labelPadY * 2;
   const margin = Math.max(18, Math.round(photo.width * 0.025));
-  const gap = Math.max(7, Math.round(badgeSize * 0.055));
-  const overlayWidth = Math.max(badgeSize, plateWidth), overlayHeight = badgeSize + gap + plateHeight;
-  const pixelRects = [];
-  let cursorX = Math.round((overlayWidth - labelWidth) / 2);
-  for (const char of label) {
-    const glyph = glyphs[char];
-    if (glyph) for (let y = 0; y < 7; y++) for (let x = 0; x < 5; x++) {
-      if (glyph[y][x] === "1") pixelRects.push('<rect x="' + (cursorX + x * scale) + '" y="' + (badgeSize + gap + labelPadY + y * scale) + '" width="' + scale + '" height="' + scale + '" fill="#ffffff"/>');
-    }
-    cursorX += glyphWidth + charGap;
-  }
+  const gap = Math.max(8, Math.round(badgeSize * 0.06));
+  const fontSize = Math.max(17, Math.round(badgeSize * 0.15));
+  const padX = Math.max(14, Math.round(fontSize * 0.7));
+  const padY = Math.max(9, Math.round(fontSize * 0.45));
+  const label = "t.me/ProFbNews";
+  const plateWidth = Math.max(badgeSize, Math.round(label.length * fontSize * 0.62) + padX * 2);
+  const plateHeight = fontSize + padY * 2;
+  const overlayWidth = Math.max(badgeSize, plateWidth);
+  const overlayHeight = badgeSize + gap + plateHeight;
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + overlayWidth + '" height="' + overlayHeight + '" viewBox="0 0 ' + overlayWidth + ' ' + overlayHeight + '">' +
-    '<rect x="' + Math.round((overlayWidth-plateWidth)/2) + '" y="' + (badgeSize+gap) + '" width="' + plateWidth + '" height="' + plateHeight + '" rx="7" fill="#101010" fill-opacity="0.82" stroke="#d71920" stroke-opacity="0.9" stroke-width="2"/>' +
-    pixelRects.join("") + '</svg>';
+    '<rect x="' + Math.round((overlayWidth-plateWidth)/2) + '" y="' + (badgeSize+gap) + '" width="' + plateWidth + '" height="' + plateHeight + '" rx="8" fill="#101010" fill-opacity="0.86" stroke="#d71920" stroke-opacity="0.95" stroke-width="2"/>' +
+    '<text x="' + (overlayWidth/2) + '" y="' + (badgeSize+gap+padY+fontSize*0.82) + '" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="' + fontSize + '" font-weight="700" letter-spacing="0.2" fill="#ffffff">' + label + '</text></svg>';
   const overlay = await Image.renderSVG(svg);
-  photo.composite(resizedLogo, { x: photo.width - resizedLogo.width - margin, y: photo.height - overlay.height - margin, opacity: 1 });
-  photo.composite(overlay, { x: photo.width - overlay.width - margin, y: photo.height - overlay.height - margin, opacity: 0.88 });
+  const x = photo.width - overlay.width - margin;
+  const y = photo.height - overlay.height - margin;
+  photo.composite(resizedLogo, { x: x + Math.round((overlay.width - badgeSize)/2), y, opacity: 1 });
+  photo.composite(overlay, { x, y, opacity: 0.92 });
   return await photo.encodeJPEG({ quality: 92 });
 }
 async function telegramPhoto(env,photoUrl,caption) {
@@ -467,14 +450,9 @@ async function telegramPhoto(env,photoUrl,caption) {
   if(bytes.byteLength<8000)throw new Error("Image rejected: file too small ("+bytes.byteLength+" bytes)");
   const dimensions=getImageDimensions(bytes);
   if(dimensions&&(dimensions.width<640||dimensions.height<360))throw new Error("Image rejected: low resolution "+dimensions.width+"x"+dimensions.height);
-  let watermarkedBytes = bytes;
-  try {
-    watermarkedBytes = await applyProFootballWatermark(bytes);
-  } catch (error) {
-    // Keep news publishing available while the approved original logo asset is repaired.
-    // Never draw or substitute another logo; temporarily publish the source photo unchanged.
-    console.error("PRO Football watermark unavailable; publishing original photo without watermark", error);
-  }
+  // Do not publish unbranded photos: if the original logo cannot be loaded or
+  // applied, this story fails and remains eligible for retry on the next poll.
+  const watermarkedBytes = await applyProFootballWatermark(bytes);
   if (!watermarkedBytes || watermarkedBytes.byteLength > 10 * 1024 * 1024) throw new Error("Watermarked image size is invalid");
   const form=new FormData();form.append("chat_id",env.TG_CHANNEL_ID);form.append("caption",caption);form.append("parse_mode","HTML");form.append("photo",new Blob([watermarkedBytes],{type:"image/jpeg"}),"football-news.jpg");
   const sent=await fetch("https://api.telegram.org/bot"+env.TG_BOT_TOKEN+"/sendPhoto",{method:"POST",body:form,signal:AbortSignal.timeout(15000)}),data=await sent.json();
