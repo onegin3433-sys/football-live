@@ -596,18 +596,39 @@ function buildSinglePostCaption(title, articleText, hashtags) {
   const titleHtml = "<b>" + escapeHtml(safeTitle) + "</b>";
   const tagsHtml = escapeHtml(hashtags || "");
 
-  // Format a substantial direct quotation as Telegram's native blockquote.
-  // Keep the original quotation marks and leave attribution/source text outside.
+  // Prefer explicitly quoted speech. Also recognize unquoted direct speech
+  // when a reporting verb and speaker attribution close the paragraph.
   const quoteMatch = cleanBody.match(/«[^«»]{50,}»|“[^“”]{50,}”|"[^"]{50,}"/);
   let bodyHtml = escapeHtml(cleanBody);
+  let quoteParts = null;
   if (quoteMatch) {
-    const quote = quoteMatch[0];
-    const before = cleanBody.slice(0, quoteMatch.index).trim();
-    const after = cleanBody.slice(quoteMatch.index + quote.length).trim();
+    quoteParts = {
+      before: cleanBody.slice(0, quoteMatch.index).trim(),
+      quote: quoteMatch[0],
+      after: cleanBody.slice(quoteMatch.index + quoteMatch[0].length).trim()
+    };
+  } else {
+    const attributionPattern = /[,;:]?\s*[—–-]\s*((?:сказал(?:а|и)?|заявил(?:а|и)?|отметил(?:а|и)?|подчеркнул(?:а|и)?|добавил(?:а|и)?|ответил(?:а|и)?|рассказал(?:а|и)?|пояснил(?:а|и)?|сообщил(?:а|и)?|признал(?:а|и)?|отметил(?:а|и)?|напомнил(?:а|и)?|объяснил(?:а|и)?|поделил(?:ся|ась|ись)|рассуждал(?:а|и)?|уточнил(?:а|и)?)\b[^.!?]{0,180}[.!?]?)\s*$/i;
+    const attribution = attributionPattern.exec(cleanBody);
+    if (attribution) {
+      const speechEnd = attribution.index;
+      const preceding = cleanBody.slice(0, speechEnd);
+      const directSpeechStart = /(?:^|[.!?]\s+)(?=(?:я\s+(?:думаю|считаю|бы|уверен|не\s+сомневаюсь)|думаю\b|считаю\b|на\s+мой\s+взгляд\b|мы\s+(?:думаем|считаем|можем|должны|хотим|не\s+сомневаемся)|у\s+нас\s+(?:есть|нет|достаточно|получилось)|нам\s+(?:нужно|надо|важно|необходимо)))/i;
+      const startMatch = directSpeechStart.exec(preceding);
+      if (startMatch) {
+        const quoteStart = startMatch.index + (startMatch[0].startsWith(".") || startMatch[0].startsWith("!") || startMatch[0].startsWith("?") ? startMatch[0].length : 0);
+        const quote = preceding.slice(quoteStart).trim().replace(/[,;:]\s*$/, ".");
+        const before = preceding.slice(0, quoteStart).trim();
+        const speakerAttribution = "— " + attribution[1].trim();
+        if (quote.length >= 40) quoteParts = { before, quote, after: speakerAttribution };
+      }
+    }
+  }
+  if (quoteParts) {
     bodyHtml = [
-      before ? escapeHtml(before) : "",
-      "<blockquote>" + escapeHtml(quote) + "</blockquote>",
-      after ? escapeHtml(after) : ""
+      quoteParts.before ? escapeHtml(quoteParts.before) : "",
+      "<blockquote>" + escapeHtml(quoteParts.quote) + "</blockquote>",
+      quoteParts.after ? escapeHtml(quoteParts.after) : ""
     ].filter(Boolean).join("\n\n");
   }
 
