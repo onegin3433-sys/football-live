@@ -128,7 +128,7 @@ function footballNewsPriority(item) {
 function footballNewsHashtags(item, summary) {
   const text = (String(item && item.title || "") + " " +
     String(item && item.description || "") + " " + String(summary || "")).toLowerCase();
-  const tags = ["#Футбол", "#НовостиФутбола"];
+  const tags = ["#Футбол", "#НовостиФутбола", "#ФутбольныеНовости"];
   const add = (pattern, tag) => { if (pattern.test(text) && tags.length < 5 && !tags.includes(tag)) tags.push(tag); };
   add(/чемпионат\s+мира|кубок\s+мира|world\s+cup|fifa\s+world\s+cup/i, "#ЧемпионатМира");
   add(/чемпионат\s+европы|евро-?20\d{2}|uefa\s+euro|european\s+championship/i, "#Евро");
@@ -223,14 +223,14 @@ function summarizeArticleText(value) {
   return summary;
 }
 function summarizeRssFallback(value, title) {
-  const text = String(value || "").replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
-  if (text.length < 500 || text.toLowerCase() === String(title || "").toLowerCase()) return "";
+  const text = String(value || "").replace(/https?:\\/\\/\\S+/g, "").replace(/\\s+/g, " ").trim();
+  if (text.length < 90 || text.toLowerCase() === String(title || "").toLowerCase()) return "";
   const sentences = (text.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || [])
-    .map(x => x.trim()).filter(x => x.length >= 45);
-  // Accept RSS body only when it is substantial enough to be a real article, not a teaser.
-  if (sentences.length < 3) return "";
-  const summary = sentences.slice(0, 5).join(" ").slice(0, 900).trim();
-  return summary.length >= 240 ? summary : "";
+    .map(x => x.trim()).filter(x => x.length >= 35);
+  // RSS feeds often provide concise editorial teasers instead of full article text.
+  // Publish a sufficiently informative teaser rather than dropping every fresh item.
+  const summary = (sentences.length ? sentences.slice(0, 3).join(" ") : text).slice(0, 420).trim();
+  return summary.length >= 90 ? summary : "";
 }
 async function extractNewsArticle(item) {
   const imageUrls = [...(item.imageUrls || []), item.imageUrl].filter(Boolean);
