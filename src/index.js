@@ -134,13 +134,20 @@ function articleBodyFromHtml(html) {
   }
 
   // Some publishers put article text in layout-specific divs rather than semantic containers.
-  const pageParagraphs = html.match(/<p\b[^>]*>[\s\S]*?<\/p>/gi) || [];
-  const pageText = pageParagraphs
+  const pageParagraphs = html.match(/<p\\b[^>]*>[\\s\\S]*?<\\/p>/gi) || [];
+  const pageText = [...new Set(pageParagraphs
     .map(htmlNewsText)
     .filter(x => x.length > 55)
-    .filter(x => !/^(подписаться|читайте также|читайте нас|реклама|все новости|похожие новости|©|источник:)/i.test(x))
-    .join(" ");
+    .filter(x => !/^(подписаться|читайте также|читайте нас|реклама|все новости|похожие новости|©|источник:)/i.test(x)))].join(" ");
   if (pageText.length > 0) blocks.push(pageText);
+
+  // Try article-specific div containers used by publishers without semantic article tags.
+  const articleDivs = html.match(/<div\\b[^>]*class=["'][^"']*(?:article|story|content|material|text)[^"']*["'][^>]*>[\\s\\S]*?<\\/div>/gi) || [];
+  for (const container of articleDivs) {
+    const paragraphs = container.match(/<p\\b[^>]*>[\\s\\S]*?<\\/p>/gi) || [];
+    const text = [...new Set(paragraphs.map(htmlNewsText).filter(x => x.length > 55))].join(" ");
+    if (text.length > 0) blocks.push(text);
+  }
 
   return blocks.sort((a, b) => b.length - a.length)[0] || "";
 }
@@ -148,11 +155,11 @@ function summarizeArticleText(value) {
   const text = String(value || "").replace(/\s+/g, " ").trim();
   const sentences = text.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || [];
   const useful = sentences.map(x => x.trim()).filter(x => x.length > 45);
-  // Require a substantial article body and enough complete sentences to avoid teaser-like posts.
-  if (text.length < 500 || useful.length < 3) return "";
+  // A shorter, substantial article body is acceptable; short RSS teasers remain rejected.
+  if (text.length < 350 || useful.length < 2) return "";
   let summary = useful.slice(0, 5).join(" ");
   if (summary.length > 900) summary = summary.slice(0, 897).replace(/\s+\S*$/, "") + "…";
-  if (summary.length < 240) return "";
+  if (summary.length < 180) return "";
   return summary;
 }
 function summarizeRssFallback(value, title) {
@@ -281,7 +288,7 @@ async function publishFootballNews(env) {
   }
   const today = newsDayKey();
   const count = await env.DB.prepare("SELECT COUNT(*) AS total FROM news_posts WHERE day_key = ?").bind(today).first();
-  let remaining = Math.max(0, 12 - Number(count && count.total || 0));
+  let remaining = Math.max(0, 30 - Number(count && count.total || 0));
   if (!remaining) return { published: 0, reason: "daily_limit" };
 
   const collected = [];
