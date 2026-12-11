@@ -163,7 +163,10 @@ jobs:
 
       - name: Verify football news feeds (non-blocking)
         run: |
-          RESPONSE=$(curl --fail-with-body --silent --show-error "https://football-live.onegin343.workers.dev/news-diagnostics")
+          if ! RESPONSE=$(curl --max-time 20 --fail-with-body --silent --show-error "https://football-live.onegin343.workers.dev/news-diagnostics"); then
+            echo "WARNING: diagnostics timed out or failed; continuing with poller startup."
+            exit 0
+          fi
           echo "$RESPONSE"
           node -e 'const d=JSON.parse(process.argv[1]); const ok=(d.feeds||[]).filter(f=>f.ok && f.recent>0); if (!ok.length) { console.warn("WARNING: no parsed recent RSS items; deployment remains successful, inspect feed diagnostics above"); process.exit(0); } console.log("Working recent-news feeds:", ok.map(f=>f.url).join(", "));' "$RESPONSE"
 
