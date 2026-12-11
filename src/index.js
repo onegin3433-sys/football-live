@@ -1212,7 +1212,7 @@ export class NewsPoller {
     try {
       const lastCheck = await this.ctx.storage.get("last-news-check") || 0;
       if (Date.now() - lastCheck >= 15 * 60 * 1000) {
-        const live = await this.env.DB.prepare("SELECT COUNT(*) AS total FROM matches WHERE status = 'in'").first();
+        const live = await this.env.DB.prepare("SELECT COUNT(*) AS total FROM matches WHERE status = 'in' AND updated_at >= ?").bind(new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString()).first();
         if (Number(live && live.total || 0) > 0) {
           await this.ctx.storage.put("last-news-result", { published: 0, reason: "live_matches", liveMatches: Number(live.total), checkedAt: new Date().toISOString() });
         } else {
