@@ -72,7 +72,7 @@ function parseNewsFeed(xml) {
   const items=[];
   const matches=String(xml||"").match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi)||[];
   for(const raw of matches){
-    const field=name=>{const safeName=name.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");const m=raw.match(new RegExp("<"+safeName+"(?:\\s[^>]*)?>([\\s\\S]*?)<\\/"+safeName+">","i"));return m?decodeXml(m[1]):"";};
+    const field=name=>{const safeName=name.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");const m=raw.match(new RegExp("<"+safeName+"(?:\s[^>]*)?>([\s\\S]*?)<\\/"+safeName+">","i"));return m?decodeXml(m[1]):"";};
     const title=cleanNewsText(field("title")),rawDescription=field("description"),rawContent=field("content:encoded");
     const description=cleanNewsText(rawContent).length>cleanNewsText(rawDescription).length?cleanNewsText(rawContent):cleanNewsText(rawDescription);
     const link=cleanNewsText(field("link")),guid=cleanNewsText(field("guid"))||link||title,date=Date.parse(field("pubDate")||field("dc:date")||"");
@@ -538,26 +538,39 @@ function buildSinglePostCaption(title, articleText, hashtags) {
   const safeTitle = cleanTitle.slice(0, 180);
   const titleHtml = "<b>" + escapeHtml(safeTitle) + "</b>";
   const tagsHtml = escapeHtml(hashtags || "");
-  const sentences = cleanBody.match(/[^.!?]+[.!?]+(?:["»”)]*)|[^.!?]+$/g) || [cleanBody];
-  const chosen = [];
-  for (const sentence of sentences) {
-    const candidate = [...chosen, sentence.trim()].filter(Boolean).join(" ");
-    const caption = [titleHtml, "", escapeHtml(candidate), "", tagsHtml, "", footer].join("\n");
-    if (caption.length > 1000) break;
-    chosen.push(sentence.trim());
+
+  // Format a substantial direct quotation as Telegram's native blockquote.
+  // Keep the original quotation marks and leave attribution/source text outside.
+  const quoteMatch = cleanBody.match(/«[^«»]{50,}»|“[^“”]{50,}”|"[^"]{50,}"/);
+  let bodyHtml = escapeHtml(cleanBody);
+  if (quoteMatch) {
+    const quote = quoteMatch[0];
+    const before = cleanBody.slice(0, quoteMatch.index).trim();
+    const after = cleanBody.slice(quoteMatch.index + quote.length).trim();
+    bodyHtml = [
+      before ? escapeHtml(before) : "",
+      "<blockquote>" + escapeHtml(quote) + "</blockquote>",
+      after ? escapeHtml(after) : ""
+    ].filter(Boolean).join("\n\n");
   }
-  let body = chosen.join(" ");
-  if (!body) {
-    const fixed = [titleHtml, "", "", tagsHtml, "", footer].join("\n");
-    const room = Math.max(0, 1000 - fixed.length - 3);
-    body = cleanBody.slice(0, room).trim();
-  } else if (body.length < cleanBody.length) {
-    body = body.replace(/[\s.,;:!?-]+$/, "") + "…";
-  }
-  let caption = [titleHtml, "", escapeHtml(body), "", tagsHtml, "", footer].join("\n");
-  while (caption.length > 1024 && body.length) {
-    body = body.slice(0, Math.max(0, body.length - (caption.length - 1000))).trimEnd();
-    caption = [titleHtml, "", escapeHtml(body), "", tagsHtml, "", footer].join("\n");
+
+  const captionFor = htmlBody => [titleHtml, "", htmlBody, "", tagsHtml, "", footer].join("\n");
+  let caption = captionFor(bodyHtml);
+  // Telegram photo captions are limited to 1024 characters after entity parsing.
+  // Be conservative with HTML markup and trim only the end of the article text.
+  if (caption.length > 1024) {
+    let plain = cleanBody;
+    while (plain.length && caption.length > 1000) {
+      plain = plain.slice(0, Math.max(0, plain.length - Math.max(20, caption.length - 1000))).trimEnd();
+      const clippedQuote = plain.match(/«[^«»]{50,}»|“[^“”]{50,}”|"[^"]{50,}"/);
+      let clippedHtml = escapeHtml(plain);
+      if (clippedQuote) {
+        const q = clippedQuote[0], before = plain.slice(0, clippedQuote.index).trim(), after = plain.slice(clippedQuote.index + q.length).trim();
+        clippedHtml = [before ? escapeHtml(before) : "", "<blockquote>" + escapeHtml(q) + "</blockquote>", after ? escapeHtml(after) : ""].filter(Boolean).join("\n\n");
+      }
+      bodyHtml = clippedHtml;
+      caption = captionFor(bodyHtml);
+    }
   }
   if (caption.length > 1024) throw new Error("Telegram caption exceeds 1024 characters");
   return caption;
@@ -1279,7 +1292,7 @@ export default {
     if ((url.pathname === "/test-telegram" || url.pathname === "/test-telegram/") && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
       try {
-        const messageId = await telegram(env, ["🧪 ТЕСТ FOOTBALL LIVE", "", "Новый Telegram-бот подключён и может публиковать сообщения.", "", "Автоматический мониторинг матчей запущен."].join("\\n"));
+        const messageId = await telegram(env, ["🧪 ТЕСТ FOOTBALL LIVE", "", "Новый Telegram-бот подключён и может публиковать сообщения.", "", "Автоматический мониторинг матчей запущен."].join("\n"));
         return json({ ok: true, telegramMessageId: messageId });
       } catch (e) {
         console.error("Telegram smoke test failed", e);
@@ -1328,7 +1341,7 @@ export default {
     if (url.pathname === "/test-telegram" && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
       try {
-        const messageId = await telegram(env, ["🧪 ТЕСТ FOOTBALL LIVE", "", "Новый Telegram-бот подключён и может публиковать сообщения.", "", "Автоматический мониторинг матчей запущен."].join("\\n"));
+        const messageId = await telegram(env, ["🧪 ТЕСТ FOOTBALL LIVE", "", "Новый Telegram-бот подключён и может публиковать сообщения.", "", "Автоматический мониторинг матчей запущен."].join("\n"));
         return json({ ok: true, telegramMessageId: messageId });
       } catch (e) {
         return json({ ok: false, error: e.message }, 502);
