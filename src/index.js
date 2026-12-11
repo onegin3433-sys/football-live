@@ -388,11 +388,15 @@ async function publishFootballNews(env) {
     if (published >= 1) break; // Never publish more than one news item in a polling window; 15-minute minimum between posts.
     const exists = await env.DB.prepare("SELECT news_key FROM news_posts WHERE news_key = ?").bind(item.guid).first();
     if (exists) continue;
-    // Never publish an RSS teaser as a complete news item. Require readable full article text.
-    const article = await extractNewsArticle(item);
-    // Prefer the full article page. If the publisher exposes a substantial article body in RSS,
-    // use it as a fallback; short teasers remain strictly rejected.
-    const summary = article.summary || summarizeRssFallback(item.description, item.title);
+    // Use the publisher's fresh RSS teaser immediately when it is informative enough.
+    // Fetch the article page only when the RSS item has no usable summary; this avoids
+    // serial page requests delaying or starving the news publisher.
+    let summary = summarizeRssFallback(item.description, item.title);
+    let article = { summary: "", imageUrls: [...(item.imageUrls || []), item.imageUrl].filter(Boolean) };
+    if (!summary) {
+      article = await extractNewsArticle(item);
+      summary = article.summary || "";
+    }
     if (!isFootballNews(item, summary)) {
       console.log("Skipping non-football news item", item.guid);
       continue;
