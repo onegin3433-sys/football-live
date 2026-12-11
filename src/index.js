@@ -13,7 +13,7 @@ const ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer";
 // Telegram posts intentionally contain no source URL.
 const NEWS_FEEDS = [
   "https://www.championat.com/rss/news/football/",
-  "https://www.sports.ru/rss/topnews.xml"
+  "https://www.sport-express.ru/services/materials/news/football/se/"
 ];
 function decodeXml(value) {
   return String(value || "")
@@ -270,6 +270,14 @@ async function diagnoseFootballNews(env) {
   return { checkedAt: new Date().toISOString(), feeds, db };
 }
 async function publishFootballNews(env) {
+  // Quiet hours are Moscow time: do not publish from 02:00 inclusive to 07:00 exclusive.
+  const moscowHour = Number(new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Moscow", hour: "2-digit", hourCycle: "h23"
+  }).format(new Date()));
+  if (moscowHour >= 2 && moscowHour < 7) {
+    return { published: 0, reason: "quiet_hours_moscow_02_07" };
+  }
+
   const latest = await env.DB.prepare("SELECT published_at FROM news_posts ORDER BY published_at DESC LIMIT 1").first();
   if (latest && Date.now() - Date.parse(latest.published_at) < 15 * 60 * 1000) {
     return { published: 0, reason: "minimum_news_interval" };
