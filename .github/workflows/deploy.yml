@@ -124,4 +124,4 @@ jobs:
           sleep 30
           RESPONSE=$(curl --fail-with-body --silent --show-error "https://football-live.onegin343.workers.dev/news-diagnostics")
           echo "$RESPONSE"
-          node -e 'const d=JSON.parse(process.argv[1]); if (!d.poller?.running) { console.error("Poller is not running after startup"); process.exit(1); } console.log("Poller confirmed running; last news result:", JSON.stringify(d.poller.lastNewsResult));' "$RESPONSE"
+          node -e 'const d=JSON.parse(process.argv[1]); if (!d.poller?.running) { console.error("Match poller is not running after startup"); process.exit(1); } if (!d.newsPoller?.running) { console.error("Independent news poller is not running after startup"); process.exit(1); } console.log("Both pollers confirmed running; last news result:", JSON.stringify(d.newsPoller.lastNewsResult));' "$RESPONSE"
