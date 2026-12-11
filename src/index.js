@@ -369,28 +369,35 @@ async function diagnoseFootballNews(env) {
     feeds, db, selection
   };
 }
-async function sendFullNewsText(env, text) {
-  // Telegram limits each message to 4096 characters. Split at word boundaries
-  // so the complete article is delivered across consecutive messages.
-  const source = String(text || "").replace(/\s+/g, " ").trim();
-  const chunks = [];
-  let remaining = source;
-  while (remaining.length) {
-    if (remaining.length <= 3800) {
-      chunks.push(remaining);
-      break;
-    }
-    let cut = remaining.lastIndexOf(" ", 3800);
-    if (cut < 2500) cut = 3800;
-    chunks.push(remaining.slice(0, cut).trim());
-    remaining = remaining.slice(cut).trim();
+function buildSinglePostCaption(title, articleText, hashtags) {
+  const cleanTitle = String(title || "").replace(/\\s+/g, " ").trim();
+  const cleanBody = String(articleText || "").replace(/\\s+/g, " ").trim();
+  const footer = '<i><a href="https://t.me/LiveScoreFB">FOOTBALL LIVE</a></i>';
+  const safeTitle = cleanTitle.slice(0, 180);
+  const titleHtml = "<b>" + escapeHtml(safeTitle) + "</b>";
+  const tagsHtml = escapeHtml(hashtags || "");
+  const sentences = cleanBody.match(/[^.!?]+[.!?]+(?:["»”)]*)|[^.!?]+$/g) || [cleanBody];
+  const chosen = [];
+  for (const sentence of sentences) {
+    const candidate = [...chosen, sentence.trim()].filter(Boolean).join(" ");
+    const caption = [titleHtml, "", escapeHtml(candidate), "", tagsHtml, "", footer].join("\\n");
+    if (caption.length > 1000) break;
+    chosen.push(sentence.trim());
   }
-  const ids = [];
-  for (const chunk of chunks) {
-    const id = await telegram(env, escapeHtml(chunk));
-    if (id) ids.push(id);
+  let body = chosen.join(" ");
+  if (!body) {
+    const fixed = [titleHtml, "", "", tagsHtml, "", footer].join("\\n");
+    const room = Math.max(0, 1000 - fixed.length - 3);
+    body = cleanBody.slice(0, room).trim();
+  } else if (body.length < cleanBody.length) {
+    body = body.replace(/[\\s.,;:!?-]+$/, "") + "…";
   }
-  return ids;
+  let caption = [titleHtml, "", escapeHtml(body), "", tagsHtml, "", footer].join("\\n");
+  while (caption.length > 1024 && body.length) {
+    body = body.slice(0, Math.max(0, body.length - (caption.length - 1000))).trimEnd();
+    caption = [titleHtml, "", escapeHtml(body), "", tagsHtml, "", footer].join("\\n");
+  }
+  return caption;
 }
 
 async function publishFootballNews(env) {
@@ -465,36 +472,25 @@ async function publishFootballNews(env) {
       console.log("Skipping incomplete article; full text could not be extracted", JSON.stringify({ guid: item.guid, title: item.title, rssChars: (item.description || "").length, publishedAt: item.publishedAt }));
       continue;
     }
-    const caption = [
-      "<b>" + escapeHtml(item.title) + "</b>",
-      "",
-      escapeHtml(footballNewsHashtags(item, summary)),
-      "",
-      '<i><a href="https://t.me/LiveScoreFB">FOOTBALL LIVE</a></i>'
-    ].join("\n");
+    const caption = buildSinglePostCaption(item.title, summary, footballNewsHashtags(item, summary));
     let messageId;
     const imageUrls = article.imageUrls || [];
     let photoSent = false;
-    // Photo is mandatory. The complete article body is sent in separate Telegram
-    // messages to avoid the 1024-character photo-caption limit.
-    if (caption.length <= 950) {
-      for (const imageUrl of imageUrls) {
-        try {
-          messageId = await telegramPhoto(env, imageUrl, caption);
-          photoSent = true;
-          console.log("Football news photo published", { guid: item.guid, imageHost: new URL(imageUrl).hostname });
-          break;
-        } catch (photoError) {
-          console.error("Football news image candidate failed", { guid: item.guid, imageUrl, error: photoError.message });
-        }
+    // One news item is exactly one Telegram post: photo plus a compact article caption.
+    for (const imageUrl of imageUrls) {
+      try {
+        messageId = await telegramPhoto(env, imageUrl, caption);
+        photoSent = true;
+        console.log("Football news photo and full caption published", { guid: item.guid, imageHost: new URL(imageUrl).hostname, captionChars: caption.length });
+        break;
+      } catch (photoError) {
+        console.error("Football news image candidate failed", { guid: item.guid, imageUrl, error: photoError.message });
       }
     }
     if (!photoSent) {
       console.error("Skipping news item: no usable photo could be published", { guid: item.guid, candidates: imageUrls.length, captionChars: caption.length });
       continue;
     }
-    const articleMessageIds = await sendFullNewsText(env, summary);
-    console.log("Full football article published", { guid: item.guid, chars: summary.length, textMessages: articleMessageIds.length });
     await env.DB.prepare(
       "INSERT OR IGNORE INTO news_posts (news_key, title, day_key, message_id, published_at) VALUES (?, ?, ?, ?, ?)"
     ).bind(item.guid, item.title, today, messageId, new Date().toISOString()).run();
