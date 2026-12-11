@@ -552,6 +552,42 @@ async function diagnoseFootballNews(env) {
     feeds, db, selection
   };
 }
+function formatFootballTextHtml(value) {
+  const text = String(value || "");
+  const patterns = [
+    /Энтони\\s+Гордон|Anthony\\s+Gordon/gi,
+    /Барселон[ауыеы]|Barcelona/gi,
+    /Ньюкасл[ауыом]|Newcastle/gi,
+    /Манчестер\\s+(?:Сити|Юнайтед)|Manchester\\s+(?:City|United)/gi,
+    /Реал\\s+Мадрид|Real\\s+Madrid/gi,
+    /Атлетико\\s+Мадрид|Atletico\\s+Madrid/gi,
+    /Ливерпул[ьяею]|Liverpool/gi,
+    /Арсенал[ауыом]?|Arsenal/gi,
+    /Челси|Chelsea/gi,
+    /Тоттенх[эе]м|Tottenham/gi,
+    /ПСЖ|Paris\\s+Saint-Germain/gi,
+    /(?:АПЛ|Ла\\s*Лига|Лига\\s+чемпионов|Лига\\s+Европы|Бундеслига|Серия\\s+А|Premier\\s+League|La\\s+Liga|Champions\\s+League)/gi,
+    /(?:футболист|нападающий|полузащитник|защитник|вингер|вратарь|тренер|матч|гол|ассист|трансфер)[а-яё]*/gi
+  ];
+  const ranges = [];
+  for (const pattern of patterns) {
+    pattern.lastIndex = 0;
+    let match;
+    while ((match = pattern.exec(text))) {
+      if (!ranges.some(range => match.index < range.end && match.index + match[0].length > range.start)) {
+        ranges.push({start: match.index, end: match.index + match[0].length});
+      }
+    }
+  }
+  ranges.sort((a, b) => a.start - b.start);
+  let html = "", cursor = 0;
+  for (const range of ranges) {
+    html += escapeHtml(text.slice(cursor, range.start));
+    html += "<b>" + escapeHtml(text.slice(range.start, range.end)) + "</b>";
+    cursor = range.end;
+  }
+  return html + escapeHtml(text.slice(cursor));
+}
 function buildSinglePostCaption(title, articleText, hashtags) {
   const cleanTitle = String(title || "").replace(/\s+/g, " ").trim();
   const cleanBody = String(articleText || "").replace(/\s+/g, " ").trim();
@@ -563,7 +599,7 @@ function buildSinglePostCaption(title, articleText, hashtags) {
   // Format a substantial direct quotation as Telegram's native blockquote.
   // Keep the original quotation marks and leave attribution/source text outside.
   const quoteMatch = cleanBody.match(/«[^«»]{50,}»|“[^“”]{50,}”|"[^"]{50,}"/);
-  let bodyHtml = escapeHtml(cleanBody);
+  let bodyHtml = formatFootballTextHtml(cleanBody);
   if (quoteMatch) {
     const quote = quoteMatch[0];
     const before = cleanBody.slice(0, quoteMatch.index).trim();
@@ -584,7 +620,7 @@ function buildSinglePostCaption(title, articleText, hashtags) {
     while (plain.length && caption.length > 1000) {
       plain = plain.slice(0, Math.max(0, plain.length - Math.max(20, caption.length - 1000))).trimEnd();
       const clippedQuote = plain.match(/«[^«»]{50,}»|“[^“”]{50,}”|"[^"]{50,}"/);
-      let clippedHtml = escapeHtml(plain);
+      let clippedHtml = formatFootballTextHtml(plain);
       if (clippedQuote) {
         const q = clippedQuote[0], before = plain.slice(0, clippedQuote.index).trim(), after = plain.slice(clippedQuote.index + q.length).trim();
         clippedHtml = [before ? escapeHtml(before) : "", "<blockquote>" + escapeHtml(q) + "</blockquote>", after ? escapeHtml(after) : ""].filter(Boolean).join("\n\n");
