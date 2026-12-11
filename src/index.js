@@ -133,12 +133,17 @@ function footballNewsHashtags(item, summary) {
     if (pattern.test(text) && !tags.includes(tag) && tags.length < 8) tags.push(tag);
   };
 
-  // Players and coaches mentioned in the actual story.
+  // Players, coaches and experts: use their actual names, never role labels.
   add(/\bгарри\s+кей[нн]\b|\bхэрри\s+кей[нн]\b|\bharry\s+kane\b|\bкейн\b/i, "#Кейн");
   add(/\bэрлинг\s+холанн?\b|\bхоланн?\b|\bhaaland\b/i, "#Холанн");
   add(/\bрад?амел[ья]\s+фалькао\b|\bфалькао\b|\bfalcao\b/i, "#Фалькао");
+  add(/серге[йяею]\s+балахнин[а-я]*/i, "#СергейБалахнин");
+  add(/максим[а-я]*\s+глушенков[а-я]*/i, "#МаксимГлушенков");
 
   // Clubs and national teams.
+  add(/зенит[а-я]*/i, "#Зенит");
+  add(/балтик[а-я]*/i, "#Балтика");
+  add(/ростов[а-я]*/i, "#Ростов");
   add(/\bбавари[яюи]\b|\bbayern\s+munich\b|\bfc\s+bayern\b/i, "#Бавария");
   add(/манчестер\s+сити|\bmanchester\s+city\b/i, "#МанчестерСити");
   add(/манчестер\s+юнайтед|манчестер\s+юн\w*|\bmanchester\s+united\b/i, "#МанчестерЮнайтед");
@@ -147,7 +152,8 @@ function footballNewsHashtags(item, summary) {
   add(/ливерпул\w*|\bliverpool\b/i, "#Ливерпуль");
   add(/арсенал\w*|\barsenal\b/i, "#Арсенал");
 
-  // Competitions, awards and story topics.
+  // Competitions, awards and specific subjects.
+  add(/рпл|российск\w*\s+премьер-лиг/i, "#РПЛ");
   add(/золот\w*\s+мяч|ballon\s+d.?or/i, "#ЗолотойМяч");
   add(/лига\s+чемпионов|champions\s+league/i, "#ЛигаЧемпионов");
   add(/лига\s+европы|europa\s+league/i, "#ЛигаЕвропы");
@@ -157,10 +163,8 @@ function footballNewsHashtags(item, summary) {
   add(/бундеслиг|bundesliga/i, "#Бундеслига");
   add(/серия\s+а|serie\s+a/i, "#СерияА");
   add(/трансфер\w*|переход\w*|подписал\w*\s+контракт/i, "#Трансферы");
-  add(/тренер\w*|назначен\w*\s+главн\w*\s+тренер/i, "#Тренер");
 
-  // Generic tag only as a fallback; avoid generic filler when specifics exist.
-  if (!tags.length) tags.push("#Футбол");
+  // No generic filler tags: if no concrete entity or competition is found, publish without hashtags.
   return tags.join(" ");
 }
 function newsDayKey(date = new Date()) {
