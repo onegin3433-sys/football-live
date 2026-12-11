@@ -111,7 +111,9 @@ function footballNewsHashtags(item, summary) {
   const title = String(item && item.title || "");
   const description = String(item && item.description || "");
   const article = String(summary || "");
-  const fullText = title + " " + description + " " + article;
+  // RSS descriptions can contain unrelated teaser/recommendation text.
+  // Build tags only from the actual headline and the summary sent to Telegram.
+  const fullText = title + " " + article;
   const titleText = title.toLowerCase();
   const allText = fullText.toLowerCase();
   const tags = [];
@@ -156,7 +158,7 @@ function footballNewsHashtags(item, summary) {
 
   // Clubs: aliases cover Russian inflections, common short names and English names.
   const clubs = [
-    [/комо|como\s+(?:1907|calcio)|\bcomo\b/i, "#Комо"],
+    [/(^|[^а-яё])комо(?=$|[^а-яё])|como\s+(?:1907|calcio)|\bcomo\b/i, "#Комо"],
     [/псв(?:\s+эйндховен)?|psv(?:\s+eindhoven)?/i, "#ПСВ"],
     [/наполи|неапол[ьяею]|napoli/i, "#Наполи"],
     [/манчестер\s+сити|ман\s+сити|manchester\s+city/i, "#МанчестерСити"],
@@ -244,6 +246,14 @@ function footballNewsHashtags(item, summary) {
     }
     return value;
   };
+  // A single surname at the start of a headline is a common Russian
+  // football-news format ("Сенников назвал...", "Карпин объяснил...").
+  const leadingSurname = title.match(/^([А-ЯЁ][а-яё-]{2,})\s+(?=(?:назвал|назвала|назвали|рассказал|рассказала|заявил|заявила|объяснил|объяснила|считает|оценил|прокомментировал|высказался|ответил|сообщил|подтвердил|раскрыл|предупредил)\b)/i);
+  if (leadingSurname && tags.length < 8 && !excluded.has(leadingSurname[1].toLowerCase())) {
+    const tag = "#" + normalize(leadingSurname[1]);
+    if (!seen.has(tag.toLowerCase())) { tags.push(tag); seen.add(tag.toLowerCase()); }
+  }
+
   const pair = /([А-ЯЁ][а-яё-]{2,})\s+([А-ЯЁ][а-яё-]{2,})/g;
   let match;
   while ((match = pair.exec(title)) && tags.length < 8) {
