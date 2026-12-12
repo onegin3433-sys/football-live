@@ -238,3 +238,5 @@ jobs:
 # Recheck prediction preview after crest and consistency safeguards.
 
 # Re-run the no-publish validation after fixing regex escaping.
+
+# Verify deterministic market-aligned explanation before publishing.
