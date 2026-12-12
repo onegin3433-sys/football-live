@@ -158,6 +158,7 @@ function footballNewsHashtags(item, summary) {
     [/ю[рр]ген\s+клопп|клопп|jurgen\s+klopp/i, "#Клопп"],
     [/маттео\s+моретто|моретто|matteo\s+moretto/i, "#Моретто"],
     [/энтони\s+гордон|гордон[ауеом]?|anthony\s+gordon/i, "#ЭнтониГордон"]
+    [/константин\s+генич|генич|konstantin\s+genich|genich/i, "#генич"]
   ];
   // Determine the story's protagonist before collecting secondary tags.
   // Priority: a person explicitly named in the headline; otherwise the named
@@ -220,7 +221,9 @@ function footballNewsHashtags(item, summary) {
     [/псв(?:\s+эйндховен)?|psv(?:\s+eindhoven)?/i, "#ПСВ"],
     [/наполи|неапол[ьяею]|napoli/i, "#Наполи"],
     [/манчестер\s+сити|ман\s+сити|manchester\s+city/i, "#МанчестерСити"],
-    [/манчестер\s+юнайтед|ман\s+юнайтед|manchester\s+united/i, "#МанчестерЮнайтед"],
+    [/(^|[^а-яё])реал(?:а|у|ом|е)?(?:\s+мадрид)?(?=$|[^а-яё])|real\s+madrid/i, "#Реал"],
+    [/вильярреал[аеуыом]?|villarreal/i, "#вильяреал"],
+    [/райо\s+вальекано|райо|rayo\s+vallecano/i, "#райовальекано"],
     [/реал(?:а|у|ом|е)?(?:\s+мадрид)?|real\s+madrid/i, "#Реал"],
     [/барселон[ауы]|barcelona/i, "#Барселона"],
     [/атлетико\s+мадрид|атлетико|atletico\s+madrid/i, "#Атлетико"],
