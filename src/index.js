@@ -1176,7 +1176,7 @@ async function publishSchedule(env, storage = null) {
   const intro = header.join("\n");
   const blocks = fixtures.map(match => {
     const liveLabel = match.state === "in" ? " 🔴 LIVE" : "";
-    return [competitionLabel(match.league), "🕒 " + timeFmt.format(match.kickoff) + " · МСК" + liveLabel, teamLabel(match.home) + " — " + teamLabel(match.away)].join("\n");
+    return [competitionLabel(match.league), "🕒 " + timeFmt.format(new Date(match.kickoff)) + " · МСК" + liveLabel, teamLabel(match.home) + " — " + teamLabel(match.away)].join("\n");
   });
   const messages = [];
   let current = intro;
