@@ -21,8 +21,8 @@ const NEWS_FEEDS = [
   "https://www.championat.com/rss/news/football/",
   "https://www.sport-express.ru/services/materials/news/football/se/",
   "https://www.euro-football.ru/feed",
-  // Additional football-focused sources to widen coverage and provide alternatives.
-  "https://news.sportbox.ru/taxonomy/term/118/0/feed",
+  // Additional football-focused sources plus RIA Sport, whose RSS carries editorial images.
+  "https://ria.ru/export/sport/rss2/index.xml?page_type=google_newsstand",
   "https://www.sports.ru/rss/rubric.xml?s=208"
 ];
 function decodeXml(value) {
