@@ -677,6 +677,16 @@ function predictionMarketOptions(event) {
   return options;
 }
 
+function parsePredictionModelOutput(result) {
+  let value = result && (result.response ?? result.output_text ?? result.result ?? result);
+  if (typeof value === "string") {
+    const cleaned = value.trim().replace(/^\u0060\u0060\u0060(?:json)?/i, "").replace(/\u0060\u0060\u0060$/i, "").trim();
+    return JSON.parse(cleaned);
+  }
+  if (value && typeof value === "object") return value;
+  throw new Error("AI returned an empty or unsupported response");
+}
+
 async function buildPredictionAnalysis(env) {
   if (!env.AI || !env.ODDS_API_KEY) throw new Error("Workers AI or ODDS_API_KEY is not configured");
   const sports = await oddsApiJson(env, "/sports/?all=true");
@@ -711,7 +721,7 @@ async function buildPredictionAnalysis(env) {
     ],
     temperature: 0.1, max_tokens: 300, response_format: { type: "json_object" }
   });
-  const matchChoice = JSON.parse(matchAi.response || "{}");
+  const matchChoice = parsePredictionModelOutput(matchAi);
   const selected = candidates.find(e => e.id === matchChoice.eventId);
   if (!selected) throw new Error("AI returned an unknown match id; prediction safely aborted");
 
@@ -726,7 +736,7 @@ async function buildPredictionAnalysis(env) {
     ],
     temperature: 0.1, max_tokens: 500, response_format: { type: "json_object" }
   });
-  const pick = JSON.parse(marketAi.response || "{}");
+  const pick = parsePredictionModelOutput(marketAi);
   if (pick.publish !== true || !Number.isInteger(pick.optionIndex) || !fullOptions[pick.optionIndex]) {
     return { available: false, reason: "ai_did_not_find_a_defensible_pick", selectedMatch: { home: selected.home_team, away: selected.away_team, league: selected.leagueLabel, kickoff: selected.commence_time } };
   }
