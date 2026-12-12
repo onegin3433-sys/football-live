@@ -379,6 +379,8 @@ function footballNewsHashtags(item, summary) {
     [/локомотив[аеуы]?|lokomotiv/i, "#Локомотив"],
     [/ростов[аеуы]?|fc\s+rostov/i, "#Ростов"],
     [/балтик[аеуы]?|baltika/i, "#Балтика"]
+    [/алавес[аеуыом]?|deportivo\s+alaves|alaves/i, "#Алавес"],
+    [/левант[еауы]?|levante/i, "#Леванте"]
   ];
   for (const [pattern, tag] of clubs) add(pattern, tag);
 
@@ -386,6 +388,7 @@ function footballNewsHashtags(item, summary) {
   // This is useful when the article discusses adaptation or transfers without
   // spelling out the competition name.
   if (/барселон[ауы]|barcelona/i.test(allText)) add(/барселон[ауы]|barcelona/i, "#ЛаЛига");
+  if (/алавес[аеуыом]?|deportivo\s+alaves|alaves|левант[еауы]?|levante|вильярреал[аеуыом]?|villarreal|райо\s+вальекано|rayo\s+vallecano/i.test(allText)) add(/алавес[аеуыом]?|deportivo\s+alaves|alaves|левант[еауы]?|levante|вильярреал[аеуыом]?|villarreal|райо\s+вальекано|rayo\s+vallecano/i, "#ЛаЛига");
   if (/ньюкасл[ауыом]?|newcastle/i.test(allText)) add(/ньюкасл[ауыом]?|newcastle/i, "#АПЛ");
 
   // Competitions and national teams.
