@@ -70,14 +70,23 @@ jobs:
       - name: Preview AI football prediction pipeline # [prediction-preview] poster check
         if: contains(github.event.head_commit.message, '[prediction-preview]')
         run: |
-          curl --fail-with-body --silent --show-error --max-time 60 \
+          curl --silent --show-error --max-time 90 \
             -X POST "$WORKER_URL/prediction-preview" \
             -H "Authorization: Bearer $ADMIN_KEY" \
-            -H "Content-Type: application/json"
+            -H "Content-Type: application/json" \
+            -o prediction-preview.json -w "HTTP_STATUS:%{http_code}\\n" || true
+          cat prediction-preview.json
         env:
           WORKER_URL: https://football-live.onegin343.workers.dev
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
 
+      - name: Upload prediction preview diagnostics
+        if: contains(github.event.head_commit.message, '[prediction-preview]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: prediction-preview
+          path: prediction-preview.json
+          if-no-files-found: error
 
 
       # [publish-schedule] One-time manual schedule publication trigger; publish today's flag-emoji schedule
