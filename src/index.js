@@ -700,28 +700,28 @@ function normalizePredictionTeamName(value) {
   };
   return aliases[name] || name.replace(/^(fc|afc|cf)/, "").replace(/(fc|afc|cf)$/, "");
 }
-async function getPredictionTeamForm(leagueId, teamId) {
-  try {
-    const data = await getJson(ESPN + "/" + leagueId + "/teams/" + encodeURIComponent(teamId) + "/schedule");
-    const events = (data.events || []).filter(event => {
-      const competition = event.competitions && event.competitions[0];
-      const state = event.status?.type?.state || competition?.status?.type?.state;
-      return state === "post" && Array.isArray(event.competitions) && competition?.competitors?.length >= 2;
-    }).sort((a,b) => Date.parse(b.date || b.competitions?.[0]?.date || 0) - Date.parse(a.date || a.competitions?.[0]?.date || 0)).slice(0,5);
-    return events.map(event => {
-      const competitors = event.competitions[0].competitors;
-      const self = competitors.find(item => String(item.id) === String(teamId) || String(item.team?.id) === String(teamId));
-      const opponent = competitors.find(item => item !== self);
-      if (!self || !opponent) return null;
-      const scored = Number(self.score), conceded = Number(opponent.score);
-      if (!Number.isFinite(scored) || !Number.isFinite(conceded)) return null;
-      return { result: scored > conceded ? "W" : scored < conceded ? "L" : "D", scored, conceded, opponent: opponent.team?.displayName || opponent.team?.name || "Opponent", date: event.date || null };
-    }).filter(Boolean);
-  } catch (error) {
-    console.error("Prediction recent form unavailable", leagueId, teamId, error.message);
-    return [];
+function getPredictionTeamFormFromEvents(events, teamId) {
+  const games = [];
+  for (const event of events || []) {
+    const competition = event.competitions && event.competitions[0];
+    const state = event.status?.type?.state || competition?.status?.type?.state;
+    const competitors = competition?.competitors || [];
+    if (state !== "post" || competitors.length < 2) continue;
+    const self = competitors.find(item => String(item.id || item.team?.id) === String(teamId));
+    const opponent = competitors.find(item => item !== self);
+    if (!self || !opponent) continue;
+    const scored = Number(self.score), conceded = Number(opponent.score);
+    if (!Number.isFinite(scored) || !Number.isFinite(conceded)) continue;
+    games.push({
+      result: scored > conceded ? "W" : scored < conceded ? "L" : "D",
+      scored, conceded,
+      opponent: opponent.team?.displayName || opponent.team?.name || "Opponent",
+      date: event.date || competition.date || null
+    });
   }
+  return games.sort((a,b) => Date.parse(b.date || 0) - Date.parse(a.date || 0)).slice(0,5);
 }
+
 async function getPredictionFeaturedPlayer(leagueId, teamId) {
   try {
     const data = await getJson(ESPN + "/" + leagueId + "/teams/" + encodeURIComponent(teamId) + "/roster");
@@ -777,9 +777,16 @@ async function getPredictionMatchContext(league, selected) {
     const home = competitors.find(c => [c.team?.displayName, c.team?.shortDisplayName, c.team?.name, c.team?.abbreviation].filter(Boolean).some(n => normalizePredictionTeamName(n) === homeKey));
     const away = competitors.find(c => [c.team?.displayName, c.team?.shortDisplayName, c.team?.name, c.team?.abbreviation].filter(Boolean).some(n => normalizePredictionTeamName(n) === awayKey));
     if (!home?.id || !away?.id) return { available: false, reason: "ESPN team identity unavailable", eventId: match.id };
-    const [homeForm, awayForm, homePlayer, awayPlayer] = await Promise.all([
-      getPredictionTeamForm(league.id, home.id),
-      getPredictionTeamForm(league.id, away.id),
+    const monthKeys = [...new Set([0, -1].map(offset => {
+      const month = new Date(baseDay);
+      month.setUTCMonth(month.getUTCMonth() + offset);
+      return month.toISOString().slice(0,7).replace("-", "");
+    }))];
+    const monthBoards = await Promise.all(monthKeys.map(month => getJson(ESPN + "/" + league.id + "/scoreboard?dates=" + month + "&limit=1000").catch(error => ({ events: [], fetchError: error.message }))));
+    const recentEvents = monthBoards.flatMap(board => board.events || []);
+    const homeForm = getPredictionTeamFormFromEvents(recentEvents, home.id);
+    const awayForm = getPredictionTeamFormFromEvents(recentEvents, away.id);
+    const [homePlayer, awayPlayer] = await Promise.all([
       getPredictionFeaturedPlayer(league.id, home.id),
       getPredictionFeaturedPlayer(league.id, away.id)
     ]);
