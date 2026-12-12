@@ -931,36 +931,58 @@ async function buildPredictionPoster(analysis) {
     fetchPosterPlayerImage({ headshot: teamLogos.away }),
     loadProFootballMontserratFont()
   ]);
-  const homePortrait = (await Image.decode(homeBytes)).resize(190, 190);
-  const awayPortrait = (await Image.decode(awayBytes)).resize(190, 190);
+  const homeCrest = (await Image.decode(homeBytes)).resize(168, 168);
+  const awayCrest = (await Image.decode(awayBytes)).resize(168, 168);
   const canvas = new Image(960, 540);
   canvas.fill(0x081321ff);
-  canvas.drawBox(0, 0, 960, 540, 0x081321ff);
   canvas.drawBox(0, 0, 960, 8, 0xd71920ff);
-  canvas.drawCircle(480, 250, 360, 0x14283aff);
-  canvas.drawCircle(480, 250, 260, 0x0d1a2aff);
-  canvas.drawBox(0, 420, 960, 120, 0x03070de8);
+  canvas.drawCircle(480, 252, 370, 0x14283aff);
+  canvas.drawCircle(480, 252, 270, 0x0d1a2aff);
+  canvas.drawBox(0, 414, 960, 126, 0x03070de8);
+
   const title = await Image.renderText(font, 36, "ПРОГНОЗ ДНЯ", 0xffffffff);
-  canvas.composite(title, Math.round((960-title.width)/2), 24);
+  canvas.composite(title, Math.round((960-title.width)/2), 20);
   const league = await Image.renderText(font, 18, analysis.selectedMatch.league.toUpperCase(), 0xd71920ff);
-  canvas.composite(league, Math.round((960-league.width)/2), 72);
-  canvas.composite(homePortrait, 85, 155);
-  canvas.composite(awayPortrait, 685, 155);
+  canvas.composite(league, Math.round((960-league.width)/2), 68);
+
+  // Club crests are displayed at equal size on contrasting circular backplates.
+  canvas.drawCircle(170, 224, 100, 0x263b50ff);
+  canvas.drawCircle(790, 224, 100, 0x263b50ff);
+  canvas.drawCircle(170, 224, 91, 0xffffffff);
+  canvas.drawCircle(790, 224, 91, 0xffffffff);
+  canvas.composite(homeCrest, 86, 140);
+  canvas.composite(awayCrest, 706, 140);
+
   const homeLabel = await Image.renderText(font, 20, analysis.selectedMatch.home, 0xffffffff);
   const awayLabel = await Image.renderText(font, 20, analysis.selectedMatch.away, 0xffffffff);
-  canvas.composite(homeLabel, 55 + Math.round((250-homeLabel.width)/2), 386);
-  canvas.composite(awayLabel, 655 + Math.round((250-awayLabel.width)/2), 386);
-  const vs = await Image.renderText(font, 44, "VS", 0xd71920ff);
-  canvas.composite(vs, Math.round((960-vs.width)/2), 220);
-  const match = await Image.renderText(font, 27, analysis.selectedMatch.home + " — " + analysis.selectedMatch.away, 0xffffffff);
-  canvas.composite(match, Math.round((960-match.width)/2), 435);
+  canvas.composite(homeLabel, Math.round(170-homeLabel.width/2), 330);
+  canvas.composite(awayLabel, Math.round(790-awayLabel.width/2), 330);
+
+  const vs = await Image.renderText(font, 42, "VS", 0xd71920ff);
+  canvas.composite(vs, Math.round((960-vs.width)/2), 170);
+
+  const kickoff = new Date(analysis.selectedMatch.kickoff);
+  if (!Number.isFinite(kickoff.getTime())) throw new Error("Match kickoff time is invalid");
+  const kickoffParts = new Intl.DateTimeFormat("ru-RU", {
+    timeZone: "Europe/Moscow", day: "2-digit", month: "long",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  }).formatToParts(kickoff);
+  const part = type => kickoffParts.find(item => item.type === type)?.value || "";
+  const dateText = part("day") + " " + part("month").toUpperCase();
+  const timeText = part("hour") + ":" + part("minute") + " МСК";
+  canvas.drawBox(350, 240, 260, 74, 0x1b3045ff);
+  const date = await Image.renderText(font, 15, dateText, 0xbfc9d5ff);
+  const time = await Image.renderText(font, 30, timeText, 0xffffffff);
+  canvas.composite(date, Math.round((960-date.width)/2), 247);
+  canvas.composite(time, Math.round((960-time.width)/2), 269);
+
   const marketText = predictionMarketLabel(analysis.prediction) + " · КФ " + Number(analysis.prediction.odds).toFixed(2);
   const market = await Image.renderText(font, 25, marketText, 0xffffffff);
-  canvas.drawBox(110, 475, 740, 48, 0xd71920ff);
-  canvas.composite(market, Math.round((960-market.width)/2), 483);
+  canvas.drawBox(110, 430, 740, 52, 0xd71920ff);
+  canvas.composite(market, Math.round((960-market.width)/2), 441);
   const brand = await Image.renderText(font, 14, "PRO ФУТБОЛ", 0xbfc9d5ff);
-  canvas.composite(brand, Math.round((960-brand.width)/2), 524);
-  return await canvas.encodeJPEG({ quality: 88 });
+  canvas.composite(brand, Math.round((960-brand.width)/2), 504);
+  return await canvas.encodeJPEG({ quality: 90 });
 }
 function buildPredictionCaption(analysis) {
   const match = analysis.selectedMatch;
