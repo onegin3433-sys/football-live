@@ -411,6 +411,7 @@ function footballNewsHashtags(item, summary) {
 
   // News subject/event tags; include only when the story actually concerns it.
   const topics = [
+    [/товарищеск\\w*\\s+матч|friendly\\s+match/i, "#ТоварищескийМатч"],
     [/\bтрансфер\w*|переход\w*|перейд[её]т|переговор\w*|аренд\w*|продаж\w*|продан\w*|купил\w*|приобр[её]л\w*|подписан\w*|подписал\w*\s+контракт/i, "#Трансфер"],
     [/травм\w*|поврежден\w*|восстановлени\w*|операци\w*/i, "#Травмы"],
     [/дисквалификац\w*|красн\w*\s+карточк\w*/i, "#Дисквалификация"],
