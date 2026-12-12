@@ -694,7 +694,8 @@ async function diagnoseFootballNews(env) {
         summaryChars: summary.length,
         football,
         alreadyPublished: !!exists,
-        priority: footballNewsPriority(item),\n        importance: footballNewsImportance(item)
+        priority: footballNewsPriority(item),
+        importance: footballNewsImportance(item)
       });
     }
   } catch (error) {
