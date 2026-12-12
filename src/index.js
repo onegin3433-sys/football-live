@@ -882,10 +882,22 @@ async function buildPredictionAnalysis(env) {
   }
   const alternatives = fullOptions.filter(o => o.market === chosen.market && o.outcome === chosen.outcome && o.point === chosen.point);
   const best = alternatives.sort((a,b) => b.price-a.price)[0] || chosen;
+  let verifiedExplanation = String(pick.explanation || "").trim();
+  if (best.market === "totals") {
+    const homeGames = matchContext.home.recent || [];
+    const awayGames = matchContext.away.recent || [];
+    const homeAvg = homeGames.reduce((sum, game) => sum + Number(game.scored || 0) + Number(game.conceded || 0), 0) / homeGames.length;
+    const awayAvg = awayGames.reduce((sum, game) => sum + Number(game.scored || 0) + Number(game.conceded || 0), 0) / awayGames.length;
+    const formLine = "В последних " + homeGames.length + " матчах " + selected.home_team + " средняя результативность матчей составила " + homeAvg.toFixed(2) + " гола, у " + selected.away_team + " — " + awayAvg.toFixed(2) + " гола (забитые и пропущенные мячи по данным ESPN).";
+    const marketLine = best.outcome === "Under"
+      ? "Выбран ТМ " + best.point + ": ставка предполагает, что общий тотал этой встречи останется ниже указанной отметки. Главный риск — ранний гол и открытая игра."
+      : "Выбран ТБ " + best.point + ": ставка предполагает, что общий тотал этой встречи превысит указанную отметку. Главный риск — низкая реализация моментов.";
+    verifiedExplanation = formLine + " " + marketLine;
+  }
   return {
     available: true,
     selectedMatch: { id: selected.id, league: selected.leagueLabel, home: selected.home_team, away: selected.away_team, kickoff: selected.commence_time, selectionReason: matchChoice.reason },
-    prediction: { market: best.market, outcome: best.outcome, point: best.point, odds: best.price, checkedAt: best.updatedAt, confidence: pick.confidence, explanation: pick.explanation, caveat: pick.caveat },
+    prediction: { market: best.market, outcome: best.outcome, point: best.point, odds: best.price, checkedAt: best.updatedAt, confidence: pick.confidence, explanation: verifiedExplanation, caveat: pick.caveat },
     teamLogos: matchContext.teamLogos,
     source: "The Odds API", bookmakersCompared: alternatives.length,
     note: "AI analysis is based on available market prices only; no unsupported form or head-to-head statistics are asserted."
