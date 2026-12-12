@@ -910,6 +910,29 @@ async function buildPredictionAnalysis(env) {
       : name === selected.away_team.toLowerCase() ? (awayWins+homeLosses)/2 : 0;
     historicalSupport = { empirical };
     if (empirical < 0.58) supportReason = "recent_results_do_not_support_selected_match_outcome";
+    if (!supportReason) {
+      const byBook = new Map();
+      for (const option of fullOptions.filter(o=>o.market==="h2h")) {
+        if (!byBook.has(option.bookmaker)) byBook.set(option.bookmaker,{});
+        byBook.get(option.bookmaker)[String(option.outcome).toLowerCase()] = Number(option.price);
+      }
+      const implied = [];
+      for (const prices of byBook.values()) {
+        const values = Object.values(prices).filter(v=>v>1);
+        const selectedPrice = prices[name];
+        if (selectedPrice > 1 && values.length >= 3) {
+          const sum = values.reduce((a,v)=>a+1/v,0);
+          implied.push((1/selectedPrice)/sum);
+        }
+      }
+      if (implied.length < 2) supportReason = "insufficient_bookmaker_consensus_for_outcome_value_check";
+      else {
+        const marketProbability=implied.reduce((a,b)=>a+b,0)/implied.length;
+        historicalSupport.marketProbability=marketProbability;
+        historicalSupport.estimatedEdge=empirical-marketProbability;
+        if (historicalSupport.estimatedEdge < 0.06) supportReason="no_clear_edge_over_bookmaker_consensus";
+      }
+    }
   } else {
     supportReason = "market_not_supported_by_validation_rules";
   }
@@ -942,8 +965,10 @@ async function buildPredictionAnalysis(env) {
   if (best.market === "totals") {
     const formLine = "В последних пяти матчах средний тотал был " + selected.home_team + " — " + homeAvg.toFixed(2) + ", " + selected.away_team + " — " + awayAvg.toFixed(2) + ".";
     const rateLine = "Выбранный исход проходил в " + Math.round(historicalSupport.combinedRate*100) + "% этих десяти командных матчей.";
-    const marketLine = "Это историческая тенденция, а не вероятность именно этой встречи; ключевой риск — отличие состава и сценария матча.";
-    verifiedExplanation = formLine + " " + rateLine + " " + marketLine;
+    const edgeLine = "Средняя вероятность по букмекерским котировкам без маржи — " + Math.round(historicalSupport.marketProbability*100) + "%; историческое преимущество выборки — " + Math.round(historicalSupport.estimatedEdge*100) + " п.п.";
+    verifiedExplanation = formLine + " " + rateLine + " " + edgeLine + " Это историческая тенденция, а не вероятность именно этой встречи.";
+  } else if (best.market === "h2h") {
+    verifiedExplanation = "В последних пяти матчах " + selected.home_team + " победы составили " + Math.round(homeGames.filter(g=>g.result==="W").length/homeGames.length*100) + "%; у " + selected.away_team + " поражения составили " + Math.round(awayGames.filter(g=>g.result==="L").length/awayGames.length*100) + "%. Историческая частота выбранного исхода в сопоставленной выборке — " + Math.round(historicalSupport.empirical*100) + "%. Средняя вероятность рынка без маржи — " + Math.round(historicalSupport.marketProbability*100) + "%.";
   }
   return {
     available: true,
