@@ -256,3 +256,5 @@ jobs:
 # Publish verified daily forecast to Telegram [publish-prediction]
 
 # Trigger the explicitly requested revised prediction publication [republish-prediction]
+
+# Retry the corrected revised-prediction route [republish-prediction]
