@@ -703,7 +703,7 @@ async function diagnoseFootballNews(env) {
   }
   return {
     checkedAt: new Date().toISOString(),
-    policy: { dailyLimit: 30, requirePhoto: true, requireFullArticle: true, maxAgeHours: 12, minimumIntervalMinutes: 15 },
+    policy: { dailyLimit: null, requirePhoto: true, requireFullArticle: true, maxAgeHours: 12, minimumIntervalMinutes: 20 },
     feeds, db, selection
   };
 }
@@ -780,11 +780,8 @@ async function publishFootballNews(env) {
   }
 
   const latest = await env.DB.prepare("SELECT published_at FROM news_posts ORDER BY published_at DESC LIMIT 1").first();
-  const cooldownActive = !!(latest && Date.now() - Date.parse(latest.published_at) < 15 * 60 * 1000);
+  const cooldownActive = !!(latest && Date.now() - Date.parse(latest.published_at) < 20 * 60 * 1000);
   const today = newsDayKey();
-  const count = await env.DB.prepare("SELECT COUNT(*) AS total FROM news_posts WHERE day_key = ?").bind(today).first();
-  let remaining = Math.max(0, 30 - Number(count && count.total || 0));
-  if (!remaining) return { published: 0, reason: "daily_limit" };
 
   const collected = [];
   for (const url of NEWS_FEEDS) {
@@ -811,7 +808,7 @@ async function publishFootballNews(env) {
       return true;
     });
 
-  // Every post, including urgent breaking news, respects the same 15-minute
+  // Every post, including urgent breaking news, respects the same 20-minute
   // minimum interval. This prevents a backlog of urgent stories from being
   // dumped into the channel in consecutive one-minute polling cycles.
   if (cooldownActive) {
@@ -830,7 +827,7 @@ async function publishFootballNews(env) {
     if (samples.length < 8) samples.push({ reason, title: item && item.title || "", detail: detail || "" });
   };
   for (const item of orderedCandidates) {
-    if (published >= 1) break; // Never publish more than one news item in a polling window; 15-minute minimum between posts.
+    if (published >= 1) break; // Never publish more than one news item in a polling window; 20-minute minimum between posts.
     const exists = await env.DB.prepare("SELECT news_key FROM news_posts WHERE news_key = ?").bind(item.guid).first();
     if (exists) { skips.duplicate++; continue; }
     // Always try to extract the actual article first. Short RSS teasers are not full news.
@@ -1702,7 +1699,7 @@ export class NewsPoller {
     const path = new URL(request.url).pathname;
     if (path === "/start") {
       // The alarm may check immediately, but the D1 publication timestamp
-      // always enforces the 15-minute minimum between actual Telegram posts.
+      // always enforces the 20-minute minimum between actual Telegram posts.
       await this.ctx.storage.setAlarm(Date.now() + 1000);
       return json({ ok: true, running: true, immediateCheck: true, intervalSeconds: 60 });
     }
@@ -1723,7 +1720,7 @@ export class NewsPoller {
   async alarm() {
     await this.ctx.storage.put("news-alarm-started-at", Date.now());
     try {
-      // Retry every minute when a story was not published. The 15-minute
+      // Retry every minute when a story was not published. The 20-minute
       // cooldown is enforced only by publishFootballNews after a successful
       // Telegram send has been recorded in D1; failed attempts never start it.
       try {
