@@ -72,7 +72,7 @@ function normalizeNewsKey(value) {
 function classifyNewsEvent(item, articleText = "") {
   const text = normalizeNewsKey(String(item && item.title || "") + " " + String(item && item.description || "") + " " + String(articleText || ""));
   const types = [
-    ["injury", /травм|поврежден|поврежд[её]ни|выбыл из за|пропустит из за|операци|восстановлени|поврежденн|injur|injured|injury|sidelined|ruled out|surgery|recover|fitness concern/],
+    ["injury", /травм|повредил|повредила|поврежден|поврежд[её]ни|выбыл из за|пропустит из за|операци|восстановлени|поврежденн|injur|injured|injury|sidelined|ruled out|surgery|recover|fitness concern/],
     ["transfer", /трансфер|перейдет|переходит|подписал контракт с|аренд|выкуп|transfer|signing|joins|deal agreed/],
     ["suspension", /дисквалификац|красн(?:ую|ой) карточк|отстранен|suspend|banned/],
     ["contract", /продлил контракт|новый контракт|срок соглашени|contract extension|new deal/],
@@ -148,8 +148,8 @@ function newsEventSignature(item, articleText = "") {
 async function findRecentNewsEvent(env, signature) {
   if (!signature) return null;
   return await env.DB.prepare(
-    "SELECT event_key, title, summary, published_at FROM news_event_clusters WHERE player_key = ? AND event_type = ? AND team_key = ? AND detail_key = ? AND published_at >= ? ORDER BY published_at DESC LIMIT 1"
-  ).bind(signature.player, signature.type, signature.team || "unknown-team", signature.detail, new Date(Date.now() - 72 * 60 * 60 * 1000).toISOString()).first();
+    "SELECT event_key, title, summary, published_at FROM news_event_clusters WHERE player_key = ? AND event_type = ? AND (team_key = ? OR team_key = 'unknown-team' OR ? = 'unknown-team') AND detail_key = ? AND published_at >= ? ORDER BY published_at DESC LIMIT 1"
+  ).bind(signature.player, signature.type, signature.team || "unknown-team", signature.team || "unknown-team", signature.detail, new Date(Date.now() - 72 * 60 * 60 * 1000).toISOString()).first();
 }
 function hasMeaningfulNewsUpdate(previousText, currentText) {
   const text = normalizeNewsKey(currentText);
@@ -157,7 +157,6 @@ function hasMeaningfulNewsUpdate(previousText, currentText) {
     /\b\d+\s*(?:дн\w*|недел\w*|месяц\w*|матч\w*|week\w*|day\w*|month\w*)\b/g,
     /операци\w*|хирург\w*|перелом\w*|разрыв\w*|рецидив\w*|осложнен\w*|fracture\w*|surgery|ligament|tear|recurrence/g,
     /вернется|возобновил тренировк|допущен|вне игры|пропустит|return date|back in training|ruled out/g,
-    /подтвердил|официально|officially|confirmed/g
   ];
   const oldText = normalizeNewsKey(previousText);
   return markers.some(pattern => {
