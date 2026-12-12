@@ -13,6 +13,7 @@
     { "tag": "v1", "new_sqlite_classes": ["Poller"] },
     { "tag": "v2", "new_sqlite_classes": ["NewsPoller"] }
   ],
+  "ai": { "binding": "AI" },
   "d1_databases": [
     {
       "binding": "DB",
