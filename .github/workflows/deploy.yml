@@ -54,54 +54,6 @@ jobs:
 
 
 
-      # [publish-prediction] One-time test prediction post to the Telegram channel
-      - name: Publish test prediction of the day
-        if: contains(github.event.head_commit.message, '[publish-prediction]')
-        run: |
-          node <<'NODE'
-          const caption = [
-            "⚽ <b>ПРОГНОЗ ДНЯ</b>",
-            "",
-            "🏴 АПЛ · 12 декабря · 20:30 МСК",
-            "<b>МАНЧЕСТЕР СИТИ — ЧЕЛСИ</b>",
-            "",
-            "🎯 <b>Прогноз: тотал меньше 3,5 гола</b>",
-            "📈 <b>Коэффициент: 1.80</b>",
-            "<i>Линия 1xBet на момент проверки</i>",
-            "",
-            "<b>Почему выбран этот вариант?</b>",
-            "В 7 из 10 последних очных встреч команды забили не более трёх мячей. В этой серии были и закрытые матчи, и игры с большим количеством моментов, поэтому ставка не без риска. Однако историческая статистика личных встреч поддерживает именно этот вариант.",
-            "",
-            "<b>Вердикт ИИ:</b> ТМ(3,5) выглядит наиболее интересным рынком для этого матча. Это аналитическая оценка, а не гарантия результата.",
-            "",
-            "Коэффициент может измениться до начала матча.",
-            "",
-            "#ПрогнозДня #МанчестерСити #Челси #АПЛ",
-            "",
-            "<i>FOOTBALL LIVE</i>"
-          ].join("\n");
-          const payload = {
-            chat_id: process.env.TG_CHANNEL_ID,
-            photo: "https://img.chelseafc.com/image/upload/f_auto%2Cw_1400%2Cdpr_2.0%2Cq_90/editorial/news/2026/04/07/cole-palmer-rodri-man-city-a.jpg",
-            caption,
-            parse_mode: "HTML"
-          };
-          const response = await fetch("https://api.telegram.org/bot" + process.env.TG_BOT_TOKEN + "/sendPhoto", {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify(payload)
-          });
-          const result = await response.json();
-          if (!response.ok || !result.ok || !result.result?.message_id) {
-            console.error("Telegram did not confirm prediction publication:", result);
-            process.exit(1);
-          }
-          console.log("Telegram accepted test prediction, message ID:", result.result.message_id);
-          NODE
-        env:
-          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
-          TG_CHANNEL_ID: ${{ secrets.TG_CHANNEL_ID }}
-
       # [publish-schedule] One-time manual schedule publication trigger; publish today's flag-emoji schedule
       - name: Publish one-time fixture schedule test
         if: contains(github.event.head_commit.message, '[publish-schedule]')
