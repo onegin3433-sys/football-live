@@ -1863,6 +1863,10 @@ async function poll(env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/prediction-status" && request.method === "GET") {
+      const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+      return stub.fetch("https://poller/prediction-status");
+    }
     if (url.pathname === "/prediction-preview" && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
       try { return json(await buildPredictionAnalysis(env)); }
@@ -2037,6 +2041,13 @@ export class Poller {
         return json({ ok: false, error: error.message }, 502);
       }
     }
+    if (path === "/prediction-status") {
+      return json({
+        predictionDay: await this.ctx.storage.get("daily-prediction-day") || null,
+        lastAttemptAt: await this.ctx.storage.get("last-prediction-attempt-at") || null,
+        lastResult: await this.ctx.storage.get("daily-prediction-result") || await this.ctx.storage.get("last-prediction-result") || null
+      });
+    }
     if (path === "/status") {
       const alarm = await this.ctx.storage.getAlarm();
       const intervalSeconds = await this.ctx.storage.get("poll-interval-seconds") || 20;
@@ -2064,6 +2075,20 @@ export class Poller {
       const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
       const get = type => parts.find(part => part.type === type).value;
       const moscowDay = get("year") + get("month") + get("day");
+      const predictionPublishedDay = await this.ctx.storage.get("daily-prediction-day");
+      const lastPredictionAttempt = Number(await this.ctx.storage.get("last-prediction-attempt-at") || 0);
+      const moscowHour = Number(get("hour"));
+      if (moscowHour >= 10 && moscowHour < 22 && predictionPublishedDay !== moscowDay && Date.now() - lastPredictionAttempt >= 60 * 60 * 1000) {
+        await this.ctx.storage.put("last-prediction-attempt-at", Date.now());
+        try {
+          const predictionResult = await publishDailyPrediction(this.env, this.ctx.storage);
+          await this.ctx.storage.put("last-prediction-result", { ...predictionResult, checkedAt: new Date().toISOString() });
+          console.log("Daily prediction pipeline result", predictionResult);
+        } catch (predictionError) {
+          await this.ctx.storage.put("last-prediction-result", { published: false, error: predictionError.message, checkedAt: new Date().toISOString() });
+          console.error("Daily prediction pipeline failed safely", predictionError);
+        }
+      }
       // Check saved fixtures before today's schedule can replace them.
       const resultsPost = await publishDailyResultsIfReady(this.env, this.ctx.storage);
       await this.ctx.storage.put("last-results-check", Date.now());
