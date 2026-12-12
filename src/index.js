@@ -82,7 +82,7 @@ function parseNewsFeed(xml) {
     const html=decodeXml(rawDescription+" "+rawContent);
     for(const img of html.match(/<img\b[^>]*>/gi)||[]){const ss=img.match(/\bsrcset\s*=\s*["']([^"']+)["']/i);if(ss)parseSrcset(ss[1]).forEach((u,i)=>add(u,20-i));const src=img.match(/\b(?:src|data-src|data-original)\s*=\s*["']([^"']+)["']/i);if(src)add(src[1]);}
     images.sort((a,b)=>b.score-a.score);const imageUrls=images.map(x=>x.url);
-    if(title&&guid)items.push({title,description,guid,link,imageUrl:imageUrls[0]||"",imageUrls,publishedAt:Number.isFinite(date)?date:Date.now()});
+    if(title&&guid)items.push({title,description,guid,link,imageUrl:imageUrls[0]||"",imageUrls,publishedAt:Number.isFinite(date)?date:0});
   }return items;
 }
 
@@ -629,7 +629,7 @@ async function telegramPhoto(env,photoUrl,caption) {
 
 async function diagnoseFootballNews(env) {
   const feeds = [];
-  const cutoff = Date.now() - 36 * 60 * 60 * 1000;
+  const cutoff = Date.now() - 12 * 60 * 60 * 1000;
   for (const url of NEWS_FEEDS) {
     const report = { url, ok: false, httpStatus: null, bytes: 0, items: 0, recent: 0, usableRssBodies: 0, samples: [], error: null };
     try {
@@ -703,7 +703,7 @@ async function diagnoseFootballNews(env) {
   }
   return {
     checkedAt: new Date().toISOString(),
-    policy: { dailyLimit: 30, requirePhoto: true, requireFullArticle: true, maxAgeHours: 36, minimumIntervalMinutes: 15 },
+    policy: { dailyLimit: 30, requirePhoto: true, requireFullArticle: true, maxAgeHours: 12, minimumIntervalMinutes: 15 },
     feeds, db, selection
   };
 }
@@ -798,7 +798,7 @@ async function publishFootballNews(env) {
     }
   }
 
-  const cutoff = Date.now() - 36 * 60 * 60 * 1000;
+  const cutoff = Date.now() - 12 * 60 * 60 * 1000;
   const seenTitles = new Set();
   console.log("Football news RSS items collected", collected.length);
   const candidates = collected
