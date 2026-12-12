@@ -1865,8 +1865,27 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/publish-prediction-now" && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
-      const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
-      return stub.fetch("https://poller/publish-prediction-now", { method: "POST" });
+      try {
+        const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+        const part = type => parts.find(item => item.type === type).value;
+        const dayKey = part("year") + part("month") + part("day");
+        const prior = await env.DB.prepare("SELECT status, message_id FROM prediction_posts WHERE day_key = ?").bind(dayKey).first();
+        if (prior?.status === "published") return json({ ok: true, published: false, alreadyPublished: true, messageId: prior.message_id, day: dayKey });
+        await env.DB.prepare("INSERT INTO prediction_posts (day_key, selected_match, prediction, message_id, status, created_at) VALUES (?, '', '', NULL, 'processing', ?) ON CONFLICT(day_key) DO UPDATE SET status='processing', created_at=excluded.created_at").bind(dayKey, new Date().toISOString()).run();
+        const analysis = await buildPredictionAnalysis(env);
+        if (!analysis.available) {
+          await env.DB.prepare("UPDATE prediction_posts SET status='skipped', selected_match=?, prediction=? WHERE day_key=?").bind(JSON.stringify(analysis.selectedMatch || {}), JSON.stringify({ reason: analysis.reason }), dayKey).run();
+          return json({ ok: true, published: false, reason: analysis.reason, selectedMatch: analysis.selectedMatch || null });
+        }
+        const posterBytes = await buildPredictionPoster(analysis);
+        const caption = buildPredictionCaption(analysis);
+        const messageId = await telegramPhotoBytes(env, posterBytes, caption);
+        await env.DB.prepare("UPDATE prediction_posts SET selected_match=?, prediction=?, message_id=?, status='published' WHERE day_key=?").bind(JSON.stringify(analysis.selectedMatch), JSON.stringify(analysis.prediction), messageId, dayKey).run();
+        return json({ ok: true, published: true, messageId, selectedMatch: analysis.selectedMatch, prediction: analysis.prediction });
+      } catch (error) {
+        console.error("Prediction publication failed safely", error);
+        return json({ ok: false, published: false, error: error.message }, 502);
+      }
     }
     if (url.pathname === "/prediction-status" && request.method === "GET") {
       const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
