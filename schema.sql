@@ -5,3 +5,17 @@ CREATE TABLE IF NOT EXISTS news_posts (news_key TEXT PRIMARY KEY, title TEXT NOT
 CREATE INDEX IF NOT EXISTS idx_news_posts_day ON news_posts(day_key);
 CREATE TABLE IF NOT EXISTS prediction_posts (day_key TEXT PRIMARY KEY, selected_match TEXT NOT NULL, prediction TEXT NOT NULL, message_id INTEGER, status TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_prediction_posts_status ON prediction_posts(status);
+
+-- Cross-source editorial event clustering. One real-world event is tracked independently of RSS URLs.
+CREATE TABLE IF NOT EXISTS news_event_clusters (
+  event_key TEXT PRIMARY KEY,
+  player_key TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  team_key TEXT NOT NULL,
+  detail_key TEXT NOT NULL,
+  title TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  published_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_news_event_clusters_lookup
+ON news_event_clusters(player_key, event_type, team_key, detail_key, published_at);

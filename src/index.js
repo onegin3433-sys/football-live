@@ -61,6 +61,111 @@ function decodeXml(value) {
 function cleanNewsText(value) {
   return decodeXml(value).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 }
+
+
+// Cross-source story identity: the same real-world event must not be published twice
+// merely because two outlets use different RSS IDs or paraphrased headlines.
+function normalizeNewsKey(value) {
+  return String(value || "").toLowerCase().replace(/ё/g, "е")
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
+}
+function classifyNewsEvent(item, articleText = "") {
+  const text = normalizeNewsKey(String(item && item.title || "") + " " + String(item && item.description || "") + " " + String(articleText || ""));
+  const types = [
+    ["injury", /травм|поврежден|поврежд[её]ни|выбыл из за|пропустит из за|операци|восстановлени|поврежденн|injur|injured|injury|sidelined|ruled out|surgery|recover|fitness concern/],
+    ["transfer", /трансфер|перейдет|переходит|подписал контракт с|аренд|выкуп|transfer|signing|joins|deal agreed/],
+    ["suspension", /дисквалификац|красн(?:ую|ой) карточк|отстранен|suspend|banned/],
+    ["contract", /продлил контракт|новый контракт|срок соглашени|contract extension|new deal/],
+    ["coach", /уволен|отставк|назначен главным тренером|возглавил клуб|sacked|appointed manager/],
+    ["availability", /не сыграет|вернулся в состав|готов сыграть|под вопросом|available|back in training|returns to training/]
+  ];
+  for (const [type, pattern] of types) if (pattern.test(text)) return type;
+  return "general";
+}
+function identifyNewsPlayer(item, articleText = "") {
+  const text = String(item && item.title || "") + " " + String(articleText || "");
+  const aliases = [
+    [/хулиан\s+альварес|хулиан\s+алварес|альварес|julian\s+alvarez|juli[aá]n\s+[áa]lvarez|alvarez/i, "julian-alvarez"],
+    [/килян\s+мбаппе|килиан\s+мбаппе|мбаппе|kylian\s+mbappe/i, "kylian-mbappe"],
+    [/эрлинг\s+холанд|холанд|erling\s+haaland/i, "erling-haaland"],
+    [/мохамед\s+салах|мохаммед\s+салах|салах|mohamed\s+salah/i, "mohamed-salah"],
+    [/винисиус\s+жуниор|винисиус|vinicius\s+junior/i, "vinicius-junior"],
+    [/джуд\s+беллингем|беллингем|jude\s+bellingham/i, "jude-bellingham"],
+    [/коул\s+палмер|палмер|cole\s+palmer/i, "cole-palmer"],
+    [/морган\s+роджерс|роджерс|morgan\s+rogers/i, "morgan-rogers"],
+    [/лионель\s+месси|месси|lionel\s+messi/i, "lionel-messi"],
+    [/криштиану\s+роналду|роналду|cristiano\s+ronaldo/i, "cristiano-ronaldo"],
+    [/гарри\s+кейн|харри\s+кейн|кейн|harry\s+kane/i, "harry-kane"],
+    [/роберт\s+левандовски|левандовски|robert\s+lewandowski/i, "robert-lewandowski"],
+    [/ламин\s+ямаль|ямаль|lamine\s+yamal/i, "lamine-yamal"],
+    [/флориан\s+вирц|вирц|florian\s+wirtz/i, "florian-wirtz"],
+    [/кевин\s+де\s+бр[её]йн[еэ]|де\s+бр[её]йн[еэ]|kevin\s+de\s+bruyne/i, "kevin-de-bruyne"]
+  ];
+  for (const [pattern, key] of aliases) if (pattern.test(text)) return key;
+  // Conservative fallback: require a two-part proper name in the headline.
+  const title = String(item && item.title || "");
+  const match = title.match(/\b([А-ЯЁ][а-яё-]{2,})\s+([А-ЯЁ][а-яё-]{2,})\b|\b([A-Z][a-z'-]{2,})\s+([A-Z][a-z'-]{2,})\b/);
+  if (!match) return "";
+  const candidate = (match[1] && match[2] ? match[1] + " " + match[2] : match[3] + " " + match[4]);
+  if (/^(атлетико мадрид|реал мадрид|манчестер сити|манчестер юнайтед|ливерпуль фк|челси фк|барселона фк|бавария мюнхен)$/i.test(candidate)) return "";
+  return normalizeNewsKey(candidate).replace(/ /g, "-");
+}
+function identifyNewsTeam(item, articleText = "") {
+  const text = normalizeNewsKey(String(item && item.title || "") + " " + String(item && item.description || "") + " " + String(articleText || ""));
+  const teams = [
+    ["atletico-madrid", /атлетико мадрид|атлетико|atletico madrid|atletico/],
+    ["real-madrid", /реал мадрид|real madrid/], ["barcelona", /барселон|barcelona/],
+    ["manchester-city", /манчестер сити|man city|manchester city/],
+    ["manchester-united", /манчестер юнайтед|man utd|manchester united/],
+    ["liverpool", /ливерпул|liverpool/], ["chelsea", /челси|chelsea/],
+    ["arsenal", /арсенал|arsenal/], ["tottenham", /тоттенхэм|tottenham/],
+    ["bayern-munich", /бавари|bayern munich/], ["psg", /псж|пари сен жермен|paris saint germain|\bpsg\b/],
+    ["inter", /интер милан|интер|inter milan/], ["milan", /милан|ac milan/],
+    ["juventus", /ювентус|juventus/], ["atletico", /атлетико|atletico/]
+  ];
+  for (const [key, pattern] of teams) if (pattern.test(text)) return key;
+  return "";
+}
+function newsEventSignature(item, articleText = "") {
+  const type = classifyNewsEvent(item, articleText);
+  const player = identifyNewsPlayer(item, articleText);
+  if (type === "general" || !player) return null;
+  const team = identifyNewsTeam(item, articleText);
+  const text = normalizeNewsKey(String(item && item.title || "") + " " + String(item && item.description || "") + " " + String(articleText || ""));
+  let detail = "";
+  if (type === "injury") {
+    const bodyParts = [
+      ["foot", /стоп|ступн|foot/], ["ankle", /голеностоп|лодыж|ankle/],
+      ["knee", /колен|knee/], ["hamstring", /задн(?:яя|ей) поверхност|hamstring/],
+      ["thigh", /бедр|thigh/], ["calf", /икронож|голен[ьи]|calf/],
+      ["muscle", /мышц|muscle/], ["back", /спин|back/],
+      ["shoulder", /плеч|shoulder/], ["groin", /пах|groin/]
+    ];
+    detail = bodyParts.find(([, pattern]) => pattern.test(text))?.[0] || "unspecified";
+  }
+  return { type, player, team, detail, key: [type, player, team || "unknown-team", detail].join(":") };
+}
+async function findRecentNewsEvent(env, signature) {
+  if (!signature) return null;
+  return await env.DB.prepare(
+    "SELECT event_key, title, summary, published_at FROM news_event_clusters WHERE player_key = ? AND event_type = ? AND team_key = ? AND detail_key = ? AND published_at >= ? ORDER BY published_at DESC LIMIT 1"
+  ).bind(signature.player, signature.type, signature.team || "unknown-team", signature.detail, new Date(Date.now() - 72 * 60 * 60 * 1000).toISOString()).first();
+}
+function hasMeaningfulNewsUpdate(previousText, currentText) {
+  const text = normalizeNewsKey(currentText);
+  const markers = [
+    /\b\d+\s*(?:дн\w*|недел\w*|месяц\w*|матч\w*|week\w*|day\w*|month\w*)\b/g,
+    /операци\w*|хирург\w*|перелом\w*|разрыв\w*|рецидив\w*|осложнен\w*|fracture\w*|surgery|ligament|tear|recurrence/g,
+    /вернется|возобновил тренировк|допущен|вне игры|пропустит|return date|back in training|ruled out/g,
+    /подтвердил|официально|officially|confirmed/g
+  ];
+  const oldText = normalizeNewsKey(previousText);
+  return markers.some(pattern => {
+    const oldMatches = new Set(oldText.match(pattern) || []);
+    return (text.match(pattern) || []).some(value => !oldMatches.has(value));
+  });
+}
+
 function imageUrlQuality(url) {
   const v=String(url||"").toLowerCase();
   return (/(?:large|original|full|master|hd)/.test(v)?15:0)-(/(?:thumb|thumbnail|small|preview|mini|avatar|150x|300x|320x)/.test(v)?35:0)+(/(?:w|width|resize|size)[=_/-]?(?:1200|1600|1920|2048)/.test(v)?30:0);
@@ -1373,6 +1478,16 @@ async function publishFootballNews(env) {
       skips.articleUnavailable++; note("article_text_unavailable", item, "rssChars=" + (item.description || "").length + "; extractedChars=" + String(article.summary || "").length); console.log("Skipping incomplete article; full text could not be extracted", JSON.stringify({ guid: item.guid, title: item.title, rssChars: (item.description || "").length, publishedAt: item.publishedAt }));
       continue;
     }
+    const eventSignature = newsEventSignature(item, summary);
+    if (eventSignature) {
+      const priorEvent = await findRecentNewsEvent(env, eventSignature);
+      if (priorEvent && !hasMeaningfulNewsUpdate((priorEvent.title || "") + " " + (priorEvent.summary || ""), item.title + " " + summary)) {
+        skips.duplicate++;
+        note("same_real_world_event", item, "matched " + eventSignature.key + " within 72h");
+        console.log("Skipping cross-source duplicate football event", { title: item.title, eventKey: eventSignature.key, priorTitle: priorEvent.title });
+        continue;
+      }
+    }
     let caption;
     try {
       caption = buildSinglePostCaption(item.title, summary, footballNewsHashtags(item, summary));
@@ -1411,6 +1526,11 @@ async function publishFootballNews(env) {
     await env.DB.prepare(
       "INSERT OR IGNORE INTO news_posts (news_key, title, day_key, message_id, published_at) VALUES (?, ?, ?, ?, ?)"
     ).bind(item.guid, item.title, today, messageId, new Date().toISOString()).run();
+    if (eventSignature) {
+      await env.DB.prepare(
+        "INSERT INTO news_event_clusters (event_key, player_key, event_type, team_key, detail_key, title, summary, published_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(event_key) DO UPDATE SET title=excluded.title, summary=excluded.summary, published_at=excluded.published_at"
+      ).bind(eventSignature.key, eventSignature.player, eventSignature.type, eventSignature.team || "unknown-team", eventSignature.detail, item.title, summary, new Date().toISOString()).run();
+    }
     published++;
   }
   return { published, available: candidates.length, skips, samples };
