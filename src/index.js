@@ -723,7 +723,9 @@ function buildSinglePostCaption(title, articleText, hashtags) {
   // A greedy outer match is intentional: inner quoted names must not truncate
   // the speaker's full statement into a short fragment.
   // Also recognize unquoted direct speech when attribution closes the paragraph.
-  const quoteMatch = cleanBody.match(/«[\\s\\S]{50,}»|“[\\s\\S]{50,}”|"[^"]{50,}"/);
+  // Preserve direct speech verbatim, including nested quotes and dash-delimited speech.
+  // [\s\S] intentionally spans all characters; double escaping here breaks matching.
+  const quoteMatch = cleanBody.match(/«[\s\S]{50,}»|“[\s\S]{50,}”|"[^"]{50,}"/);
   let bodyHtml = escapeHtml(cleanBody);
   let quoteParts = null;
   if (quoteMatch) {
@@ -733,19 +735,32 @@ function buildSinglePostCaption(title, articleText, hashtags) {
       after: cleanBody.slice(quoteMatch.index + quoteMatch[0].length).trim()
     };
   } else {
-    const attributionPattern = /[,;:]?\s*[—–-]\s*((?:сказал(?:а|и)?|заявил(?:а|и)?|отметил(?:а|и)?|подчеркнул(?:а|и)?|добавил(?:а|и)?|ответил(?:а|и)?|рассказал(?:а|и)?|пояснил(?:а|и)?|сообщил(?:а|и)?|признал(?:а|и)?|отметил(?:а|и)?|напомнил(?:а|и)?|объяснил(?:а|и)?|поделил(?:ся|ась|ись)|рассуждал(?:а|и)?|уточнил(?:а|и)?)\b[^.!?]{0,180}[.!?]?)\s*$/i;
-    const attribution = attributionPattern.exec(cleanBody);
-    if (attribution) {
-      const speechEnd = attribution.index;
-      const preceding = cleanBody.slice(0, speechEnd);
-      const directSpeechStart = /(?:^|[.!?]\s+)(?=(?:я\s+(?:думаю|считаю|бы|уверен|не\s+сомневаюсь)|думаю\b|считаю\b|на\s+мой\s+взгляд\b|мы\s+(?:думаем|считаем|можем|должны|хотим|не\s+сомневаемся)|у\s+нас\s+(?:есть|нет|достаточно|получилось)|нам\s+(?:нужно|надо|важно|необходимо)))/i;
-      const startMatch = directSpeechStart.exec(preceding);
-      if (startMatch) {
-        const quoteStart = startMatch.index + (startMatch[0].startsWith(".") || startMatch[0].startsWith("!") || startMatch[0].startsWith("?") ? startMatch[0].length : 0);
-        const quote = preceding.slice(quoteStart).trim().replace(/[,;:]\s*$/, ".");
-        const before = preceding.slice(0, quoteStart).trim();
-        const speakerAttribution = "— " + attribution[1].trim();
-        if (quote.length >= 40) quoteParts = { before, quote, after: speakerAttribution };
+    // Russian news often formats a full quote as: . — Speech — said the coach.
+    const dashQuotePattern = /(?:^|[.!?]\s+)[—–-]\s*([\s\S]{40,}?)\s+[—–-]\s*((?:сказал(?:а|и)?|заявил(?:а|и)?|отметил(?:а|и)?|подчеркнул(?:а|и)?|добавил(?:а|и)?|ответил(?:а|и)?|рассказал(?:а|и)?|пояснил(?:а|и)?|сообщил(?:а|и)?|признал(?:а|и)?|напомнил(?:а|и)?|объяснил(?:а|и)?|поделил(?:ся|ась|ись)|рассуждал(?:а|и)?|уточнил(?:а|и)?)\b[^.!?]{0,180}[.!?]?)\s*$/i;
+    const dashQuote = dashQuotePattern.exec(cleanBody);
+    if (dashQuote) {
+      const dashOffset = dashQuote[0].search(/[—–-]/);
+      const before = cleanBody.slice(0, dashQuote.index + dashOffset).trim();
+      quoteParts = {
+        before,
+        quote: dashQuote[1].trim(),
+        after: "— " + dashQuote[2].trim()
+      };
+    } else {
+      const attributionPattern = /[,;:]?\s*[—–-]\s*((?:сказал(?:а|и)?|заявил(?:а|и)?|отметил(?:а|и)?|подчеркнул(?:а|и)?|добавил(?:а|и)?|ответил(?:а|и)?|рассказал(?:а|и)?|пояснил(?:а|и)?|сообщил(?:а|и)?|признал(?:а|и)?|отметил(?:а|и)?|напомнил(?:а|и)?|объяснил(?:а|и)?|поделил(?:ся|ась|ись)|рассуждал(?:а|и)?|уточнил(?:а|и)?)\b[^.!?]{0,180}[.!?]?)\s*$/i;
+      const attribution = attributionPattern.exec(cleanBody);
+      if (attribution) {
+        const speechEnd = attribution.index;
+        const preceding = cleanBody.slice(0, speechEnd);
+        const directSpeechStart = /(?:^|[.!?]\s+)(?=(?:я\s+(?:думаю|считаю|бы|уверен|не\s+сомневаюсь)|думаю\b|считаю\b|на\s+мой\s+взгляд\b|мы\s+(?:думаем|считаем|можем|должны|хотим|не\s+сомневаемся)|у\s+нас\s+(?:есть|нет|достаточно|получилось)|нам\s+(?:нужно|надо|важно|необходимо)))/i;
+        const startMatch = directSpeechStart.exec(preceding);
+        if (startMatch) {
+          const quoteStart = startMatch.index + (startMatch[0].startsWith(".") || startMatch[0].startsWith("!") || startMatch[0].startsWith("?") ? startMatch[0].length : 0);
+          const quote = preceding.slice(quoteStart).trim().replace(/[,;:]\s*$/, ".");
+          const before = preceding.slice(0, quoteStart).trim();
+          const speakerAttribution = "— " + attribution[1].trim();
+          if (quote.length >= 40) quoteParts = { before, quote, after: speakerAttribution };
+        }
       }
     }
   }
