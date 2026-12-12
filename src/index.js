@@ -908,39 +908,36 @@ async function buildPredictionPoster(analysis) {
     fetchPosterPlayerImage(awayPlayer),
     loadProFootballMontserratFont()
   ]);
-  const match = analysis.selectedMatch;
-  const kickoff = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(match.kickoff)) + " МСК";
-  const market = predictionMarketLabel(analysis.prediction);
-  const homeName = xmlText(match.home), awayName = xmlText(match.away);
-  const homePlayerName = xmlText(homePlayer.name), awayPlayerName = xmlText(awayPlayer.name);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
-    <defs>
-      <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#08111f"/><stop offset=".52" stop-color="#14263a"/><stop offset="1" stop-color="#05080e"/></linearGradient>
-      <radialGradient id="glow"><stop offset="0" stop-color="#d71920" stop-opacity=".45"/><stop offset="1" stop-color="#d71920" stop-opacity="0"/></radialGradient>
-      <clipPath id="homeClip"><circle cx="285" cy="300" r="172"/></clipPath>
-      <clipPath id="awayClip"><circle cx="995" cy="300" r="172"/></clipPath>
-    </defs>
-    <rect width="1280" height="720" fill="url(#bg)"/>
-    <circle cx="270" cy="260" r="390" fill="url(#glow)"/>
-    <circle cx="1030" cy="250" r="390" fill="url(#glow)"/>
-    <path d="M0 520 Q320 420 640 520 T1280 520 V720 H0Z" fill="#03060b" opacity=".72"/>
-    <path d="M0 520 Q320 420 640 520 T1280 520" fill="none" stroke="#ffffff" stroke-opacity=".14" stroke-width="3"/>
-    <circle cx="285" cy="300" r="183" fill="none" stroke="#d71920" stroke-width="7" stroke-opacity=".95"/>
-    <circle cx="995" cy="300" r="183" fill="none" stroke="#d71920" stroke-width="7" stroke-opacity=".95"/>
-    <image href="home.png" x="113" y="128" width="344" height="344" preserveAspectRatio="xMidYMid slice" clip-path="url(#homeClip)"/>
-    <image href="away.png" x="823" y="128" width="344" height="344" preserveAspectRatio="xMidYMid slice" clip-path="url(#awayClip)"/>
-    <text x="640" y="76" text-anchor="middle" fill="#ffffff" font-family="Montserrat" font-size="38" font-weight="800" letter-spacing="4">ПРОГНОЗ ДНЯ</text>
-    <text x="640" y="126" text-anchor="middle" fill="#d71920" font-family="Montserrat" font-size="20" font-weight="700">${xmlText(match.league)} · ${xmlText(kickoff)}</text>
-    <text x="640" y="230" text-anchor="middle" fill="#ffffff" font-family="Montserrat" font-size="34" font-weight="800">VS</text>
-    <text x="285" y="520" text-anchor="middle" fill="#ffffff" font-family="Montserrat" font-size="27" font-weight="700">${homePlayerName}</text>
-    <text x="995" y="520" text-anchor="middle" fill="#ffffff" font-family="Montserrat" font-size="27" font-weight="700">${awayPlayerName}</text>
-    <text x="640" y="585" text-anchor="middle" fill="#ffffff" font-family="Montserrat" font-size="31" font-weight="800">${homeName} — ${awayName}</text>
-    <rect x="260" y="615" width="760" height="72" rx="18" fill="#d71920"/>
-    <text x="640" y="660" text-anchor="middle" fill="#ffffff" font-family="Montserrat" font-size="29" font-weight="800">${xmlText(market)} · КФ ${Number(analysis.prediction.odds).toFixed(2)}</text>
-    <text x="640" y="704" text-anchor="middle" fill="#ffffff" fill-opacity=".72" font-family="Montserrat" font-size="15" font-weight="600">PRO ФУТБОЛ</text>
-  </svg>`;
-  const image = await Image.renderSVG(svg, { fonts: [font], images: { "home.png": homeBytes, "away.png": awayBytes } });
-  return await image.encodeJPEG({ quality: 92 });
+  const homePortrait = (await Image.decode(homeBytes)).resize(250, 250).cropCircle({ fit: "cover" });
+  const awayPortrait = (await Image.decode(awayBytes)).resize(250, 250).cropCircle({ fit: "cover" });
+  const canvas = new Image(960, 540);
+  canvas.fill(0x081321ff);
+  canvas.drawBox(0, 0, 960, 540, 0x081321ff);
+  canvas.drawBox(0, 0, 960, 8, 0xd71920ff);
+  canvas.drawCircle(480, 250, 360, 0x14283aff);
+  canvas.drawCircle(480, 250, 260, 0x0d1a2aff);
+  canvas.drawBox(0, 420, 960, 120, 0x03070de8);
+  const title = await Image.renderText(font, 36, "ПРОГНОЗ ДНЯ", 0xffffffff);
+  canvas.composite(title, Math.round((960-title.width)/2), 24);
+  const league = await Image.renderText(font, 18, analysis.selectedMatch.league.toUpperCase(), 0xd71920ff);
+  canvas.composite(league, Math.round((960-league.width)/2), 72);
+  canvas.composite(homePortrait, 55, 125);
+  canvas.composite(awayPortrait, 655, 125);
+  const homeLabel = await Image.renderText(font, 20, homePlayer.name, 0xffffffff);
+  const awayLabel = await Image.renderText(font, 20, awayPlayer.name, 0xffffffff);
+  canvas.composite(homeLabel, 55 + Math.round((250-homeLabel.width)/2), 386);
+  canvas.composite(awayLabel, 655 + Math.round((250-awayLabel.width)/2), 386);
+  const vs = await Image.renderText(font, 44, "VS", 0xd71920ff);
+  canvas.composite(vs, Math.round((960-vs.width)/2), 220);
+  const match = await Image.renderText(font, 27, analysis.selectedMatch.home + " — " + analysis.selectedMatch.away, 0xffffffff);
+  canvas.composite(match, Math.round((960-match.width)/2), 435);
+  const marketText = predictionMarketLabel(analysis.prediction) + " · КФ " + Number(analysis.prediction.odds).toFixed(2);
+  const market = await Image.renderText(font, 25, marketText, 0xffffffff);
+  canvas.drawBox(110, 475, 740, 48, 0xd71920ff);
+  canvas.composite(market, Math.round((960-market.width)/2), 483);
+  const brand = await Image.renderText(font, 14, "PRO ФУТБОЛ", 0xbfc9d5ff);
+  canvas.composite(brand, Math.round((960-brand.width)/2), 524);
+  return await canvas.encodeJPEG({ quality: 88 });
 }
 function buildPredictionCaption(analysis) {
   const match = analysis.selectedMatch;
