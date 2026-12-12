@@ -684,27 +684,35 @@ async function extractNewsArticle(item) {
         }
       } catch (_) {}
     };
-    // Only accept images physically embedded in an editorial article/figure
-    // or in a clearly named article-photo/gallery container.
+    // First choice: photographs embedded in the article. Also consider ordinary
+    // content images even when the publisher uses non-standard HTML containers.
     for (const tag of html.match(/<img\b[^>]*>/gi) || []) {
       const srcset = tag.match(/\b(?:srcset|data-srcset)\s*=\s*["']([^"']+)["']/i);
       const candidates = srcset ? parseSrcset(srcset[1]) : [];
       const src = tag.match(/\b(?:data-src|data-original|src)\s*=\s*["']([^"']+)["']/i);
       if (src) candidates.unshift(src[1]);
       const pos = html.indexOf(tag);
-      const context = html.slice(Math.max(0, pos - 900), Math.min(html.length, pos + 900));
+      const context = html.slice(Math.max(0, pos - 1200), Math.min(html.length, pos + 1200));
       const editorialContainer =
         /<(?:article|figure)\b/i.test(context) ||
-        /class\s*=\s*["'][^"']*(?:article[-_ ]?(?:body|content|image|photo)|story[-_ ]?(?:body|image|photo)|news[-_ ]?(?:image|photo)|gallery|material[-_ ]?(?:image|photo)|content__image)[^"']*["']/i.test(context);
-      const excluded = /(?:logo|avatar|icon|sprite|banner|advert|promo|social|share|placeholder|preview-card)/i.test(tag + " " + context);
-      if (!editorialContainer || excluded) continue;
-      for (let i = 0; i < candidates.length; i++) add(candidates[i], 150 - i);
+        /class\s*=\s*["'][^"']*(?:article|story|news|gallery|material|content__image|photo)[^"']*["']/i.test(context);
+      const excluded = /(?:logo|avatar|icon|sprite|advert|promo|social|share|placeholder)/i.test(tag + " " + context);
+      if (excluded) continue;
+      for (let i = 0; i < candidates.length; i++) add(candidates[i], editorialContainer ? 150 - i : 45 - i);
+    }
+    // Second choice: RSS media/enclosure images. These may be publisher title cards,
+    // but a branded card is preferable to a text-only post when no article photo exists.
+    for (const url of (item.imageUrls || (item.imageUrl ? [item.imageUrl] : []))) add(url, 20);
+    // Last resort: social preview image (often a title card), only after article/RSS images.
+    for (const tag of html.match(/<meta\b[^>]*>/gi) || []) {
+      const key = tag.match(/\b(?:property|name)\s*=\s*["']([^"']+)["']/i);
+      const value = tag.match(/\bcontent\s*=\s*["']([^"']+)["']/i);
+      if (key && value && /^(?:og:image|og:image:url|twitter:image(?::src)?)$/i.test(key[1])) add(value[1], -30);
     }
     page.sort((a, b) => b.score - a.score);
-    // No RSS image, og:image, twitter:image or image_src fallback here by design.
     return {
       summary: summarizeArticleText(articleBodyFromHtml(html)),
-      imageUrls: [...new Set(page.map(x => x.url))].slice(0, 8)
+      imageUrls: [...new Set(page.map(x => x.url))].slice(0, 10)
     };
   } catch (error) {
     console.error("Could not extract full football article", item.guid, error);
