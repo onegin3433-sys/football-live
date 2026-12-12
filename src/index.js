@@ -630,6 +630,24 @@ async function telegramPhoto(env,photoUrl,caption) {
   return data.result&&data.result.message_id||null;
 }
 
+async function telegramPhotoBytes(env, bytes, caption) {
+  if (!env.TG_BOT_TOKEN || !env.TG_CHANNEL_ID) throw new Error("Missing Telegram configuration");
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 8000 || bytes.byteLength > 10 * 1024 * 1024) throw new Error("Prediction image size is invalid");
+  const dimensions = getImageDimensions(bytes);
+  if (dimensions && (dimensions.width < 640 || dimensions.height < 360)) throw new Error("Prediction image resolution is too low: " + dimensions.width + "x" + dimensions.height);
+  const watermarkedBytes = await applyProFootballWatermark(bytes);
+  if (!watermarkedBytes || watermarkedBytes.byteLength > 10 * 1024 * 1024) throw new Error("Watermarked prediction image is invalid");
+  const form = new FormData();
+  form.append("chat_id", env.TG_CHANNEL_ID);
+  form.append("caption", caption);
+  form.append("parse_mode", "HTML");
+  form.append("photo", new Blob([watermarkedBytes], { type: "image/jpeg" }), "pro-futbol-prediction.jpg");
+  const sent = await fetch("https://api.telegram.org/bot" + env.TG_BOT_TOKEN + "/sendPhoto", { method: "POST", body: form, signal: AbortSignal.timeout(20000) });
+  const data = await sent.json();
+  if (!sent.ok || !data.ok || !data.result?.message_id) throw new Error("Telegram photo error: " + (data.description || sent.status));
+  return data.result.message_id;
+}
+
 async function diagnoseFootballNews(env) {
   const feeds = [];
   const cutoff = Date.now() - 12 * 60 * 60 * 1000;
@@ -1527,6 +1545,25 @@ async function poll(env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/publish-prediction" && request.method === "POST") {
+      if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
+      try {
+        const incoming = await request.formData();
+        const photo = incoming.get("photo");
+        const caption = String(incoming.get("caption") || "").trim();
+        if (!(photo instanceof File)) return json({ ok: false, error: "Multipart field 'photo' is required" }, 400);
+        if (!caption || caption.length > 1024) return json({ ok: false, error: "Caption must contain 1–1024 characters" }, 400);
+        if (!["image/jpeg", "image/png", "image/webp"].includes(photo.type)) return json({ ok: false, error: "Unsupported image type: " + photo.type }, 415);
+        if (photo.size > 10 * 1024 * 1024) return json({ ok: false, error: "Image exceeds 10 MB" }, 413);
+        const bytes = new Uint8Array(await photo.arrayBuffer());
+        const messageId = await telegramPhotoBytes(env, bytes, caption);
+        return json({ ok: true, telegramMessageId: messageId, watermarked: true });
+      } catch (error) {
+        console.error("Prediction publication failed", error);
+        return json({ ok: false, error: error.message }, 502);
+      }
+    }
+
     // Telegram smoke test is deliberately handled before all public routes.
     if ((url.pathname === "/test-telegram" || url.pathname === "/test-telegram/") && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
