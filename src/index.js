@@ -664,20 +664,52 @@ function summarizeRssFallback(value, title) {
   return summary.length >= 90 ? summary : "";
 }
 async function extractNewsArticle(item) {
-  const rssImages=[...(item.imageUrls||[]),item.imageUrl].filter(Boolean);
-  if(!item.link||!/^https:\/\//i.test(item.link))return {summary:"",imageUrls:[...new Set(rssImages)]};
-  try{
-    const response=await fetch(item.link,{headers:{"User-Agent":"Mozilla/5.0 (compatible; FootballLive/1.0)","Accept":"text/html,application/xhtml+xml"},redirect:"follow",signal:AbortSignal.timeout(10000)});
-    if(!response.ok)return {summary:"",imageUrls:[...new Set(rssImages)]};
-    const html=(await response.text()).slice(0,1800000),page=[];
-    const add=(value,score)=>{try{const url=new URL(decodeXml(value),response.url||item.link).href;if(/^https:\/\//i.test(url)&&!/\.svg(?:[?#]|$)/i.test(url)&&!page.some(x=>x.url===url))page.push({url,score:score+imageUrlQuality(url)});}catch(_){}};
-    for(const tag of html.match(/<meta\b[^>]*>/gi)||[]){const p=tag.match(/\b(?:property|name)\s*=\s*["\x27]([^"\x27]+)["\x27]/i),c=tag.match(/\bcontent\s*=\s*["\x27]([^"\x27]+)["\x27]/i);if(p&&c){if(/^(og:image|og:image:url)$/i.test(p[1]))add(c[1],5);else if(/^twitter:image(?::src)?$/i.test(p[1]))add(c[1],0);}}
-    for(const tag of html.match(/<link\b[^>]*>/gi)||[]){if(/\brel\s*=\s*["'][^"']*image_src/i.test(tag)){const h=tag.match(/\bhref\s*=\s*["']([^"']+)["']/i);if(h)add(h[1],5);}}
-    for(const tag of html.match(/<img\b[^>]*>/gi)||[]){const ss=tag.match(/\bsrcset\s*=\s*["']([^"']+)["']/i);const candidates=ss?parseSrcset(ss[1]):[];const src=tag.match(/\b(?:data-src|data-original|src)\s*=\s*["']([^"']+)["']/i);if(src)candidates.unshift(src[1]);const pos=html.indexOf(tag);const context=html.slice(Math.max(0,pos-1800),Math.min(html.length,pos+1800));const articleImage=/<(?:article|figure)\b|(?:article|story|news|post)[-_ ]?(?:body|content|image|photo)|(?:body|content)[-_ ]?(?:article|story|news)|class\s*=\s*["'][^"']*(?:article|story|content|photo|gallery)[^"']*["']/i.test(context);const reject=/(?:logo|avatar|icon|sprite|banner|advert|promo|social|share|placeholder)/i.test(tag+" "+context.slice(0,350));if(reject)continue;for(let i=0;i<candidates.length;i++)add(candidates[i],articleImage?130-i:15-i);}
-    page.sort((a,b)=>b.score-a.score);
-    const imageUrls=[...new Set([...rssImages,...page.map(x=>x.url)])].slice(0,12);
-    return {summary:summarizeArticleText(articleBodyFromHtml(html)),imageUrls};
-  }catch(error){console.error("Could not extract full football article",item.guid,error);return {summary:"",imageUrls:[...new Set(rssImages)]};}
+  // Strict image policy: RSS enclosures and social-preview metadata frequently
+  // contain publisher title cards (not editorial photographs). Never publish them.
+  if (!item.link || !/^https:\/\//i.test(item.link)) return { summary: "", imageUrls: [] };
+  try {
+    const response = await fetch(item.link, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; FootballLive/1.0)", "Accept": "text/html,application/xhtml+xml" },
+      redirect: "follow",
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!response.ok) return { summary: "", imageUrls: [] };
+    const html = (await response.text()).slice(0, 1800000);
+    const page = [];
+    const add = (value, score) => {
+      try {
+        const url = new URL(decodeXml(value), response.url || item.link).href;
+        if (/^https:\/\//i.test(url) && !/\.svg(?:[?#]|$)/i.test(url) && !page.some(x => x.url === url)) {
+          page.push({ url, score: score + imageUrlQuality(url) });
+        }
+      } catch (_) {}
+    };
+    // Only accept images physically embedded in an editorial article/figure
+    // or in a clearly named article-photo/gallery container.
+    for (const tag of html.match(/<img\b[^>]*>/gi) || []) {
+      const srcset = tag.match(/\b(?:srcset|data-srcset)\s*=\s*["']([^"']+)["']/i);
+      const candidates = srcset ? parseSrcset(srcset[1]) : [];
+      const src = tag.match(/\b(?:data-src|data-original|src)\s*=\s*["']([^"']+)["']/i);
+      if (src) candidates.unshift(src[1]);
+      const pos = html.indexOf(tag);
+      const context = html.slice(Math.max(0, pos - 900), Math.min(html.length, pos + 900));
+      const editorialContainer =
+        /<(?:article|figure)\b/i.test(context) ||
+        /class\s*=\s*["'][^"']*(?:article[-_ ]?(?:body|content|image|photo)|story[-_ ]?(?:body|image|photo)|news[-_ ]?(?:image|photo)|gallery|material[-_ ]?(?:image|photo)|content__image)[^"']*["']/i.test(context);
+      const excluded = /(?:logo|avatar|icon|sprite|banner|advert|promo|social|share|placeholder|preview-card)/i.test(tag + " " + context);
+      if (!editorialContainer || excluded) continue;
+      for (let i = 0; i < candidates.length; i++) add(candidates[i], 150 - i);
+    }
+    page.sort((a, b) => b.score - a.score);
+    // No RSS image, og:image, twitter:image or image_src fallback here by design.
+    return {
+      summary: summarizeArticleText(articleBodyFromHtml(html)),
+      imageUrls: [...new Set(page.map(x => x.url))].slice(0, 8)
+    };
+  } catch (error) {
+    console.error("Could not extract full football article", item.guid, error);
+    return { summary: "", imageUrls: [] };
+  }
 }
 
 function getImageDimensions(bytes) {
