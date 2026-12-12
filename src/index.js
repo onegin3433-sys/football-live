@@ -892,7 +892,7 @@ async function buildPredictionAnalysis(env) {
   return {
     available: true,
     selectedMatch: { id: selected.id, league: selected.leagueLabel, home: selected.home_team, away: selected.away_team, kickoff: selected.commence_time, selectionReason: matchChoice.reason },
-    prediction: { market: best.market, outcome: best.outcome, point: best.point, odds: best.price, checkedAt: best.updatedAt, confidence: pick.confidence, explanation: verifiedExplanation, caveat: pick.caveat },
+    prediction: { market: best.market, outcome: best.outcome, point: best.point, odds: best.price, checkedAt: best.updatedAt, confidence: pick.confidence, explanation: verifiedExplanation, caveat: best.market === "totals" ? (best.outcome === "Under" ? "Главный риск для ТМ — ранний гол, который заставит команды раскрыться." : "Главный риск для ТБ — низкая реализация моментов и осторожный темп игры.") : pick.caveat },
     teamLogos: matchContext.teamLogos,
     source: "The Odds API", bookmakersCompared: alternatives.length,
     note: "AI analysis is based on available market prices only; no unsupported form or head-to-head statistics are asserted."
