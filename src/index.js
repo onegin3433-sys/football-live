@@ -508,7 +508,17 @@ function sanitizeArticleText(value) {
     /©\s*(?:ао|ооо)\b/i,
     /\bчитайте также\b/i,
     /\bпохожие новости\b/i,
-    /\bрекомендуем к прочтению\b/i
+    /\bрекомендуем к прочтению\b/i,
+    // Cookie consent, broadcast promotions and match-center widgets are not article text.
+    /мы\s+используем\s+файлы\s+cookie/i,
+    /мы\s+используем\s+cookie/i,
+    /нажмите\s+на\s+кнопку\s+[«"\x27]?хорошо/i,
+    /использовани[ея]\s+файлов\s+cookie/i,
+    /cookie\s+policy|cookie\s+consent|accept\s+all\s+cookies/i,
+    /политик[аеу]\s+обработки\s+персональных\s+данных/i,
+    /пользовательск(?:ое|ого)\s+соглашени[ея]/i,
+    /прямые\s+трансляции\s+матчей\s+[^.]{0,180}(?:смотрите|смотреть|доступны)/i,
+    /(?:чемпионат|кубок)\s+[^.]{2,70}\.\s*20\d{2}[-–/]\d{2,4}\.\s*(?:тур|раунд|этап)\s*\d+/i,
     // Cookie consent and privacy boilerplate are not editorial content.
     /мы\s+используем\s+файлы\s+cookie/i,
     /мы\s+используем\s+cookie/i,
