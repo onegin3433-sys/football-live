@@ -257,3 +257,5 @@ jobs:
 # Run the final no-publish forecast validation [prediction-preview]
 
 # Publish verified daily forecast to Telegram [publish-prediction]
+
+# Trigger the explicitly requested revised prediction publication [republish-prediction]
