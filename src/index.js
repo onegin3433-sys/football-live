@@ -97,14 +97,36 @@ function isFootballNews(item, articleText = "") {
 
   return /футбол|футбольн|soccer|\bfootball\b|\bфк\b|\bfc\b|\bгол\b|\bголы\b|\bматч\b|\bматча\b|\bматчей\b|\bклуб\b|\bкоманд\b|\bигрок\b|\bтренер\b|сборн\w*|чемпионат|премьер-лиг|лига чемпионов|лига европ|кубок|трансфер|нападающ|защитник|полузащитник|вратар|пенальти|еврокуб/i.test(text);
 }
-// Editorial priority: roughly two thirds of posts from England, Spain and the
-// Champions League; the remaining slot is reserved for other football leagues.
-// Club aliases help classify stories that do not name the competition explicitly.
+// Editorial scoring: judge the event itself, not just the league or club.
+// Scores are based on the headline and RSS teaser; urgent stories can bypass
+// the normal publishing cooldown, while routine items remain in the queue.
+function footballNewsImportance(item, articleText = "") {
+  const title = String(item && item.title || "").toLowerCase();
+  const body = (String(item && item.description || "") + " " + String(articleText || "")).toLowerCase();
+  const text = title + " " + body;
+  let score = 0;
+  const hit = (re, points, inTitle = points) => {
+    if (re.test(text)) score += points;
+    if (re.test(title)) score += inTitle;
+  };
+  hit(/официально|подтвердил(?:и|а)?|состоялся переход|представил(?:и|а)? игрока|signed|officially|confirmed/i, 24, 12);
+  hit(/уволен|отправлен в отставку|назначен главным тренером|покинул пост|расстался с тренером|sacked|appointed head coach/i, 28, 16);
+  hit(/травм|операци|пропустит сезон|выбыл на несколько месяцев|крестоообразн|перелом|injury|ruled out/i, 20, 12);
+  hit(/скандал|дисквалификац|лиш[её]н очков|санкци|расследован|судебн|арест|договорн\w* матч|допинг/i, 22, 12);
+  hit(/финал|полуфинал|решающий матч|чемпионство|завоевал титул|вылет из турнира|выход в финал|победитель турнира/i, 18, 12);
+  hit(/сенсац|разгром|камбэк|отыгрался|рекорд|историческ|первый в истории|победн\w* серия/i, 14, 10);
+  hit(/месси|роналду|мбаппе|холанд|салах|ямаль|беллингем|винисиус|палмер|де бр[её]йн/i, 7, 4);
+  hit(/лига чемпионов|champions league|чемпионат мира|кубок мира|евро-?20\d{2}|лига европы/i, 6, 3);
+  hit(/может перейти|интересуется|переговоры|предложение|трансферн\w* слух|по данным|источник сообщает|намерен подписать|transfer|rumou?r/i, 5, 2);
+  if (/прогноз|ставк|предсказал|вероятн\w* состав|ожидаем\w* состав/i.test(title)) score -= 5;
+  if (/тренировк\w*|занятии|фотосесси|день рождения|поздравил|вспомнил|ностальг/i.test(title)) score -= 6;
+  if (title.length < 25) score -= 2;
+  const ageHours = Math.max(0, (Date.now() - Number(item && item.publishedAt || Date.now())) / 3600000);
+  score += Math.max(0, 8 - ageHours / 6);
+  return Math.round(score);
+}
 function footballNewsPriority(item) {
-  const text = (String(item && item.title || "") + " " +
-    String(item && item.description || "")).toLowerCase();
-  const priorityTerms = /чемпионат\s+мира|кубок\s+мира|world\s+cup|fifa\s+world\s+cup|чемпионат\s+европы|евро-?20\d{2}|uefa\s+euro|european\s+championship|лига\s+наций|nations\s+league|англи[яи]|премьер-лиг[аеы]\s*англ|ла\s*лиг[аеы]|испанск\w*\s+чемпионат|лига\s+чемпионов|champions\s+league|premier\s+league|la\s+liga|манчестер\s+сити|манчестер\s+юнайтед|манчестер\s+ютд|ливерпул\w*|арсенал\w*|челси|тоттенхэм|ньюкасл|астон\s+вилл|реал\s+мадрид|барселон\w*|атлетико\s+мадрид|жирон\w*|севиль\w*|бильбао|реал\s+сосьедад|бетис|вильярреал|валенси\w*|осасун\w*|эспаньол/i;
-  return priorityTerms.test(text) ? 0 : 1;
+  return footballNewsImportance(item) >= 10 ? 0 : 1;
 }
 
 function footballNewsHashtags(item, summary) {
@@ -672,7 +694,7 @@ async function diagnoseFootballNews(env) {
         summaryChars: summary.length,
         football,
         alreadyPublished: !!exists,
-        priority: footballNewsPriority(item)
+        priority: footballNewsPriority(item),\n        importance: footballNewsImportance(item)
       });
     }
   } catch (error) {
@@ -757,9 +779,7 @@ async function publishFootballNews(env) {
   }
 
   const latest = await env.DB.prepare("SELECT published_at FROM news_posts ORDER BY published_at DESC LIMIT 1").first();
-  if (latest && Date.now() - Date.parse(latest.published_at) < 15 * 60 * 1000) {
-    return { published: 0, reason: "minimum_news_interval" };
-  }
+  const cooldownActive = !!(latest && Date.now() - Date.parse(latest.published_at) < 15 * 60 * 1000);
   const today = newsDayKey();
   const count = await env.DB.prepare("SELECT COUNT(*) AS total FROM news_posts WHERE day_key = ?").bind(today).first();
   let remaining = Math.max(0, 30 - Number(count && count.total || 0));
@@ -790,12 +810,17 @@ async function publishFootballNews(env) {
       return true;
     });
 
-  // Two priority posts (England, Spain, Champions League) for every one
-  // post from other leagues. Fall back if the preferred group has no valid story.
-  const prioritySlot = (Number(count && count.total || 0) + 1) % 3 !== 0;
-  const preferredCandidates = candidates.filter(item => footballNewsPriority(item) === (prioritySlot ? 0 : 1));
-  const fallbackCandidates = candidates.filter(item => footballNewsPriority(item) !== (prioritySlot ? 0 : 1));
-  const orderedCandidates = [...preferredCandidates, ...fallbackCandidates];
+  // A major breaking story can be published immediately; ordinary stories
+  // respect the 15-minute cadence.
+  const urgentCandidate = candidates.some(item => footballNewsImportance(item) >= 35);
+  if (cooldownActive && !urgentCandidate) {
+    return { published: 0, reason: "minimum_news_interval", importanceChecked: candidates.length };
+  }
+  const orderedCandidates = candidates
+    .map(item => ({ item, importance: footballNewsImportance(item) }))
+    .sort((a, b) => b.importance - a.importance || b.item.publishedAt - a.item.publishedAt)
+    .map(entry => entry.item);
+  console.log("Football news ranked by editorial importance", orderedCandidates.slice(0, 5).map(item => ({ title: item.title, score: footballNewsImportance(item) })));
 
   let published = 0;
   const skips = { duplicate: 0, articleUnavailable: 0, nonFootball: 0, photoFailed: 0, errors: 0 };
