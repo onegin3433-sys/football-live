@@ -79,7 +79,7 @@ jobs:
             "#ПрогнозДня #МанчестерСити #Челси #АПЛ",
             "",
             "<i>FOOTBALL LIVE</i>"
-          ].join("\\n");
+          ].join("\n");
           const payload = {
             chat_id: process.env.TG_CHANNEL_ID,
             photo: "https://img.chelseafc.com/image/upload/f_auto%2Cw_1400%2Cdpr_2.0%2Cq_90/editorial/news/2026/04/07/cole-palmer-rodri-man-city-a.jpg",
