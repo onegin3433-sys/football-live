@@ -715,9 +715,12 @@ function buildSinglePostCaption(title, articleText, hashtags) {
   const titleHtml = "<b>" + escapeHtml(safeTitle) + "</b>";
   const tagsHtml = escapeHtml(hashtags || "");
 
-  // Prefer explicitly quoted speech. Also recognize unquoted direct speech
-  // when a reporting verb and speaker attribution close the paragraph.
-  const quoteMatch = cleanBody.match(/«[^«»]{50,}»|“[^“”]{50,}”|"[^"]{50,}"/);
+  // Preserve direct speech verbatim, including nested guillemets inside a speaker's
+  // quotation (for example: «... „Реала“ ...» or «... «Реала» ...»).
+  // A greedy outer match is intentional: inner quoted names must not truncate
+  // the speaker's full statement into a short fragment.
+  // Also recognize unquoted direct speech when attribution closes the paragraph.
+  const quoteMatch = cleanBody.match(/«[\\s\\S]{50,}»|“[\\s\\S]{50,}”|"[^"]{50,}"/);
   let bodyHtml = escapeHtml(cleanBody);
   let quoteParts = null;
   if (quoteMatch) {
