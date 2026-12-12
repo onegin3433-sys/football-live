@@ -180,7 +180,7 @@ function footballNewsHashtags(item, summary) {
     [/ю[рр]ген\s+клопп|клопп|jurgen\s+klopp/i, "#Клопп"],
     [/маттео\s+моретто|моретто|matteo\s+moretto/i, "#Моретто"],
     [/энтони\s+гордон|гордон[ауеом]?|anthony\s+gordon/i, "#ЭнтониГордон"],
-    [/константин\s+генич|генич|konstantin\s+genich|genich/i, "#генич"]
+    [/константин\s+генич|генич|konstantin\s+genich|genich/i, "#генич"],
     [/гаджи\s+гаджиев|гаджиев[ауыом]?|gadji\s+gadzhiev|gadzhiev/i, "#ГаджиГаджиев"],
     [/сергей\s+овчинников|овчинников[ауыом]?|sergei\s+ovchinnikov|ovchinnikov/i, "#Овчинников"]
   ];
