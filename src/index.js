@@ -181,6 +181,8 @@ function footballNewsHashtags(item, summary) {
     [/маттео\s+моретто|моретто|matteo\s+moretto/i, "#Моретто"],
     [/энтони\s+гордон|гордон[ауеом]?|anthony\s+gordon/i, "#ЭнтониГордон"],
     [/константин\s+генич|генич|konstantin\s+genich|genich/i, "#генич"]
+    [/гаджи\s+гаджиев|гаджиев[ауыом]?|gadji\s+gadzhiev|gadzhiev/i, "#ГаджиГаджиев"],
+    [/сергей\s+овчинников|овчинников[ауыом]?|sergei\s+ovchinnikov|ovchinnikov/i, "#Овчинников"]
   ];
   // Determine the story's protagonist before collecting secondary tags.
   // Priority: a person explicitly named in the headline; otherwise the named
