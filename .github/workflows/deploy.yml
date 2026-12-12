@@ -236,3 +236,5 @@ jobs:
 # Trigger a non-publishing prediction preview after prediction pipeline changes.
 
 # Recheck prediction preview after crest and consistency safeguards.
+
+# Re-run the no-publish validation after fixing regex escaping.
