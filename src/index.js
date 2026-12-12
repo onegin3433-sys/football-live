@@ -1646,7 +1646,7 @@ export class Poller {
       await this.ctx.storage.put("last-results-result", { ...resultsPost, checkedAt: new Date().toISOString() });
       if (resultsPost.published) console.log("Daily match results published automatically", resultsPost);
       const alreadyPublished = await this.ctx.storage.get("daily-schedule-day");
-      if (get("hour") === "12" && alreadyPublished !== moscowDay) {
+      if (Number(get("hour")) >= 12 && alreadyPublished !== moscowDay) {
         const result = await publishSchedule(this.env, this.ctx.storage);
         await this.ctx.storage.put("daily-schedule-day", moscowDay);
         console.log("Daily schedule published", result);
