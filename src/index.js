@@ -873,21 +873,55 @@ async function buildPredictionAnalysis(env) {
     return { available: false, reason: "ai_did_not_find_a_defensible_pick", selectedMatch: { home: selected.home_team, away: selected.away_team, league: selected.leagueLabel, kickoff: selected.commence_time } };
   }
   const chosen = fullOptions[pick.optionIndex];
-  // Totals explanations are regenerated deterministically from verified form below,
-  // so an inconsistent free-form AI explanation must not reject an otherwise valid pick.
+  const homeGames = matchContext.home.recent || [];
+  const awayGames = matchContext.away.recent || [];
+  const goals = games => games.map(g => Number(g.scored || 0) + Number(g.conceded || 0));
+  const homeTotals = goals(homeGames), awayTotals = goals(awayGames);
+  const homeAvg = homeTotals.reduce((a,b)=>a+b,0) / Math.max(1,homeTotals.length);
+  const awayAvg = awayTotals.reduce((a,b)=>a+b,0) / Math.max(1,awayTotals.length);
+  const threshold = Number(chosen.point);
+  let historicalSupport = null;
+  let supportReason = "";
+  if (chosen.market === "totals" && homeTotals.length >= 5 && awayTotals.length >= 5 && [2.5,3.5].includes(threshold)) {
+    const isUnder = chosen.outcome === "Under";
+    const qualifies = total => isUnder ? total < threshold : total > threshold;
+    const homeRate = homeTotals.filter(qualifies).length / homeTotals.length;
+    const awayRate = awayTotals.filter(qualifies).length / awayTotals.length;
+    const combinedRate = (homeTotals.filter(qualifies).length + awayTotals.filter(qualifies).length) / (homeTotals.length + awayTotals.length);
+    const combinedAverage = (homeTotals.reduce((a,b)=>a+b,0)+awayTotals.reduce((a,b)=>a+b,0))/(homeTotals.length+awayTotals.length);
+    historicalSupport = { homeRate, awayRate, combinedRate, combinedAverage };
+    const rateFloor = isUnder ? 0.70 : 0.70;
+    const averagePass = isUnder ? combinedAverage <= threshold - 0.35 : combinedAverage >= threshold + 0.35;
+    if (homeRate < rateFloor || awayRate < rateFloor || combinedRate < 0.70 || !averagePass) {
+      supportReason = "recent_form_does_not_support_selected_total";
+    }
+  } else if (chosen.market === "totals") {
+    supportReason = "insufficient_recent_matches_for_total_validation";
+  } else if (chosen.market === "h2h") {
+    const homeWins = homeGames.filter(g=>g.result==="W").length / Math.max(1,homeGames.length);
+    const homeDraws = homeGames.filter(g=>g.result==="D").length / Math.max(1,homeGames.length);
+    const homeLosses = homeGames.filter(g=>g.result==="L").length / Math.max(1,homeGames.length);
+    const awayWins = awayGames.filter(g=>g.result==="W").length / Math.max(1,awayGames.length);
+    const awayDraws = awayGames.filter(g=>g.result==="D").length / Math.max(1,awayGames.length);
+    const awayLosses = awayGames.filter(g=>g.result==="L").length / Math.max(1,awayGames.length);
+    const name = String(chosen.outcome || "").toLowerCase();
+    const empirical = name === "draw" ? (homeDraws+awayDraws)/2
+      : name === selected.home_team.toLowerCase() ? (homeWins+awayLosses)/2
+      : name === selected.away_team.toLowerCase() ? (awayWins+homeLosses)/2 : 0;
+    historicalSupport = { empirical };
+    if (empirical < 0.58) supportReason = "recent_results_do_not_support_selected_match_outcome";
+  } else {
+    supportReason = "market_not_supported_by_validation_rules";
+  }
+  if (supportReason) return { available:false, reason:supportReason, selectedMatch:{home:selected.home_team,away:selected.away_team,league:selected.leagueLabel,kickoff:selected.commence_time}, rejectedPick:{market:chosen.market,outcome:chosen.outcome,point:chosen.point}, historicalSupport };
   const alternatives = fullOptions.filter(o => o.market === chosen.market && o.outcome === chosen.outcome && o.point === chosen.point);
   const best = alternatives.sort((a,b) => b.price-a.price)[0] || chosen;
   let verifiedExplanation = String(pick.explanation || "").trim();
   if (best.market === "totals") {
-    const homeGames = matchContext.home.recent || [];
-    const awayGames = matchContext.away.recent || [];
-    const homeAvg = homeGames.reduce((sum, game) => sum + Number(game.scored || 0) + Number(game.conceded || 0), 0) / homeGames.length;
-    const awayAvg = awayGames.reduce((sum, game) => sum + Number(game.scored || 0) + Number(game.conceded || 0), 0) / awayGames.length;
-    const formLine = "В последних " + homeGames.length + " матчах " + selected.home_team + " средняя результативность матчей составила " + homeAvg.toFixed(2) + " гола, у " + selected.away_team + " — " + awayAvg.toFixed(2) + " гола (забитые и пропущенные мячи по данным ESPN).";
-    const marketLine = best.outcome === "Under"
-      ? "Выбран ТМ " + best.point + ": ставка предполагает, что общий тотал этой встречи останется ниже указанной отметки. Главный риск — ранний гол и открытая игра."
-      : "Выбран ТБ " + best.point + ": ставка предполагает, что общий тотал этой встречи превысит указанную отметку. Главный риск — низкая реализация моментов.";
-    verifiedExplanation = formLine + " " + marketLine;
+    const formLine = "В последних пяти матчах средний тотал был " + selected.home_team + " — " + homeAvg.toFixed(2) + ", " + selected.away_team + " — " + awayAvg.toFixed(2) + ".";
+    const rateLine = "Выбранный исход проходил в " + Math.round(historicalSupport.combinedRate*100) + "% этих десяти командных матчей.";
+    const marketLine = "Это историческая тенденция, а не вероятность именно этой встречи; ключевой риск — отличие состава и сценария матча.";
+    verifiedExplanation = formLine + " " + rateLine + " " + marketLine;
   }
   return {
     available: true,
@@ -940,21 +974,23 @@ async function buildPredictionPoster(analysis) {
   const league = await Image.renderText(font, 18, analysis.selectedMatch.league.toUpperCase(), 0xd71920ff);
   canvas.composite(league, Math.round((960-league.width)/2), 68);
 
-  // Club crests are displayed at equal size on contrasting circular backplates.
-  canvas.drawCircle(170, 224, 100, 0x263b50ff);
-  canvas.drawCircle(790, 224, 100, 0x263b50ff);
-  canvas.drawCircle(170, 224, 91, 0xffffffff);
-  canvas.drawCircle(790, 224, 91, 0xffffffff);
-  canvas.composite(homeCrest, 86, 140);
-  canvas.composite(awayCrest, 706, 140);
+  // High-contrast club area: solid dark nameplates and bright, larger typography.
+  canvas.drawCircle(170, 214, 100, 0x263b50ff);
+  canvas.drawCircle(790, 214, 100, 0x263b50ff);
+  canvas.drawCircle(170, 214, 91, 0xffffffff);
+  canvas.drawCircle(790, 214, 91, 0xffffffff);
+  canvas.composite(homeCrest, 86, 130);
+  canvas.composite(awayCrest, 706, 130);
 
-  const homeLabel = await Image.renderText(font, 20, analysis.selectedMatch.home, 0xffffffff);
-  const awayLabel = await Image.renderText(font, 20, analysis.selectedMatch.away, 0xffffffff);
-  canvas.composite(homeLabel, Math.round(170-homeLabel.width/2), 330);
-  canvas.composite(awayLabel, Math.round(790-awayLabel.width/2), 330);
+  canvas.drawBox(28, 322, 284, 54, 0x020810ff);
+  canvas.drawBox(648, 322, 284, 54, 0x020810ff);
+  const homeLabel = await Image.renderText(font, 27, analysis.selectedMatch.home, 0xffffffff);
+  const awayLabel = await Image.renderText(font, 27, analysis.selectedMatch.away, 0xffffffff);
+  canvas.composite(homeLabel, Math.max(34,Math.round(170-homeLabel.width/2)), 333);
+  canvas.composite(awayLabel, Math.min(932-awayLabel.width,Math.round(790-awayLabel.width/2)), 333);
 
-  const vs = await Image.renderText(font, 42, "VS", 0xd71920ff);
-  canvas.composite(vs, Math.round((960-vs.width)/2), 170);
+  const vs = await Image.renderText(font, 42, "VS", 0xffff3340);
+  canvas.composite(vs, Math.round((960-vs.width)/2), 160);
 
   const kickoff = new Date(analysis.selectedMatch.kickoff);
   if (!Number.isFinite(kickoff.getTime())) throw new Error("Match kickoff time is invalid");
@@ -965,11 +1001,11 @@ async function buildPredictionPoster(analysis) {
   const part = type => kickoffParts.find(item => item.type === type)?.value || "";
   const dateText = part("day") + " " + part("month").toUpperCase();
   const timeText = part("hour") + ":" + part("minute") + " МСК";
-  canvas.drawBox(350, 240, 260, 74, 0x1b3045ff);
-  const date = await Image.renderText(font, 15, dateText, 0xbfc9d5ff);
-  const time = await Image.renderText(font, 30, timeText, 0xffffffff);
-  canvas.composite(date, Math.round((960-date.width)/2), 247);
-  canvas.composite(time, Math.round((960-time.width)/2), 269);
+  canvas.drawBox(330, 224, 300, 100, 0xd71920ff);
+  const date = await Image.renderText(font, 19, dateText, 0xffffffff);
+  const time = await Image.renderText(font, 42, timeText, 0xffffffff);
+  canvas.composite(date, Math.round((960-date.width)/2), 232);
+  canvas.composite(time, Math.round((960-time.width)/2), 265);
 
   const marketText = predictionMarketLabel(analysis.prediction) + " · КФ " + Number(analysis.prediction.odds).toFixed(2);
   const market = await Image.renderText(font, 25, marketText, 0xffffffff);
