@@ -811,10 +811,10 @@ async function publishFootballNews(env) {
       return true;
     });
 
-  // A major breaking story can be published immediately; ordinary stories
-  // respect the 15-minute cadence.
-  const urgentCandidate = candidates.some(item => footballNewsImportance(item) >= 35);
-  if (cooldownActive && !urgentCandidate) {
+  // Every post, including urgent breaking news, respects the same 15-minute
+  // minimum interval. This prevents a backlog of urgent stories from being
+  // dumped into the channel in consecutive one-minute polling cycles.
+  if (cooldownActive) {
     return { published: 0, reason: "minimum_news_interval", importanceChecked: candidates.length };
   }
   const orderedCandidates = candidates
@@ -1512,8 +1512,9 @@ export default {
     if ((url.pathname === "/test-schedule" || url.pathname === "/test-schedule/") && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
       try {
-        const result = await publishSchedule(env);
-        return json({ ok: true, telegramMessageId: result.messageId, matches: result.matches, leaguesWithErrors: result.leaguesWithErrors });
+        if (!env.POLLER) return json({ error: "Durable Object binding POLLER is not configured" }, 500);
+        const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+        return await stub.fetch("https://poller/publish-schedule", { method: "POST" });
       } catch (e) {
         console.error("Schedule test failed", e);
         return json({ ok: false, error: e.message }, 502);
@@ -1618,6 +1619,25 @@ export class Poller {
       await this.ctx.storage.deleteAlarm();
       return json({ ok: true, running: false });
     }
+    if (path === "/publish-schedule" && request.method === "POST") {
+      try {
+        const parts = new Intl.DateTimeFormat("en-GB", {
+          timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit"
+        }).formatToParts(new Date());
+        const part = type => parts.find(item => item.type === type).value;
+        const todayKey = part("year") + part("month") + part("day");
+        const alreadyPublished = await this.ctx.storage.get("daily-schedule-day");
+        if (alreadyPublished === todayKey) {
+          return json({ ok: true, alreadyPublished: true, scheduleDay: todayKey, reason: "daily_schedule_already_published" });
+        }
+        const result = await publishSchedule(this.env, this.ctx.storage);
+        await this.ctx.storage.put("daily-schedule-day", todayKey);
+        return json({ ok: true, ...result });
+      } catch (error) {
+        console.error("Manual daily schedule publication failed", error);
+        return json({ ok: false, error: error.message }, 502);
+      }
+    }
     if (path === "/publish-results" && request.method === "POST") {
       try {
         const result = await publishDailyResultsIfReady(this.env, this.ctx.storage);
@@ -1681,9 +1701,8 @@ export class NewsPoller {
   async fetch(request) {
     const path = new URL(request.url).pathname;
     if (path === "/start") {
-      // A manual/startup request must trigger an immediate news attempt even
-      // when the previous worker instance checked less than 15 minutes ago.
-      await this.ctx.storage.delete("last-news-check");
+      // The alarm may check immediately, but the D1 publication timestamp
+      // always enforces the 15-minute minimum between actual Telegram posts.
       await this.ctx.storage.setAlarm(Date.now() + 1000);
       return json({ ok: true, running: true, immediateCheck: true, intervalSeconds: 60 });
     }
