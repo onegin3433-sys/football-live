@@ -913,6 +913,28 @@ async function buildPredictionAnalysis(env) {
   } else {
     supportReason = "market_not_supported_by_validation_rules";
   }
+  // Require a measurable edge over the bookmaker's no-vig consensus, not merely a plausible story.
+  if (!supportReason && chosen.market === "totals") {
+    const byBook = new Map();
+    for (const option of fullOptions.filter(o=>o.market==="totals" && Number(o.point)===threshold)) {
+      if (!byBook.has(option.bookmaker)) byBook.set(option.bookmaker,{});
+      byBook.get(option.bookmaker)[option.outcome] = Number(option.price);
+    }
+    const implied = [];
+    for (const prices of byBook.values()) {
+      if (prices.Over > 1 && prices.Under > 1) {
+        const over=1/prices.Over, under=1/prices.Under, sum=over+under;
+        implied.push(chosen.outcome==="Under" ? under/sum : over/sum);
+      }
+    }
+    if (implied.length < 2) supportReason = "insufficient_bookmaker_consensus_for_value_check";
+    else {
+      const marketProbability = implied.reduce((a,b)=>a+b,0)/implied.length;
+      historicalSupport.marketProbability = marketProbability;
+      historicalSupport.estimatedEdge = historicalSupport.combinedRate-marketProbability;
+      if (historicalSupport.estimatedEdge < 0.06) supportReason = "no_clear_edge_over_bookmaker_consensus";
+    }
+  }
   if (supportReason) return { available:false, reason:supportReason, selectedMatch:{home:selected.home_team,away:selected.away_team,league:selected.leagueLabel,kickoff:selected.commence_time}, rejectedPick:{market:chosen.market,outcome:chosen.outcome,point:chosen.point}, historicalSupport };
   const alternatives = fullOptions.filter(o => o.market === chosen.market && o.outcome === chosen.outcome && o.point === chosen.point);
   const best = alternatives.sort((a,b) => b.price-a.price)[0] || chosen;
@@ -926,7 +948,7 @@ async function buildPredictionAnalysis(env) {
   return {
     available: true,
     selectedMatch: { id: selected.id, league: selected.leagueLabel, home: selected.home_team, away: selected.away_team, kickoff: selected.commence_time, selectionReason: matchChoice.reason },
-    prediction: { market: best.market, outcome: best.outcome, point: best.point, odds: best.price, checkedAt: best.updatedAt, confidence: pick.confidence, explanation: verifiedExplanation, caveat: best.market === "totals" ? (best.outcome === "Under" ? "Главный риск для ТМ — ранний гол, который заставит команды раскрыться." : "Главный риск для ТБ — низкая реализация моментов и осторожный темп игры.") : pick.caveat },
+    prediction: { market: best.market, outcome: best.outcome, point: best.point, odds: best.price, checkedAt: best.updatedAt, confidence: Math.round(100 * (best.market === "totals" ? historicalSupport.combinedRate : historicalSupport.empirical)), explanation: verifiedExplanation, caveat: best.market === "totals" ? (best.outcome === "Under" ? "Главный риск для ТМ — ранний гол, который заставит команды раскрыться." : "Главный риск для ТБ — низкая реализация моментов и осторожный темп игры.") : pick.caveat },
     teamLogos: matchContext.teamLogos,
     source: "The Odds API", bookmakersCompared: alternatives.length,
     note: "AI analysis is based on available market prices only; no unsupported form or head-to-head statistics are asserted."
@@ -1034,7 +1056,7 @@ function buildPredictionCaption(analysis) {
     "",
     "<b>Что может помешать:</b> " + escapeHtml(p.caveat || "Футбол остаётся непредсказуемым."),
     "",
-    "<b>Оценка ИИ:</b> " + Math.max(0, Math.min(100, Number(p.confidence) || 0)) + "/100. Это аналитическая оценка, не гарантия результата.",
+    "<b>Историческая частота выбранного исхода:</b> " + Math.max(0, Math.min(100, Number(p.confidence) || 0)) + "% по последним матчам команд. Это не прогнозная вероятность и не гарантия результата.",
     "",
     "Коэффициент может измениться до начала матча.",
     "",
