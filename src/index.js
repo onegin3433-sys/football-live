@@ -1869,8 +1869,25 @@ export default {
     }
     if (url.pathname === "/prediction-preview" && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
-      try { return json(await buildPredictionAnalysis(env)); }
-      catch (error) { console.error("Prediction analysis failed", error); return json({ ok: false, error: error.message }, 502); }
+      try {
+        const analysis = await buildPredictionAnalysis(env);
+        if (!analysis.available) return json(analysis);
+        const posterBytes = await buildPredictionPoster(analysis);
+        const brandedBytes = await applyProFootballWatermark(posterBytes);
+        const dimensions = getImageDimensions(brandedBytes.buffer);
+        return json({
+          available: true,
+          posterReady: true,
+          posterBytes: brandedBytes.byteLength,
+          posterDimensions: dimensions,
+          selectedMatch: analysis.selectedMatch,
+          prediction: analysis.prediction,
+          players: analysis.players,
+          source: analysis.source,
+          bookmakersCompared: analysis.bookmakersCompared
+        });
+      }
+      catch (error) { console.error("Prediction analysis/poster preview failed", error); return json({ ok: false, error: error.message }, 502); }
     }
     if (url.pathname === "/publish-prediction" && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
