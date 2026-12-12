@@ -711,6 +711,29 @@ async function getPredictionTeamForm(leagueId, teamId) {
     return [];
   }
 }
+async function getPredictionFeaturedPlayer(leagueId, teamId) {
+  try {
+    const data = await getJson(ESPN + "/" + leagueId + "/teams/" + encodeURIComponent(teamId) + "/roster");
+    const groups = Array.isArray(data.athletes) ? data.athletes : Array.isArray(data.roster) ? data.roster : [];
+    const players = groups.flatMap(group => Array.isArray(group.items) ? group.items : Array.isArray(group.athletes) ? group.athletes : [group]);
+    const usable = players.map(player => {
+      const athlete = player.athlete || player;
+      const status = String(athlete.status?.type?.name || athlete.status?.name || athlete.status || "").toLowerCase();
+      return {
+        name: athlete.displayName || athlete.fullName || athlete.name || "",
+        headshot: athlete.headshot?.href || athlete.headshot?.url || athlete.image?.href || athlete.image || "",
+        active: !/inactive|released|free agent|retired|suspended/i.test(status),
+        status
+      };
+    }).filter(player => player.name && player.headshot && player.active);
+    if (!usable.length) return null;
+    return usable[0];
+  } catch (error) {
+    console.error("Prediction active roster lookup failed", leagueId, teamId, error.message);
+    return null;
+  }
+}
+
 async function getPredictionMatchContext(league, selected) {
   try {
     const day = new Date(selected.commence_time).toISOString().slice(0,10).replace(/-/g,"");
@@ -728,16 +751,19 @@ async function getPredictionMatchContext(league, selected) {
     const home = competitors.find(c => normalizePredictionTeamName(c.team?.displayName || c.team?.name) === homeKey);
     const away = competitors.find(c => normalizePredictionTeamName(c.team?.displayName || c.team?.name) === awayKey);
     if (!home?.id || !away?.id) return { available: false, reason: "ESPN team identity unavailable" };
-    const [homeForm, awayForm] = await Promise.all([
+    const [homeForm, awayForm, homePlayer, awayPlayer] = await Promise.all([
       getPredictionTeamForm(league.id, home.id),
-      getPredictionTeamForm(league.id, away.id)
+      getPredictionTeamForm(league.id, away.id),
+      getPredictionFeaturedPlayer(league.id, home.id),
+      getPredictionFeaturedPlayer(league.id, away.id)
     ]);
     if (homeForm.length < 3 || awayForm.length < 3) return { available: false, reason: "Insufficient verified recent form", homeForm, awayForm };
+    if (!homePlayer || !awayPlayer) return { available: false, reason: "Current roster headshots unavailable; poster cannot be verified", homePlayer: !!homePlayer, awayPlayer: !!awayPlayer };
     return {
       available: true,
       source: "ESPN",
-      home: { team: selected.home_team, recent: homeForm },
-      away: { team: selected.away_team, recent: awayForm }
+      home: { team: selected.home_team, recent: homeForm, featuredPlayer: homePlayer },
+      away: { team: selected.away_team, recent: awayForm, featuredPlayer: awayPlayer }
     };
   } catch (error) {
     console.error("Prediction ESPN match context failed", error.message);
