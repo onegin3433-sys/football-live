@@ -876,8 +876,8 @@ async function buildPredictionAnalysis(env) {
   if (chosen.market === "totals") {
     const explanation = String(pick.explanation || "").toLowerCase();
     const contradicts = chosen.outcome === "Under"
-      ? /тотал\\s+больше|больше\\s+\\d|\\bover\\s+\\d/i.test(explanation)
-      : /тотал\\s+меньше|меньше\\s+\\d|\\bunder\\s+\\d/i.test(explanation);
+      ? /тотал\s+больше|больше\s+\d|\bover\s+\d/i.test(explanation)
+      : /тотал\s+меньше|меньше\s+\d|\bunder\s+\d/i.test(explanation);
     if (contradicts) return { available: false, reason: "prediction_explanation_market_mismatch", selectedMatch: { home: selected.home_team, away: selected.away_team, league: selected.leagueLabel, kickoff: selected.commence_time }, diagnostic: { outcome: chosen.outcome, point: chosen.point, explanation: pick.explanation } };
   }
   const alternatives = fullOptions.filter(o => o.market === chosen.market && o.outcome === chosen.outcome && o.point === chosen.point);
