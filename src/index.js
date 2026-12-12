@@ -1515,6 +1515,16 @@ export default {
         return json({ ok: false, error: e.message }, 502);
       }
     }
+    if (url.pathname === "/test-news" && request.method === "POST") {
+      if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
+      try {
+        const result = await publishFootballNews(env);
+        return json({ ok: true, ...result });
+      } catch (error) {
+        console.error("Manual football news test failed", error);
+        return json({ ok: false, error: error.message }, 502);
+      }
+    }
     if (url.pathname === "/news-diagnostics") {
       try {
         const diagnostics = await diagnoseFootballNews(env);
