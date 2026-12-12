@@ -1453,6 +1453,24 @@ function buildSinglePostCaption(title, articleText, hashtags) {
     }
   }
 
+  // Fallback for publisher-style attribution: the direct speech may begin
+  // after a full stop and dash, while the attribution itself is introduced
+  // after a comma ("... на команде, — цитирует Флика Marca.").
+  // Accept both punctuation patterns and preserve the entire speech verbatim.
+  if (!quoteParts && attribution) {
+    const preceding = cleanBody.slice(0, attribution.index);
+    const starts = [...preceding.matchAll(/(?:^|[.!?]\s+|,\s*)[—–-]\s+/g)];
+    for (const candidate of starts) {
+      const quoteStart = candidate.index + candidate[0].length;
+      const quote = preceding.slice(quoteStart).trim().replace(/[,;:]\s*$/, ".");
+      const before = preceding.slice(0, candidate.index + candidate[0].search(/[—–-]/)).trim();
+      if (quote.length >= 40) {
+        quoteParts = { before, quote, after: "— " + attribution[1].trim() };
+        break;
+      }
+    }
+  }
+
   // Recognize a full direct quote while respecting nested guillemets.
   // A closing guillemet inside a club/person name must not close the outer quote.
   if (!quoteParts) {
@@ -1513,6 +1531,11 @@ function buildSinglePostCaption(title, articleText, hashtags) {
       if (quote.length >= 40) quoteParts = { before, quote, after: "— " + attribution[1].trim() };
     }
   }
+  console.log("Football news direct-quote formatting", {
+    detected: !!quoteParts,
+    quoteLength: quoteParts ? quoteParts.quote.length : 0,
+    attribution: attribution ? attribution[1].trim() : ""
+  });
   if (quoteParts) {
     bodyHtml = [
       quoteParts.before ? escapeHtml(quoteParts.before) : "",
