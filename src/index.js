@@ -734,10 +734,13 @@ async function getPredictionFeaturedPlayer(leagueId, teamId) {
         name: athlete.displayName || athlete.fullName || athlete.name || "",
         headshot: athlete.headshot?.href || athlete.headshot?.url || athlete.image?.href || athlete.image || "",
         active: !/inactive|released|free agent|retired|suspended/i.test(status),
-        status
+        status,
+        experienceYears: Number(athlete.experience?.years || athlete.experienceYears || 0)
       };
     }).filter(player => player.name && player.headshot && player.active);
     if (!usable.length) return null;
+    // Prefer established first-team players instead of the first arbitrary roster entry.
+    usable.sort((a, b) => Number(b.experienceYears || 0) - Number(a.experienceYears || 0));
     return usable[0];
   } catch (error) {
     console.error("Prediction active roster lookup failed", leagueId, teamId, error.message);
@@ -849,7 +852,11 @@ async function buildPredictionAnalysis(env) {
   if (!selected) throw new Error("AI returned an unknown match id; prediction safely aborted");
 
   const detailed = await oddsApiJson(env, "/sports/" + encodeURIComponent(selected.sport_key) + "/events/" + encodeURIComponent(selected.id) + "/odds/?regions=eu&markets=h2h,totals&oddsFormat=decimal");
-  const fullOptions = predictionMarketOptions(detailed).filter(o => Date.now() - Date.parse(o.updatedAt || "") < 6 * 60 * 60 * 1000);
+  // Avoid quarter-goal Asian totals such as 3.25. Only conventional 2.5/3.5 totals are eligible.
+  const fullOptions = predictionMarketOptions(detailed).filter(o =>
+    Date.now() - Date.parse(o.updatedAt || "") < 6 * 60 * 60 * 1000 &&
+    (o.market !== "totals" || [2.5, 3.5].includes(Number(o.point)))
+  );
   const selectedLeague = leagueDefs.find(item => item.label === selected.leagueLabel);
   const matchContext = selectedLeague ? await getPredictionMatchContext(selectedLeague, selected) : { available: false, reason: "League mapping unavailable" };
   if (!matchContext.available) return { available: false, reason: "verified_team_form_unavailable", selectedMatch: { home: selected.home_team, away: selected.away_team, league: selected.leagueLabel }, context: matchContext };
@@ -858,7 +865,7 @@ async function buildPredictionAnalysis(env) {
 
   const marketAi = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
     messages: [
-      { role: "system", content: "Ты аналитик футбольных ставок. Матч уже выбран — НЕ меняй его. Выбери один наиболее обоснованный вариант только из списка options. Не придумывай статистику, травмы, составы или форму. Учитывай, что коэффициент сам по себе не доказывает ценность ставки. Если нет убедительного варианта, верни publish=false. Верни строго JSON: {\"publish\":true,\"optionIndex\":0,\"confidence\":0-100,\"explanation\":\"2-4 предложения, только по данным\",\"caveat\":\"главный риск\"}. Если данных недостаточно, publish=false." },
+      { role: "system", content: "Ты аналитик футбольных ставок. Матч уже выбран — НЕ меняй его. Используй переданную подтверждённую форму обеих команд и сравни забитые/пропущенные голы и результаты. Выбери только обоснованный вариант из options. Для тотала разрешены только стандартные ТБ/ТМ 2.5 или 3.5; четвертные линии вроде 3.25 запрещены. Объяснение обязано логически соответствовать выбранному рынку: нельзя обосновывать тотал рассуждением о вероятной ничьей. Не выдумывай статистику, травмы, составы или форму; коэффициент сам по себе не доказывает ценность ставки. Если нет убедительного варианта, верни publish=false. Строго JSON: {\"publish\":true,\"optionIndex\":0,\"confidence\":0-100,\"explanation\":\"2-4 предложения с конкретной связью между проверенной формой и рынком\",\"caveat\":\"главный риск\"}. Если данных недостаточно, publish=false." },
       { role: "user", content: JSON.stringify({ match: { league: selected.leagueLabel, kickoff: selected.commence_time, home: selected.home_team, away: selected.away_team }, verifiedRecentForm: matchContext, options: fullOptions.slice(0, 80) }) }
     ],
     temperature: 0.1, max_tokens: 500, response_format: { type: "json_object" }
@@ -964,7 +971,7 @@ function buildPredictionCaption(analysis) {
     "",
     "#ПрогнозДня #Футбол",
     "",
-    "<i>PRO Футбол</i>"
+    '<i><a href="https://t.me/ProFbNews">PRO Футбол</a></i>'
   ];
   const caption = lines.join("\n");
   if (caption.length > 1024) throw new Error("Prediction caption exceeds Telegram photo caption limit");
