@@ -1349,16 +1349,50 @@ function buildSinglePostCaption(title, articleText, hashtags) {
     }
   }
 
-  // Then recognize conventional quoted direct speech, but not short quoted names.
+  // Recognize a full direct quote while respecting nested guillemets.
+  // A closing guillemet inside a club/person name must not close the outer quote.
   if (!quoteParts) {
-    const quoteMatch = cleanBody.match(/(?:^|[.!?]\s+)(«[\s\S]{50,}»|“[\s\S]{50,}”|"[^"]{50,}")/);
-    if (quoteMatch) {
-      const quote = quoteMatch[1];
-      quoteParts = {
-        before: cleanBody.slice(0, quoteMatch.index + quoteMatch[0].indexOf(quote)).trim(),
-        quote,
-        after: cleanBody.slice(quoteMatch.index + quoteMatch[0].length).trim()
-      };
+    const quoteStartMatch = /(?:^|[.!?]\s+)(«)/.exec(cleanBody);
+    if (quoteStartMatch) {
+      const start = quoteStartMatch.index + quoteStartMatch[0].lastIndexOf("«");
+      let depth = 0;
+      let end = -1;
+      for (let i = start; i < cleanBody.length; i++) {
+        if (cleanBody[i] === "«") depth++;
+        else if (cleanBody[i] === "»") {
+          depth--;
+          if (depth === 0) { end = i + 1; break; }
+        }
+      }
+      // If the feed omits the final outer guillemet, keep the full sentence
+      // rather than truncating at the last nested quote.
+      if (end < 0 && depth > 0) {
+        const tail = cleanBody.slice(start);
+        const sentenceEnd = tail.search(/[.!?](?=\s|$)/);
+        end = sentenceEnd >= 0 ? start + sentenceEnd + 1 : cleanBody.length;
+      }
+      if (end > start) {
+        const quote = cleanBody.slice(start, end).trim();
+        if (quote.length >= 50) {
+          quoteParts = {
+            before: cleanBody.slice(0, start).trim(),
+            quote,
+            after: cleanBody.slice(end).trim()
+          };
+        }
+      }
+    }
+    // Keep support for curly and straight quotation marks.
+    if (!quoteParts) {
+      const quoteMatch = cleanBody.match(/(?:^|[.!?]\s+)(“[\s\S]{50,}”|"[^"]{50,}")/);
+      if (quoteMatch) {
+        const quote = quoteMatch[1];
+        quoteParts = {
+          before: cleanBody.slice(0, quoteMatch.index + quoteMatch[0].indexOf(quote)).trim(),
+          quote,
+          after: cleanBody.slice(quoteMatch.index + quoteMatch[0].length).trim()
+        };
+      }
     }
   }
 
