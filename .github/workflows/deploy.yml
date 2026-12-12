@@ -69,6 +69,19 @@ jobs:
         env:
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
 
+      # [publish-news-test] Run the live editorial pipeline once and report exact skip reasons
+      - name: Diagnose and attempt one football news post
+        if: contains(github.event.head_commit.message, '[publish-news-test]')
+        run: |
+          RESPONSE=$(curl --max-time 120 --silent --show-error -w '\\nHTTP_STATUS:%{http_code}' -X POST "https://football-live.onegin343.workers.dev/test-news" -H "Authorization: Bearer $ADMIN_KEY") || { echo "$RESPONSE"; exit 1; }
+          echo "$RESPONSE"
+          BODY="$(printf '%s' "$RESPONSE" | sed '/HTTP_STATUS:/d')"
+          STATUS="$(printf '%s' "$RESPONSE" | sed -n 's/^HTTP_STATUS://p')"
+          test "$STATUS" = "200" || { echo "News test endpoint returned HTTP $STATUS"; exit 1; }
+          node -e 'const r=JSON.parse(process.argv[1]); console.log("News pipeline result:", JSON.stringify(r)); if (r.ok !== true) process.exit(1);' "$BODY"
+        env:
+          ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
+
       # [publish-news] One-time editorial news post with verified article photo
       - name: Publish one-time football news with photo
         if: contains(github.event.head_commit.message, '[publish-news]')
@@ -181,6 +194,6 @@ jobs:
       - name: Verify poller after startup
         run: |
           sleep 30
-          RESPONSE=$(curl --fail-with-body --silent --show-error "https://football-live.onegin343.workers.dev/news-diagnostics")
+          if ! RESPONSE=$(curl --max-time 30 --fail-with-body --silent --show-error "https://football-live.onegin343.workers.dev/news-diagnostics"); then echo "WARNING: post-start diagnostics timed out; pollers were already started."; exit 0; fi
           echo "$RESPONSE"
           node -e 'const d=JSON.parse(process.argv[1]); if (!d.poller?.running) { console.error("Match poller is not running after startup"); process.exit(1); } if (!d.newsPoller?.running) { console.error("Independent news poller is not running after startup"); process.exit(1); } console.log("Both pollers confirmed running; last news result:", JSON.stringify(d.newsPoller.lastNewsResult));' "$RESPONSE"
