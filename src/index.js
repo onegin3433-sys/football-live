@@ -2170,7 +2170,12 @@ export class Poller {
       const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
       const get = type => parts.find(part => part.type === type).value;
       const moscowDay = get("year") + get("month") + get("day");
-      const predictionPublishedDay = await this.ctx.storage.get("daily-prediction-day");
+      let predictionPublishedDay = await this.ctx.storage.get("daily-prediction-day");
+      const dbPrediction = await this.env.DB.prepare("SELECT message_id FROM prediction_posts WHERE day_key = ? AND status = 'published'").bind(moscowDay).first();
+      if (dbPrediction) {
+        predictionPublishedDay = moscowDay;
+        await this.ctx.storage.put("daily-prediction-day", moscowDay);
+      }
       const lastPredictionAttempt = Number(await this.ctx.storage.get("last-prediction-attempt-at") || 0);
       const moscowHour = Number(get("hour"));
       if (moscowHour >= 10 && moscowHour < 22 && predictionPublishedDay !== moscowDay && Date.now() - lastPredictionAttempt >= 60 * 60 * 1000) {
