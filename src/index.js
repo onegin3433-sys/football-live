@@ -1919,10 +1919,10 @@ function russianClubName(name) {
     realmadrid: "Реал Мадрид", barcelona: "Барселона", atletico: "Атлетико Мадрид",
     atleticomadrid: "Атлетико Мадрид", athleticbilbao: "Атлетик Бильбао", athleticclub: "Атлетик Бильбао",
     realbetis: "Бетис", betis: "Бетис", sevilla: "Севилья", villarreal: "Вильярреал",
-    valencia: "Валенсия", real sociedad: "Реал Сосьедад", realsociedad: "Реал Сосьедад",
+    valencia: "Валенсия", realsociedad: "Реал Сосьедад", realsociedad: "Реал Сосьедад",
     girona: "Жирона", getafe: "Хетафе", osasuna: "Осасуна", celta: "Сельта",
     celavigo: "Сельта", mallorca: "Мальорка", espanyol: "Эспаньол", alaves: "Алавес",
-    levante: "Леванте", elche: "Эльче", rayo vallecano: "Райо Вальекано", rayovallecano: "Райо Вальекано",
+    levante: "Леванте", elche: "Эльче", rayovallecano: "Райо Вальекано", rayovallecano: "Райо Вальекано",
     // Германия
     bayernmunich: "Бавария", bayernmunchen: "Бавария", borussiadortmund: "Боруссия Дортмунд",
     dortmund: "Боруссия Дортмунд", bayerleverkusen: "Байер", bayer04leverkusen: "Байер",
