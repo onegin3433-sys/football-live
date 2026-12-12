@@ -179,7 +179,7 @@ function footballNewsHashtags(item, summary) {
     [/жозе\s+моуринью|моуринью|jose\s+mourinho/i, "#Моуринью"],
     [/ю[рр]ген\s+клопп|клопп|jurgen\s+klopp/i, "#Клопп"],
     [/маттео\s+моретто|моретто|matteo\s+moretto/i, "#Моретто"],
-    [/энтони\s+гордон|гордон[ауеом]?|anthony\s+gordon/i, "#ЭнтониГордон"]
+    [/энтони\s+гордон|гордон[ауеом]?|anthony\s+gordon/i, "#ЭнтониГордон"],
     [/константин\s+генич|генич|konstantin\s+genich|genich/i, "#генич"]
   ];
   // Determine the story's protagonist before collecting secondary tags.
