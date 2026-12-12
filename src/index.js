@@ -1901,8 +1901,53 @@ function competitionLabel(name) {
   };
   return (icons[name] || "🏆") + " <b>" + escapeHtml(name) + "</b>";
 }
+function russianClubName(name) {
+  const raw = String(name || "").trim();
+  const key = raw.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9а-яё]/gi, "");
+  const names = {
+    // Англия
+    arsenal: "Арсенал", chelsea: "Челси", liverpool: "Ливерпуль", manchestercity: "Манчестер Сити",
+    manchesterunited: "Манчестер Юнайтед", tottenham: "Тоттенхэм", tottenhamhotspur: "Тоттенхэм",
+    newcastleunited: "Ньюкасл", newcastle: "Ньюкасл", astonvilla: "Астон Вилла", brighton: "Брайтон",
+    brightonandhovealbion: "Брайтон", westham: "Вест Хэм", westhamunited: "Вест Хэм",
+    crystalpalace: "Кристал Пэлас", everton: "Эвертон", fulham: "Фулхэм", brentford: "Брентфорд",
+    nottinghamforest: "Ноттингем Форест", wolves: "Вулверхэмптон", wolverhamptonwanderers: "Вулверхэмптон",
+    leicester: "Лестер", leicestercity: "Лестер", ipswichtown: "Ипсвич", southampton: "Саутгемптон",
+    bournemouth: "Борнмут", burnley: "Бёрнли, " .trim(), leedsunited: "Лидс", sunderland: "Сандерленд",
+    // Испания
+    realmadrid: "Реал Мадрид", barcelona: "Барселона", atletico: "Атлетико Мадрид",
+    atleticomadrid: "Атлетико Мадрид", athleticbilbao: "Атлетик Бильбао", athleticclub: "Атлетик Бильбао",
+    realbetis: "Бетис", betis: "Бетис", sevilla: "Севилья", villarreal: "Вильярреал",
+    valencia: "Валенсия", real sociedad: "Реал Сосьедад", realsociedad: "Реал Сосьедад",
+    girona: "Жирона", getafe: "Хетафе", osasuna: "Осасуна", celta: "Сельта",
+    celavigo: "Сельта", mallorca: "Мальорка", espanyol: "Эспаньол", alaves: "Алавес",
+    levante: "Леванте", elche: "Эльче", rayo vallecano: "Райо Вальекано", rayovallecano: "Райо Вальекано",
+    // Германия
+    bayernmunich: "Бавария", bayernmunchen: "Бавария", borussiadortmund: "Боруссия Дортмунд",
+    dortmund: "Боруссия Дортмунд", bayerleverkusen: "Байер", bayer04leverkusen: "Байер",
+    rbleipzig: "РБ Лейпциг", eintrachtfrankfurt: "Айнтрахт", stuttgart: "Штутгарт",
+    wolfsburg: "Вольфсбург", freiburg: "Фрайбург", hoffenheim: "Хоффенхайм",
+    mainz: "Майнц", unionberlin: "Унион Берлин", werderbremen: "Вердер",
+    // Италия
+    juventus: "Ювентус", inter: "Интер", internazionale: "Интер", milan: "Милан",
+    acmilan: "Милан", napoli: "Наполи", roma: "Рома", lazio: "Лацио",
+    atalanta: "Аталанта", fiorentina: "Фиорентина", bologna: "Болонья",
+    torino: "Торино", udinese: "Удинезе", genoa: "Дженоа", como: "Комо",
+    // Франция
+    psg: "ПСЖ", parissaintgermain: "ПСЖ", marseille: "Марсель", lyon: "Лион",
+    monaco: "Монако", lille: "Лилль", nice: "Ницца", lens: "Ланс",
+    rennes: "Ренн", strasbourg: "Страсбур", nantes: "Нант", toulouse: "Тулуза",
+    // Другие популярные клубы
+    benfica: "Бенфика", portо: "Порту", porto: "Порту", sportingcp: "Спортинг",
+    sportinglisbon: "Спортинг", ajax: "Аякс", psv: "ПСВ", feyenoord: "Фейеноорд",
+    galatasaray: "Галатасарай", fenerbahce: "Фенербахче", besiktas: "Бешикташ",
+    celtic: "Селтик", rangers: "Рейнджерс", alhilal: "Аль-Хиляль",
+    alnasr: "Аль-Наср", alittihad: "Аль-Иттихад", alahli: "Аль-Ахли"
+  };
+  return names[key] || raw;
+}
 function teamLabel(name) {
-  return "<b>" + escapeHtml(name) + "</b>";
+  return "<b>" + escapeHtml(russianClubName(name)) + "</b>";
 }
 function matchHashtag(home, away) {
   const clean = value => String(value || "").replace(/[^\p{L}\p{N}_]/gu, "");
