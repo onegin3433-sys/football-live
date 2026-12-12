@@ -687,6 +687,64 @@ function parsePredictionModelOutput(result) {
   throw new Error("AI returned an empty or unsupported response");
 }
 
+function normalizePredictionTeamName(value) {
+  return String(value || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9а-яё]/gi, "");
+}
+async function getPredictionTeamForm(leagueId, teamId) {
+  try {
+    const data = await getJson(ESPN + "/" + leagueId + "/teams/" + encodeURIComponent(teamId) + "/schedule");
+    const events = (data.events || []).filter(event => {
+      const state = event.status && event.status.type && event.status.type.state;
+      return state === "post" && Array.isArray(event.competitions) && event.competitions[0]?.competitors?.length >= 2;
+    }).sort((a,b) => Date.parse(b.date || b.competitions?.[0]?.date || 0) - Date.parse(a.date || a.competitions?.[0]?.date || 0)).slice(0,5);
+    return events.map(event => {
+      const competitors = event.competitions[0].competitors;
+      const self = competitors.find(item => String(item.id) === String(teamId) || String(item.team?.id) === String(teamId));
+      const opponent = competitors.find(item => item !== self);
+      if (!self || !opponent) return null;
+      const scored = Number(self.score), conceded = Number(opponent.score);
+      if (!Number.isFinite(scored) || !Number.isFinite(conceded)) return null;
+      return { result: scored > conceded ? "W" : scored < conceded ? "L" : "D", scored, conceded, opponent: opponent.team?.displayName || opponent.team?.name || "Opponent", date: event.date || null };
+    }).filter(Boolean);
+  } catch (error) {
+    console.error("Prediction recent form unavailable", leagueId, teamId, error.message);
+    return [];
+  }
+}
+async function getPredictionMatchContext(league, selected) {
+  try {
+    const day = new Date(selected.commence_time).toISOString().slice(0,10).replace(/-/g,"");
+    const board = await getJson(ESPN + "/" + league.id + "/scoreboard?dates=" + day + "&limit=100");
+    const events = board.events || [];
+    const homeKey = normalizePredictionTeamName(selected.home_team);
+    const awayKey = normalizePredictionTeamName(selected.away_team);
+    const match = events.find(event => {
+      const competitors = event.competitions?.[0]?.competitors || [];
+      const names = competitors.map(c => normalizePredictionTeamName(c.team?.displayName || c.team?.name));
+      return names.includes(homeKey) && names.includes(awayKey);
+    });
+    if (!match) return { available: false, reason: "ESPN fixture cross-check unavailable" };
+    const competitors = match.competitions?.[0]?.competitors || [];
+    const home = competitors.find(c => normalizePredictionTeamName(c.team?.displayName || c.team?.name) === homeKey);
+    const away = competitors.find(c => normalizePredictionTeamName(c.team?.displayName || c.team?.name) === awayKey);
+    if (!home?.id || !away?.id) return { available: false, reason: "ESPN team identity unavailable" };
+    const [homeForm, awayForm] = await Promise.all([
+      getPredictionTeamForm(league.id, home.id),
+      getPredictionTeamForm(league.id, away.id)
+    ]);
+    if (homeForm.length < 3 || awayForm.length < 3) return { available: false, reason: "Insufficient verified recent form", homeForm, awayForm };
+    return {
+      available: true,
+      source: "ESPN",
+      home: { team: selected.home_team, recent: homeForm },
+      away: { team: selected.away_team, recent: awayForm }
+    };
+  } catch (error) {
+    console.error("Prediction ESPN match context failed", error.message);
+    return { available: false, reason: error.message };
+  }
+}
+
 async function buildPredictionAnalysis(env) {
   if (!env.AI || !env.ODDS_API_KEY) throw new Error("Workers AI or ODDS_API_KEY is not configured");
   const sports = await oddsApiJson(env, "/sports/?all=true");
@@ -727,12 +785,16 @@ async function buildPredictionAnalysis(env) {
 
   const detailed = await oddsApiJson(env, "/sports/" + encodeURIComponent(selected.sport_key) + "/events/" + encodeURIComponent(selected.id) + "/odds/?regions=eu&markets=h2h,totals&oddsFormat=decimal");
   const fullOptions = predictionMarketOptions(detailed).filter(o => Date.now() - Date.parse(o.updatedAt || "") < 6 * 60 * 60 * 1000);
+  const selectedLeague = leagueDefs.find(item => item.label === selected.leagueLabel);
+  const matchContext = selectedLeague ? await getPredictionMatchContext(selectedLeague, selected) : { available: false, reason: "League mapping unavailable" };
+  if (!matchContext.available) return { available: false, reason: "verified_team_form_unavailable", selectedMatch: { home: selected.home_team, away: selected.away_team, league: selected.leagueLabel }, context: matchContext };
+
   if (fullOptions.length < 3) return { available: false, reason: "fresh_market_prices_unavailable", selectedMatch: { home: selected.home_team, away: selected.away_team, league: selected.leagueLabel } };
 
   const marketAi = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
     messages: [
       { role: "system", content: "Ты аналитик футбольных ставок. Матч уже выбран — НЕ меняй его. Выбери один наиболее обоснованный вариант только из списка options. Не придумывай статистику, травмы, составы или форму. Учитывай, что коэффициент сам по себе не доказывает ценность ставки. Если нет убедительного варианта, верни publish=false. Верни строго JSON: {\"publish\":true,\"optionIndex\":0,\"confidence\":0-100,\"explanation\":\"2-4 предложения, только по данным\",\"caveat\":\"главный риск\"}. Если данных недостаточно, publish=false." },
-      { role: "user", content: JSON.stringify({ match: { league: selected.leagueLabel, kickoff: selected.commence_time, home: selected.home_team, away: selected.away_team }, options: fullOptions.slice(0, 80) }) }
+      { role: "user", content: JSON.stringify({ match: { league: selected.leagueLabel, kickoff: selected.commence_time, home: selected.home_team, away: selected.away_team }, verifiedRecentForm: matchContext, options: fullOptions.slice(0, 80) }) }
     ],
     temperature: 0.1, max_tokens: 500, response_format: { type: "json_object" }
   });
