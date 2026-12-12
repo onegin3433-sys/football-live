@@ -630,6 +630,118 @@ async function telegramPhoto(env,photoUrl,caption) {
   return data.result&&data.result.message_id||null;
 }
 
+
+const ODDS_LEAGUE_ALIASES = [
+  { id: "eng.1", label: "АПЛ", weight: 12, keys: ["soccer_epl"] },
+  { id: "esp.1", label: "Ла Лига", weight: 11, keys: ["soccer_spain_la_liga"] },
+  { id: "ger.1", label: "Бундеслига", weight: 10, keys: ["soccer_germany_bundesliga"] },
+  { id: "ita.1", label: "Серия А", weight: 10, keys: ["soccer_italy_serie_a"] },
+  { id: "fra.1", label: "Лига 1", weight: 9, keys: ["soccer_france_ligue_one"] },
+  { id: "rus.1", label: "РПЛ", weight: 8, keys: ["soccer_russia_premier_league"] },
+  { id: "uefa.champions", label: "Лига чемпионов", weight: 14, keys: ["soccer_uefa_champs_league"] },
+  { id: "uefa.europa", label: "Лига Европы", weight: 10, keys: ["soccer_uefa_europa_league"] },
+  { id: "fifa.world", label: "Чемпионат мира", weight: 15, keys: ["soccer_fifa_world_cup"] },
+  { id: "uefa.euro", label: "Чемпионат Европы", weight: 15, keys: ["soccer_uefa_european_championship"] },
+  { id: "uefa.nations", label: "Лига наций УЕФА", weight: 8, keys: ["soccer_uefa_nations_league"] }
+];
+
+async function oddsApiJson(env, path) {
+  if (!env.ODDS_API_KEY) throw new Error("ODDS_API_KEY is not configured");
+  const url = new URL("https://api.the-odds-api.com/v4" + path);
+  url.searchParams.set("apiKey", env.ODDS_API_KEY);
+  const response = await fetch(url.toString(), { headers: { "Accept": "application/json" }, signal: AbortSignal.timeout(15000) });
+  const body = await response.text();
+  if (!response.ok) throw new Error("Odds API HTTP " + response.status + ": " + body.slice(0, 300));
+  return JSON.parse(body);
+}
+
+function predictionMarketOptions(event) {
+  const options = [];
+  for (const bookmaker of event.bookmakers || []) {
+    for (const market of bookmaker.markets || []) {
+      if (!["h2h", "totals", "spreads"].includes(market.key)) continue;
+      for (const outcome of market.outcomes || []) {
+        const price = Number(outcome.price);
+        if (!Number.isFinite(price) || price < 1.15 || price > 15) continue;
+        options.push({
+          bookmaker: bookmaker.title,
+          market: market.key,
+          outcome: outcome.name,
+          point: outcome.point ?? null,
+          price,
+          updatedAt: market.last_update || bookmaker.last_update || null
+        });
+      }
+    }
+  }
+  return options;
+}
+
+async function buildPredictionAnalysis(env) {
+  if (!env.AI || !env.ODDS_API_KEY) throw new Error("Workers AI or ODDS_API_KEY is not configured");
+  const sports = await oddsApiJson(env, "/sports/?all=true");
+  const active = new Map((sports || []).map(s => [s.key, s]));
+  const leagueDefs = ODDS_LEAGUE_ALIASES.filter(l => l.keys.some(k => active.has(k)));
+  const oddsResponses = await Promise.all(leagueDefs.map(async league => {
+    const key = league.keys.find(k => active.has(k));
+    try {
+      const events = await oddsApiJson(env, "/sports/" + encodeURIComponent(key) + "/odds/?regions=eu&markets=h2h,totals&oddsFormat=decimal");
+      return { league, events: (events || []).map(e => ({ ...e, leagueLabel: league.label, leagueWeight: league.weight })) };
+    } catch (error) {
+      console.error("Prediction odds league failed", key, error.message);
+      return { league, events: [], error: error.message };
+    }
+  }));
+  const now = Date.now();
+  const candidates = oddsResponses.flatMap(x => x.events).filter(e => {
+    const kickoff = Date.parse(e.commence_time);
+    return Number.isFinite(kickoff) && kickoff > now + 30 * 60 * 1000 && kickoff < now + 30 * 60 * 60 * 1000 && predictionMarketOptions(e).length >= 3;
+  });
+  if (!candidates.length) return { available: false, reason: "no_suitable_matches_with_current_odds", leaguesChecked: leagueDefs.map(l => l.label), apiErrors: oddsResponses.filter(x => x.error).map(x => ({ league: x.league.label, error: x.error })) };
+
+  const matchInput = candidates.map(e => ({
+    id: e.id, league: e.leagueLabel, importanceWeight: e.leagueWeight,
+    kickoff: e.commence_time, home: e.home_team, away: e.away_team,
+    odds: predictionMarketOptions(e).filter(o => o.market === "h2h").slice(0, 9)
+  }));
+  const matchAi = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
+    messages: [
+      { role: "system", content: "Ты спортивный редактор. Сначала выбери ОДИН самый статусный и интересный матч из переданного списка. Учитывай статус турнира и силу афиши, а не величину коэффициента. Выбери только существующий id. Не выдумывай факты. Ответ строго JSON: {\"eventId\":\"...\",\"reason\":\"краткое объяснение выбора\"}." },
+      { role: "user", content: JSON.stringify(matchInput.slice(0, 80)) }
+    ],
+    temperature: 0.1, max_tokens: 300, response_format: { type: "json_object" }
+  });
+  const matchChoice = JSON.parse(matchAi.response || "{}");
+  const selected = candidates.find(e => e.id === matchChoice.eventId);
+  if (!selected) throw new Error("AI returned an unknown match id; prediction safely aborted");
+
+  const detailed = await oddsApiJson(env, "/sports/" + encodeURIComponent(selected.sport_key) + "/events/" + encodeURIComponent(selected.id) + "/odds/?regions=eu&markets=h2h,totals&oddsFormat=decimal");
+  const fullOptions = predictionMarketOptions(detailed).filter(o => Date.now() - Date.parse(o.updatedAt || "") < 6 * 60 * 60 * 1000);
+  if (fullOptions.length < 3) return { available: false, reason: "fresh_market_prices_unavailable", selectedMatch: { home: selected.home_team, away: selected.away_team, league: selected.leagueLabel } };
+
+  const marketAi = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
+    messages: [
+      { role: "system", content: "Ты аналитик футбольных ставок. Матч уже выбран — НЕ меняй его. Выбери один наиболее обоснованный вариант только из списка options. Не придумывай статистику, травмы, составы или форму. Учитывай, что коэффициент сам по себе не доказывает ценность ставки. Если нет убедительного варианта, верни publish=false. Верни строго JSON: {\"publish\":true,\"optionIndex\":0,\"confidence\":0-100,\"explanation\":\"2-4 предложения, только по данным\",\"caveat\":\"главный риск\"}. Если данных недостаточно, publish=false." },
+      { role: "user", content: JSON.stringify({ match: { league: selected.leagueLabel, kickoff: selected.commence_time, home: selected.home_team, away: selected.away_team }, options: fullOptions.slice(0, 80) }) }
+    ],
+    temperature: 0.1, max_tokens: 500, response_format: { type: "json_object" }
+  });
+  const pick = JSON.parse(marketAi.response || "{}");
+  if (pick.publish !== true || !Number.isInteger(pick.optionIndex) || !fullOptions[pick.optionIndex]) {
+    return { available: false, reason: "ai_did_not_find_a_defensible_pick", selectedMatch: { home: selected.home_team, away: selected.away_team, league: selected.leagueLabel, kickoff: selected.commence_time } };
+  }
+  const chosen = fullOptions[pick.optionIndex];
+  const alternatives = fullOptions.filter(o => o.market === chosen.market && o.outcome === chosen.outcome && o.point === chosen.point);
+  const best = alternatives.sort((a,b) => b.price-a.price)[0] || chosen;
+  return {
+    available: true,
+    selectedMatch: { id: selected.id, league: selected.leagueLabel, home: selected.home_team, away: selected.away_team, kickoff: selected.commence_time, selectionReason: matchChoice.reason },
+    prediction: { market: best.market, outcome: best.outcome, point: best.point, odds: best.price, checkedAt: best.updatedAt, confidence: pick.confidence, explanation: pick.explanation, caveat: pick.caveat },
+    source: "The Odds API", bookmakersCompared: alternatives.length,
+    note: "AI analysis is based on available market prices only; no unsupported form or head-to-head statistics are asserted."
+  };
+}
+
 async function telegramPhotoBytes(env, bytes, caption) {
   if (!env.TG_BOT_TOKEN || !env.TG_CHANNEL_ID) throw new Error("Missing Telegram configuration");
   if (!(bytes instanceof Uint8Array) || bytes.byteLength < 8000 || bytes.byteLength > 10 * 1024 * 1024) throw new Error("Prediction image size is invalid");
@@ -1545,6 +1657,11 @@ async function poll(env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/prediction-preview" && request.method === "POST") {
+      if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
+      try { return json(await buildPredictionAnalysis(env)); }
+      catch (error) { console.error("Prediction analysis failed", error); return json({ ok: false, error: error.message }, 502); }
+    }
     if (url.pathname === "/publish-prediction" && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
       try {
