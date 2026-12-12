@@ -1643,13 +1643,22 @@ async function publishFootballNews(env) {
       }
     }
     if (!photoSent) {
-      skips.photoFailed++;
+      // A missing verified editorial photo must not suppress a valid news story.
+      // Never fall back to RSS/OG preview cards: publish the full article as text.
       const detail = imageUrls.length
         ? "candidates=" + imageUrls.length + "; errors=" + photoErrors.join(" | ")
-        : "no_image_candidates; RSS and article page returned no usable image";
-      note("photo_failed", item, detail);
-      console.error("Skipping news item: no usable photo could be published", { guid: item.guid, candidates: imageUrls.length, errors: photoErrors, captionChars: caption.length });
-      continue;
+        : "no_verified_editorial_photo";
+      note("published_without_photo", item, detail);
+      console.warn("No verified editorial photo; publishing news as text instead of a preview card", { guid: item.guid, candidates: imageUrls.length, errors: photoErrors });
+      try {
+        messageId = await telegram(env, caption);
+      } catch (textError) {
+        skips.photoFailed++;
+        skips.errors++;
+        note("text_fallback_failed", item, String(textError && textError.message || textError));
+        console.error("Could not publish news text fallback", { guid: item.guid, error: String(textError && textError.message || textError) });
+        continue;
+      }
     }
     await env.DB.prepare(
       "INSERT OR IGNORE INTO news_posts (news_key, title, day_key, message_id, published_at) VALUES (?, ?, ?, ?, ?)"
