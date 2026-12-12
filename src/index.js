@@ -732,7 +732,7 @@ function buildSinglePostCaption(title, articleText, hashtags) {
   let quoteParts = null;
 
   // First handle the common Russian news format: . — Speech text, — said the coach.
-  const attributionPattern = /\s+[—–-]\s*((?:сказал(?:а|и)?|заявил(?:а|и)?|отметил(?:а|и)?|подчеркнул(?:а|и)?|добавил(?:а|и)?|ответил(?:а|и)?|рассказал(?:а|и)?|пояснил(?:а|и)?|сообщил(?:а|и)?|признал(?:а|и)?|напомнил(?:а|и)?|объяснил(?:а|и)?|поделил(?:ся|ась|ись)|рассуждал(?:а|и)?|уточнил(?:а|и)?)\b[^.!?]{0,180}[.!?]?)\s*$/i;
+  const attributionPattern = /\s+[—–-]\s*((?:сказал(?:а|и)?|заявил(?:а|и)?|отметил(?:а|и)?|подчеркнул(?:а|и)?|добавил(?:а|и)?|ответил(?:а|и)?|рассказал(?:а|и)?|пояснил(?:а|и)?|сообщил(?:а|и)?|признал(?:а|и)?|напомнил(?:а|и)?|объяснил(?:а|и)?|поделил(?:ся|ась|ись)|рассуждал(?:а|и)?|уточнил(?:а|и)?)(?=\s|$)[^.!?]{0,180}[.!?]?)\s*$/i;
   const attribution = attributionPattern.exec(cleanBody);
   if (attribution) {
     const speechEnd = attribution.index;
