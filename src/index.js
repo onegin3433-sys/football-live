@@ -378,7 +378,7 @@ function footballNewsHashtags(item, summary) {
     [/цска|cska/i, "#ЦСКА"],
     [/локомотив[аеуы]?|lokomotiv/i, "#Локомотив"],
     [/ростов[аеуы]?|fc\s+rostov/i, "#Ростов"],
-    [/балтик[аеуы]?|baltika/i, "#Балтика"]
+    [/балтик[аеуы]?|baltika/i, "#Балтика"],
     [/алавес[аеуыом]?|deportivo\s+alaves|alaves/i, "#Алавес"],
     [/левант[еауы]?|levante/i, "#Леванте"]
   ];
