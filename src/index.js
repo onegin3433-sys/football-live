@@ -1946,7 +1946,7 @@ export default {
         const part = type => parts.find(item => item.type === type).value;
         const dayKey = part("year") + part("month") + part("day");
         const prior = await env.DB.prepare("SELECT status, message_id FROM prediction_posts WHERE day_key = ?").bind(dayKey).first();
-        if (prior?.status === "published") return json({ ok: true, published: false, alreadyPublished: true, messageId: prior.message_id, day: dayKey });
+        if (prior?.status === "published" && url.pathname !== "/republish-prediction-now") return json({ ok: true, published: false, alreadyPublished: true, messageId: prior.message_id, day: dayKey });
         await env.DB.prepare("INSERT INTO prediction_posts (day_key, selected_match, prediction, message_id, status, created_at) VALUES (?, '', '', NULL, 'processing', ?) ON CONFLICT(day_key) DO UPDATE SET status='processing', created_at=excluded.created_at").bind(dayKey, new Date().toISOString()).run();
         const analysis = await buildPredictionAnalysis(env);
         if (!analysis.available) {
