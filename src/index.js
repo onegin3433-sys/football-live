@@ -1333,13 +1333,13 @@ async function telegramPhotoBytes(env, bytes, caption) {
 }
 
 async function diagnoseFootballNews(env) {
-  const feeds = [];
   const cutoff = Date.now() - 12 * 60 * 60 * 1000;
-  for (const url of NEWS_FEEDS) {
+  const feeds = await Promise.all(NEWS_FEEDS.map(async url => {
     const report = { url, ok: false, httpStatus: null, bytes: 0, items: 0, recent: 0, usableRssBodies: 0, samples: [], error: null };
     try {
       const response = await fetch(url, {
-        headers: { "User-Agent": "Mozilla/5.0 (compatible; FootballLive/1.0)", "Accept": "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8" }
+        headers: { "User-Agent": "Mozilla/5.0 (compatible; FootballLive/1.0)", "Accept": "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8" },
+        signal: AbortSignal.timeout(6000)
       });
       report.httpStatus = response.status;
       if (!response.ok) throw new Error("RSS HTTP " + response.status);
@@ -1349,29 +1349,30 @@ async function diagnoseFootballNews(env) {
       report.items = items.length;
       report.recent = items.filter(item => item.publishedAt <= Date.now() + 5 * 60 * 1000 && item.publishedAt >= cutoff).length;
       report.usableRssBodies = items.filter(item => summarizeRssFallback(item.description, item.title)).length;
-      report.samples = items.slice(0, 5).map(item => ({
-        title: item.title,
-        ageHours: Math.round((Date.now() - item.publishedAt) / 360000) / 10,
-        descriptionChars: item.description.length,
-        hasImage: !!item.imageUrl,
-        hasLink: !!item.link
-      }));
+      report.samples = items.slice(0, 5).map(item => ({ title: item.title, ageHours: Math.round((Date.now() - item.publishedAt) / 360000) / 10, descriptionChars: item.description.length, hasImage: !!item.imageUrl, hasLink: !!item.link }));
       report.ok = true;
-    } catch (error) {
-      report.error = error.message;
-    }
-    feeds.push(report);
-  }
+    } catch (error) { report.error = error.message; }
+    return report;
+  }));
   let db = { latestPublishedAt: null, todayCount: 0 };
   let selection = { recent: 0, unique: 0, usableSummary: 0, football: 0, notPublished: 0, samples: [] };
   try {
     const latest = await env.DB.prepare("SELECT published_at FROM news_posts ORDER BY published_at DESC LIMIT 1").first();
     const count = await env.DB.prepare("SELECT COUNT(*) AS total FROM news_posts WHERE day_key = ?").bind(newsDayKey()).first();
     db = { latestPublishedAt: latest && latest.published_at || null, todayCount: Number(count && count.total || 0) };
+    const feedResults = await Promise.allSettled(NEWS_FEEDS.map(async feed => {
+      const response = await fetch(feed, {
+        headers: { "User-Agent": "FootballLive/0.1", "Accept": "application/rss+xml, application/xml, text/xml" },
+        signal: AbortSignal.timeout(6000)
+      });
+      if (!response.ok) throw new Error("RSS HTTP " + response.status);
+      return parseNewsFeed(await response.text());
+    }));
     const collected = [];
-    for (const feed of NEWS_FEEDS) {
-      const response = await fetch(feed, { headers: { "User-Agent": "FootballLive/0.1", "Accept": "application/rss+xml, application/xml, text/xml" } });
-      if (response.ok) collected.push(...parseNewsFeed(await response.text()));
+    for (let i = 0; i < feedResults.length; i++) {
+      const result = feedResults[i];
+      if (result.status === "fulfilled") collected.push(...result.value);
+      else console.error("Football news feed failed", NEWS_FEEDS[i], String(result.reason && result.reason.message || result.reason));
     }
     const seen = new Set();
     const candidates = collected
@@ -1552,16 +1553,19 @@ async function publishFootballNews(env) {
   const cooldownActive = !!(latest && Date.now() - Date.parse(latest.published_at) < 20 * 60 * 1000);
   const today = newsDayKey();
 
+  const feedResults = await Promise.allSettled(NEWS_FEEDS.map(async url => {
+    const response = await fetch(url, {
+      headers: { "User-Agent": "FootballLive/0.1", "Accept": "application/rss+xml, application/xml, text/xml" },
+      signal: AbortSignal.timeout(6000)
+    });
+    if (!response.ok) throw new Error("RSS HTTP " + response.status);
+    return parseNewsFeed(await response.text());
+  }));
   const collected = [];
-  for (const url of NEWS_FEEDS) {
-    try {
-      const response = await fetch(url, { headers: { "User-Agent": "FootballLive/0.1", "Accept": "application/rss+xml, application/xml, text/xml" }, signal: AbortSignal.timeout(8000) });
-      if (!response.ok) throw new Error("RSS HTTP " + response.status);
-      const xml = await response.text();
-      collected.push(...parseNewsFeed(xml));
-    } catch (error) {
-      console.error("Football news feed failed", url, error);
-    }
+  for (let i = 0; i < feedResults.length; i++) {
+    const result = feedResults[i];
+    if (result.status === "fulfilled") collected.push(...result.value);
+    else console.error("Football news feed failed", NEWS_FEEDS[i], String(result.reason && result.reason.message || result.reason));
   }
 
   const cutoff = Date.now() - 12 * 60 * 60 * 1000;
