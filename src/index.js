@@ -2299,17 +2299,22 @@ export class Poller {
         predictionPublishedDay = moscowDay;
         await this.ctx.storage.put("daily-prediction-day", moscowDay);
       }
-      const lastPredictionAttempt = Number(await this.ctx.storage.get("last-prediction-attempt-at") || 0);
+      const predictionAttemptDay = await this.ctx.storage.get("daily-prediction-attempt-day");
       const moscowHour = Number(get("hour"));
-      if (moscowHour >= 10 && moscowHour < 22 && predictionPublishedDay !== moscowDay && Date.now() - lastPredictionAttempt >= 60 * 60 * 1000) {
+      const moscowMinute = Number(get("minute"));
+      // One daily attempt in the 13:00 Moscow minute. Persist the attempt day
+      // before running analysis so empty fixtures or provider errors do not
+      // cause repeated attempts during the same day.
+      if (moscowHour === 13 && moscowMinute === 0 && predictionPublishedDay !== moscowDay && predictionAttemptDay !== moscowDay) {
+        await this.ctx.storage.put("daily-prediction-attempt-day", moscowDay);
         await this.ctx.storage.put("last-prediction-attempt-at", Date.now());
         try {
           const predictionResult = await publishDailyPrediction(this.env, this.ctx.storage);
           await this.ctx.storage.put("last-prediction-result", { ...predictionResult, checkedAt: new Date().toISOString() });
-          console.log("Daily prediction pipeline result", predictionResult);
+          console.log("Daily 13:00 Moscow prediction pipeline result", predictionResult);
         } catch (predictionError) {
           await this.ctx.storage.put("last-prediction-result", { published: false, error: predictionError.message, checkedAt: new Date().toISOString() });
-          console.error("Daily prediction pipeline failed safely", predictionError);
+          console.error("Daily 13:00 Moscow prediction pipeline failed safely", predictionError);
         }
       }
       // Check saved fixtures before today's schedule can replace them.
