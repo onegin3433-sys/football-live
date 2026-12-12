@@ -233,6 +233,51 @@ function footballNewsPriority(item) {
   return footballNewsImportance(item) >= 10 ? 0 : 1;
 }
 
+
+async function footballNewsHashtagsUniversal(item, summary, env) {
+  const title = String(item && item.title || "");
+  const article = String(summary || "");
+  const sourceText = (title + "\n" + article).slice(0, 12000);
+  const normalizeEvidence = value => String(value || "").toLowerCase().replace(/ё/g, "е")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
+  const normalizedSource = normalizeEvidence(sourceText);
+  if (env && env.AI && sourceText.length > 40) {
+    try {
+      const result = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
+        messages: [
+          { role: "system", content: "Ты выпускающий редактор крупного футбольного Telegram-канала. Проанализируй именно эту новость и составь универсальные тематические хештеги. Не используй фиксированный список клубов или игроков: распознавай любые команды, игроков, тренеров, сборные и турниры, включая малоизвестные. Для матча обязательно укажи ОБА клуба и турнир/лигу, если они присутствуют в тексте. Для трансфера укажи игрока, клубы-участники и событие; для травмы — игрок, клуб и травму; для высказывания — автора высказывания и тему. Не добавляй сущности, которых нет в тексте. Не добавляй общие мусорные теги вроде #Футбол, #Новости, отдельные прилагательные или случайные слова. Тег должен быть коротким, без пробелов, на русском, в PascalCase после #; названия клубов/турниров сохраняй в узнаваемом виде. Выбери 3–8 самых полезных тегов, сначала главные участники, затем соревнование, затем тип события. Для КАЖДОГО тега дай точный фрагмент evidence, дословно присутствующий в исходном тексте и подтверждающий тег. Если невозможно подтвердить тег точной цитатой, не включай его. Ответ строго JSON: {\"tags\":[{\"tag\":\"Алавес\",\"evidence\":\"«Алавес»\"},{\"tag\":\"Леванте\",\"evidence\":\"«Леванте»\"},{\"tag\":\"ЛаЛига\",\"evidence\":\"чемпионата Испании\"}]}" },
+          { role: "user", content: sourceText }
+        ],
+        temperature: 0.1, max_tokens: 450, response_format: { type: "json_object" }
+      });
+      const parsed = parsePredictionModelOutput(result);
+      const candidates = Array.isArray(parsed.tags) ? parsed.tags : [];
+      const tags = [];
+      const seen = new Set();
+      for (const candidate of candidates) {
+        if (!candidate || typeof candidate.tag !== "string" || typeof candidate.evidence !== "string") continue;
+        const evidence = normalizeEvidence(candidate.evidence);
+        if (!evidence || !normalizedSource.includes(evidence)) continue;
+        const tag = candidate.tag.replace(/^#+/, "").replace(/[^\p{L}\p{N}]/gu, "");
+        if (tag.length < 2 || tag.length > 40) continue;
+        const key = tag.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        tags.push("#" + tag);
+        if (tags.length >= 8) break;
+      }
+      if (tags.length >= 2) {
+        console.log("Universal editorial hashtags generated", { title, tags, validated: tags.length });
+        return tags.join(" ");
+      }
+      console.warn("AI hashtag result failed evidence validation; using deterministic fallback", { title, returned: candidates.length, validated: tags.length });
+    } catch (error) {
+      console.warn("AI hashtag generation unavailable; using deterministic fallback", { title, error: String(error && error.message || error).slice(0, 180) });
+    }
+  }
+  return footballNewsHashtags(item, summary);
+}
+
 function footballNewsHashtags(item, summary) {
   const title = String(item && item.title || "");
   const description = String(item && item.description || "");
@@ -1541,7 +1586,7 @@ async function publishFootballNews(env) {
     }
     let caption;
     try {
-      caption = buildSinglePostCaption(item.title, summary, footballNewsHashtags(item, summary));
+      caption = buildSinglePostCaption(item.title, summary, await footballNewsHashtagsUniversal(item, summary, env));
     } catch (captionError) {
       skips.articleUnavailable++;
       note("article_exceeds_single_post_limit", item, String(captionError && captionError.message || captionError));
