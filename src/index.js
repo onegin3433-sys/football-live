@@ -704,8 +704,9 @@ async function getPredictionTeamForm(leagueId, teamId) {
   try {
     const data = await getJson(ESPN + "/" + leagueId + "/teams/" + encodeURIComponent(teamId) + "/schedule");
     const events = (data.events || []).filter(event => {
-      const state = event.status && event.status.type && event.status.type.state;
-      return state === "post" && Array.isArray(event.competitions) && event.competitions[0]?.competitors?.length >= 2;
+      const competition = event.competitions && event.competitions[0];
+      const state = event.status?.type?.state || competition?.status?.type?.state;
+      return state === "post" && Array.isArray(event.competitions) && competition?.competitors?.length >= 2;
     }).sort((a,b) => Date.parse(b.date || b.competitions?.[0]?.date || 0) - Date.parse(a.date || a.competitions?.[0]?.date || 0)).slice(0,5);
     return events.map(event => {
       const competitors = event.competitions[0].competitors;
