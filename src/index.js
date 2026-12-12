@@ -688,7 +688,17 @@ function parsePredictionModelOutput(result) {
 }
 
 function normalizePredictionTeamName(value) {
-  return String(value || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9а-яё]/gi, "");
+  let name = String(value || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9а-яё]/gi, "");
+  const aliases = {
+    mancity: "manchestercity", mcfc: "manchestercity",
+    manutd: "manchesterunited", manunited: "manchesterunited",
+    psg: "parissaintgermain", paris: "parissaintgermain",
+    inter: "internazionale", atletico: "atleticomadrid",
+    atletidemadrid: "atleticomadrid", bayernmunich: "bayernmunchen",
+    bayerleverkusen: "bayer04leverkusen", sportingcp: "sportinglisbon",
+    sportinglisbon: "sportinglisbon"
+  };
+  return aliases[name] || name.replace(/^(fc|afc|cf)/, "").replace(/(fc|afc|cf)$/, "");
 }
 async function getPredictionTeamForm(leagueId, teamId) {
   try {
@@ -736,32 +746,53 @@ async function getPredictionFeaturedPlayer(leagueId, teamId) {
 
 async function getPredictionMatchContext(league, selected) {
   try {
-    const day = new Date(selected.commence_time).toISOString().slice(0,10).replace(/-/g,"");
-    const board = await getJson(ESPN + "/" + league.id + "/scoreboard?dates=" + day + "&limit=100");
-    const events = board.events || [];
+    const baseDay = new Date(selected.commence_time);
+    const dayKeys = [-1, 0, 1].map(offset => {
+      const day = new Date(baseDay);
+      day.setUTCDate(day.getUTCDate() + offset);
+      return day.toISOString().slice(0,10).replace(/-/g,"");
+    });
+    const boards = await Promise.all(dayKeys.map(day => getJson(ESPN + "/" + league.id + "/scoreboard?dates=" + day + "&limit=100").catch(error => ({ events: [], fetchError: error.message }))));
+    const events = boards.flatMap(board => board.events || []);
     const homeKey = normalizePredictionTeamName(selected.home_team);
     const awayKey = normalizePredictionTeamName(selected.away_team);
+    const eventTeamNames = events.map(event => (event.competitions?.[0]?.competitors || []).map(c => [
+      c.team?.displayName, c.team?.shortDisplayName, c.team?.name, c.team?.abbreviation
+    ].filter(Boolean)));
     const match = events.find(event => {
       const competitors = event.competitions?.[0]?.competitors || [];
-      const names = competitors.map(c => normalizePredictionTeamName(c.team?.displayName || c.team?.name));
+      const names = competitors.flatMap(c => [
+        c.team?.displayName, c.team?.shortDisplayName, c.team?.name, c.team?.abbreviation
+      ].filter(Boolean).map(normalizePredictionTeamName));
       return names.includes(homeKey) && names.includes(awayKey);
     });
-    if (!match) return { available: false, reason: "ESPN fixture cross-check unavailable" };
+    if (!match) return {
+      available: false, reason: "ESPN fixture cross-check unavailable",
+      league: league.id, searchedDates: dayKeys, eventCount: events.length,
+      sampleTeams: eventTeamNames.slice(0, 8),
+      scoreboardErrors: boards.filter(board => board.fetchError).map(board => board.fetchError)
+    };
     const competitors = match.competitions?.[0]?.competitors || [];
-    const home = competitors.find(c => normalizePredictionTeamName(c.team?.displayName || c.team?.name) === homeKey);
-    const away = competitors.find(c => normalizePredictionTeamName(c.team?.displayName || c.team?.name) === awayKey);
-    if (!home?.id || !away?.id) return { available: false, reason: "ESPN team identity unavailable" };
+    const home = competitors.find(c => [c.team?.displayName, c.team?.shortDisplayName, c.team?.name, c.team?.abbreviation].filter(Boolean).some(n => normalizePredictionTeamName(n) === homeKey));
+    const away = competitors.find(c => [c.team?.displayName, c.team?.shortDisplayName, c.team?.name, c.team?.abbreviation].filter(Boolean).some(n => normalizePredictionTeamName(n) === awayKey));
+    if (!home?.id || !away?.id) return { available: false, reason: "ESPN team identity unavailable", eventId: match.id };
     const [homeForm, awayForm, homePlayer, awayPlayer] = await Promise.all([
       getPredictionTeamForm(league.id, home.id),
       getPredictionTeamForm(league.id, away.id),
       getPredictionFeaturedPlayer(league.id, home.id),
       getPredictionFeaturedPlayer(league.id, away.id)
     ]);
-    if (homeForm.length < 3 || awayForm.length < 3) return { available: false, reason: "Insufficient verified recent form", homeForm, awayForm };
-    if (!homePlayer || !awayPlayer) return { available: false, reason: "Current roster headshots unavailable; poster cannot be verified", homePlayer: !!homePlayer, awayPlayer: !!awayPlayer };
+    if (homeForm.length < 3 || awayForm.length < 3) return {
+      available: false, reason: "Insufficient verified recent form",
+      eventId: match.id, homeFormCount: homeForm.length, awayFormCount: awayForm.length,
+      homeForm, awayForm, homeTeamId: home.id, awayTeamId: away.id
+    };
+    if (!homePlayer || !awayPlayer) return {
+      available: false, reason: "Current roster headshots unavailable; poster cannot be verified",
+      homePlayer: !!homePlayer, awayPlayer: !!awayPlayer, homeTeamId: home.id, awayTeamId: away.id
+    };
     return {
-      available: true,
-      source: "ESPN",
+      available: true, source: "ESPN",
       home: { team: selected.home_team, recent: homeForm, featuredPlayer: homePlayer },
       away: { team: selected.away_team, recent: awayForm, featuredPlayer: awayPlayer }
     };
@@ -1875,7 +1906,7 @@ export default {
         const analysis = await buildPredictionAnalysis(env);
         if (!analysis.available) {
           await env.DB.prepare("UPDATE prediction_posts SET status='skipped', selected_match=?, prediction=? WHERE day_key=?").bind(JSON.stringify(analysis.selectedMatch || {}), JSON.stringify({ reason: analysis.reason }), dayKey).run();
-          return json({ ok: true, published: false, reason: analysis.reason, selectedMatch: analysis.selectedMatch || null });
+          return json({ ok: true, published: false, reason: analysis.reason, selectedMatch: analysis.selectedMatch || null, context: analysis.context || null });
         }
         const posterBytes = await buildPredictionPoster(analysis);
         const caption = buildPredictionCaption(analysis);
