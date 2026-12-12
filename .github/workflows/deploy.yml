@@ -67,6 +67,19 @@ jobs:
           WORKER_URL: https://football-live.onegin343.workers.dev
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
 
+      - name: Republish revised daily prediction after user deleted the previous post
+        if: contains(github.event.head_commit.message, '[republish-prediction]')
+        run: |
+          RESPONSE=$(curl --max-time 120 --fail-with-body --silent --show-error -w '\\nHTTP_STATUS:%{http_code}' -X POST "$WORKER_URL/republish-prediction-now" -H "Authorization: Bearer $ADMIN_KEY") || { echo "$RESPONSE"; exit 1; }
+          echo "$RESPONSE"
+          BODY="$(printf '%s' "$RESPONSE" | sed '/HTTP_STATUS:/d')"
+          STATUS="$(printf '%s' "$RESPONSE" | sed -n 's/^HTTP_STATUS://p')"
+          test "$STATUS" = "200" || { echo "Prediction publisher returned HTTP $STATUS"; exit 1; }
+          node -e 'const r=JSON.parse(process.argv[1]); if (r.ok !== true || r.published !== true || !r.messageId) { console.error("Prediction not published:", r); process.exit(1); } console.log("Telegram accepted revised PRO Football prediction:", r.messageId, r.selectedMatch?.home, "-", r.selectedMatch?.away, "odds", r.prediction?.odds);' "$BODY"
+        env:
+          WORKER_URL: https://football-live.onegin343.workers.dev
+          ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
+
       - name: Preview AI football prediction pipeline # [prediction-preview] poster check
         if: contains(github.event.head_commit.message, '[prediction-preview]')
         run: |
