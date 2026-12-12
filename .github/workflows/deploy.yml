@@ -234,3 +234,5 @@ jobs:
           node -e 'const d=JSON.parse(process.argv[1]); if (!d.poller?.running) { console.error("Match poller is not running after startup"); process.exit(1); } if (!d.newsPoller?.running) { console.error("Independent news poller is not running after startup"); process.exit(1); } console.log("Both pollers confirmed running; last news result:", JSON.stringify(d.newsPoller.lastNewsResult));' "$RESPONSE"
 
 # Trigger a non-publishing prediction preview after prediction pipeline changes.
+
+# Recheck prediction preview after crest and consistency safeguards.
