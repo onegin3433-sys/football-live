@@ -789,23 +789,21 @@ async function getPredictionMatchContext(league, selected) {
     const recentEvents = monthBoards.flatMap(board => board.events || []);
     const homeForm = getPredictionTeamFormFromEvents(recentEvents, home.id);
     const awayForm = getPredictionTeamFormFromEvents(recentEvents, away.id);
-    const [homePlayer, awayPlayer] = await Promise.all([
-      getPredictionFeaturedPlayer(league.id, home.id),
-      getPredictionFeaturedPlayer(league.id, away.id)
-    ]);
+    const homeLogo = home.team?.logo || home.team?.logos?.[0]?.href || "";
+    const awayLogo = away.team?.logo || away.team?.logos?.[0]?.href || "";
     if (homeForm.length < 3 || awayForm.length < 3) return {
       available: false, reason: "Insufficient verified recent form",
       eventId: match.id, homeFormCount: homeForm.length, awayFormCount: awayForm.length,
       homeForm, awayForm, homeTeamId: home.id, awayTeamId: away.id
     };
-    if (!homePlayer || !awayPlayer) return {
-      available: false, reason: "Current roster headshots unavailable; poster cannot be verified",
-      homePlayer: !!homePlayer, awayPlayer: !!awayPlayer, homeTeamId: home.id, awayTeamId: away.id
+    if (!homeLogo || !awayLogo) return {
+      available: false, reason: "Verified club crests unavailable; poster cannot be branded accurately",
+      homeLogo: !!homeLogo, awayLogo: !!awayLogo, homeTeamId: home.id, awayTeamId: away.id
     };
     return {
-      available: true, source: "ESPN",
-      home: { team: selected.home_team, recent: homeForm, featuredPlayer: homePlayer },
-      away: { team: selected.away_team, recent: awayForm, featuredPlayer: awayPlayer }
+      available: true, source: "ESPN", teamLogos: { home: homeLogo, away: awayLogo },
+      home: { team: selected.home_team, recent: homeForm },
+      away: { team: selected.away_team, recent: awayForm }
     };
   } catch (error) {
     console.error("Prediction ESPN match context failed", error.message);
@@ -875,13 +873,20 @@ async function buildPredictionAnalysis(env) {
     return { available: false, reason: "ai_did_not_find_a_defensible_pick", selectedMatch: { home: selected.home_team, away: selected.away_team, league: selected.leagueLabel, kickoff: selected.commence_time } };
   }
   const chosen = fullOptions[pick.optionIndex];
+  if (chosen.market === "totals") {
+    const explanation = String(pick.explanation || "").toLowerCase();
+    const contradicts = chosen.outcome === "Under"
+      ? /тотал\\s+больше|больше\\s+\\d|\\bover\\s+\\d/i.test(explanation)
+      : /тотал\\s+меньше|меньше\\s+\\d|\\bunder\\s+\\d/i.test(explanation);
+    if (contradicts) return { available: false, reason: "prediction_explanation_market_mismatch", selectedMatch: { home: selected.home_team, away: selected.away_team, league: selected.leagueLabel, kickoff: selected.commence_time }, diagnostic: { outcome: chosen.outcome, point: chosen.point, explanation: pick.explanation } };
+  }
   const alternatives = fullOptions.filter(o => o.market === chosen.market && o.outcome === chosen.outcome && o.point === chosen.point);
   const best = alternatives.sort((a,b) => b.price-a.price)[0] || chosen;
   return {
     available: true,
     selectedMatch: { id: selected.id, league: selected.leagueLabel, home: selected.home_team, away: selected.away_team, kickoff: selected.commence_time, selectionReason: matchChoice.reason },
     prediction: { market: best.market, outcome: best.outcome, point: best.point, odds: best.price, checkedAt: best.updatedAt, confidence: pick.confidence, explanation: pick.explanation, caveat: pick.caveat },
-    players: { home: matchContext.home.featuredPlayer, away: matchContext.away.featuredPlayer },
+    teamLogos: matchContext.teamLogos,
     source: "The Odds API", bookmakersCompared: alternatives.length,
     note: "AI analysis is based on available market prices only; no unsupported form or head-to-head statistics are asserted."
   };
@@ -907,16 +912,15 @@ function xmlText(value) {
   return String(value || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 }
 async function buildPredictionPoster(analysis) {
-  const homePlayer = analysis.players?.home;
-  const awayPlayer = analysis.players?.away;
-  if (!homePlayer?.name || !awayPlayer?.name) throw new Error("Verified current-roster player portraits are required");
+  const teamLogos = analysis.teamLogos;
+  if (!teamLogos?.home || !teamLogos?.away) throw new Error("Verified club crests are required for the prediction poster");
   const [homeBytes, awayBytes, font] = await Promise.all([
-    fetchPosterPlayerImage(homePlayer),
-    fetchPosterPlayerImage(awayPlayer),
+    fetchPosterPlayerImage({ headshot: teamLogos.home }),
+    fetchPosterPlayerImage({ headshot: teamLogos.away }),
     loadProFootballMontserratFont()
   ]);
-  const homePortrait = (await Image.decode(homeBytes)).resize(250, 250).cropCircle({ fit: "cover" });
-  const awayPortrait = (await Image.decode(awayBytes)).resize(250, 250).cropCircle({ fit: "cover" });
+  const homePortrait = (await Image.decode(homeBytes)).resize(190, 190);
+  const awayPortrait = (await Image.decode(awayBytes)).resize(190, 190);
   const canvas = new Image(960, 540);
   canvas.fill(0x081321ff);
   canvas.drawBox(0, 0, 960, 540, 0x081321ff);
@@ -928,10 +932,10 @@ async function buildPredictionPoster(analysis) {
   canvas.composite(title, Math.round((960-title.width)/2), 24);
   const league = await Image.renderText(font, 18, analysis.selectedMatch.league.toUpperCase(), 0xd71920ff);
   canvas.composite(league, Math.round((960-league.width)/2), 72);
-  canvas.composite(homePortrait, 55, 125);
-  canvas.composite(awayPortrait, 655, 125);
-  const homeLabel = await Image.renderText(font, 20, homePlayer.name, 0xffffffff);
-  const awayLabel = await Image.renderText(font, 20, awayPlayer.name, 0xffffffff);
+  canvas.composite(homePortrait, 85, 155);
+  canvas.composite(awayPortrait, 685, 155);
+  const homeLabel = await Image.renderText(font, 20, analysis.selectedMatch.home, 0xffffffff);
+  const awayLabel = await Image.renderText(font, 20, analysis.selectedMatch.away, 0xffffffff);
   canvas.composite(homeLabel, 55 + Math.round((250-homeLabel.width)/2), 386);
   canvas.composite(awayLabel, 655 + Math.round((250-awayLabel.width)/2), 386);
   const vs = await Image.renderText(font, 44, "VS", 0xd71920ff);
@@ -1949,7 +1953,7 @@ export default {
           posterDimensions: dimensions,
           selectedMatch: analysis.selectedMatch,
           prediction: analysis.prediction,
-          players: analysis.players,
+          teamLogos: analysis.teamLogos,
           source: analysis.source,
           bookmakersCompared: analysis.bookmakersCompared
         });
