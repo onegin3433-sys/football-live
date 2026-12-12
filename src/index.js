@@ -145,6 +145,36 @@ function newsEventSignature(item, articleText = "") {
   }
   return { type, player, team, detail, key: [type, player, team || "unknown-team", detail].join(":") };
 }
+
+function newsStoryTokens(value) {
+  const stop = new Set(["это","как","что","для","при","после","перед","между","также","такой","такая","такое","который","которая","которые","его","ее","их","они","она","него","него","был","была","были","будет","есть","или","но","из","на","в","во","к","ко","от","до","по","за","с","со","the","and","for","with","from","after","before","has","have","was","were","this","that","their","his","her","its","into","over","under","about","football","футбол","матч","матче","клуб","команда"]);
+  return new Set(normalizeNewsKey(value).split(" ").filter(t => t.length >= 3 && !stop.has(t) && !/^\d+$/.test(t)));
+}
+function newsTitleSimilarity(a, b) {
+  const left = newsStoryTokens(a), right = newsStoryTokens(b);
+  if (!left.size || !right.size) return 0;
+  let common = 0;
+  for (const token of left) if (right.has(token)) common++;
+  return common / (left.size + right.size - common);
+}
+async function findRecentSimilarNews(env, item, summary) {
+  const title = String(item && item.title || "");
+  const rows = await env.DB.prepare(
+    "SELECT title, summary, published_at FROM news_event_clusters WHERE event_type = 'story' AND published_at >= ? ORDER BY published_at DESC LIMIT 100"
+  ).bind(new Date(Date.now() - 72 * 60 * 60 * 1000).toISOString()).all();
+  const currentTokens = newsStoryTokens(title);
+  if (currentTokens.size < 2) return null;
+  for (const row of rows.results || []) {
+    const similarity = newsTitleSimilarity(title, row.title || "");
+    const currentText = title + " " + summary;
+    const previousText = (row.title || "") + " " + (row.summary || "");
+    if (similarity >= 0.42 && !hasMeaningfulNewsUpdate(previousText, currentText)) {
+      return { ...row, similarity };
+    }
+  }
+  return null;
+}
+
 async function findRecentNewsEvent(env, signature) {
   if (!signature) return null;
   return await env.DB.prepare(
@@ -1641,6 +1671,13 @@ async function publishFootballNews(env) {
       skips.articleUnavailable++; note("article_text_unavailable", item, "rssChars=" + (item.description || "").length + "; extractedChars=" + String(article.summary || "").length); console.log("Skipping incomplete article; full text could not be extracted", JSON.stringify({ guid: item.guid, title: item.title, rssChars: (item.description || "").length, publishedAt: item.publishedAt }));
       continue;
     }
+    const similarStory = await findRecentSimilarNews(env, item, summary);
+    if (similarStory) {
+      skips.duplicate++;
+      note("similar_story_within_72h", item, "similarity=" + similarStory.similarity.toFixed(2) + "; prior=" + similarStory.title);
+      console.log("Skipping similar cross-source football story", { title: item.title, priorTitle: similarStory.title, similarity: similarStory.similarity });
+      continue;
+    }
     const eventSignature = newsEventSignature(item, summary);
     if (eventSignature) {
       const priorEvent = await findRecentNewsEvent(env, eventSignature);
@@ -1703,6 +1740,9 @@ async function publishFootballNews(env) {
         "INSERT INTO news_event_clusters (event_key, player_key, event_type, team_key, detail_key, title, summary, published_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(event_key) DO UPDATE SET title=excluded.title, summary=excluded.summary, published_at=excluded.published_at"
       ).bind(eventSignature.key, eventSignature.player, eventSignature.type, eventSignature.team || "unknown-team", eventSignature.detail, item.title, summary, new Date().toISOString()).run();
     }
+    await env.DB.prepare(
+      "INSERT INTO news_event_clusters (event_key, player_key, event_type, team_key, detail_key, title, summary, published_at) VALUES (?, 'unknown-player', 'story', 'unknown-team', 'unknown-detail', ?, ?, ?)"
+    ).bind("story:" + item.guid, item.title, summary, new Date().toISOString()).run();
     published++;
   }
   return { published, available: candidates.length, skips, samples };
