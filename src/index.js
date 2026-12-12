@@ -1122,7 +1122,11 @@ async function telegramUnpin(env, messageId) {
 async function publishSchedule(env, storage = null) {
   const now = new Date();
   const failures = [];
-  const moscowDate = date => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit" }).format(date).replace(/-/g, "");
+  const moscowDate = date => {
+    const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
+    const part = type => parts.find(item => item.type === type).value;
+    return part("year") + part("month") + part("day");
+  };
   const dateFromKey = key => new Date(Date.UTC(Number(key.slice(0, 4)), Number(key.slice(4, 6)) - 1, Number(key.slice(6, 8)), 12));
   async function fixturesForDate(key) {
     const fixtures = [];
