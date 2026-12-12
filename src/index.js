@@ -835,9 +835,117 @@ async function buildPredictionAnalysis(env) {
     available: true,
     selectedMatch: { id: selected.id, league: selected.leagueLabel, home: selected.home_team, away: selected.away_team, kickoff: selected.commence_time, selectionReason: matchChoice.reason },
     prediction: { market: best.market, outcome: best.outcome, point: best.point, odds: best.price, checkedAt: best.updatedAt, confidence: pick.confidence, explanation: pick.explanation, caveat: pick.caveat },
+    players: { home: matchContext.home.featuredPlayer, away: matchContext.away.featuredPlayer },
     source: "The Odds API", bookmakersCompared: alternatives.length,
     note: "AI analysis is based on available market prices only; no unsupported form or head-to-head statistics are asserted."
   };
+}
+
+function predictionMarketLabel(prediction) {
+  const market = prediction.market;
+  if (market === "h2h") return "Победа / исход";
+  if (market === "totals") return (prediction.outcome === "Over" ? "Тотал больше " : prediction.outcome === "Under" ? "Тотал меньше " : "Тотал ") + String(prediction.point ?? "");
+  if (market === "spreads") return "Фора " + String(prediction.point ?? "") + " · " + prediction.outcome;
+  return prediction.outcome;
+}
+async function fetchPosterPlayerImage(player) {
+  const response = await fetch(player.headshot, { headers: { "User-Agent": "PRO-Futbol/1.0", "Accept": "image/*" }, redirect: "follow", signal: AbortSignal.timeout(12000) });
+  if (!response.ok) throw new Error("Player image HTTP " + response.status + " for " + player.name);
+  const type = (response.headers.get("content-type") || "").split(";")[0].toLowerCase();
+  if (!type.startsWith("image/") || type === "image/svg+xml") throw new Error("Invalid player image type for " + player.name + ": " + type);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.length < 5000 || bytes.length > 4 * 1024 * 1024) throw new Error("Player image size invalid for " + player.name);
+  return bytes;
+}
+function xmlText(value) {
+  return String(value || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+}
+async function buildPredictionPoster(analysis) {
+  const homePlayer = analysis.players?.home;
+  const awayPlayer = analysis.players?.away;
+  if (!homePlayer?.name || !awayPlayer?.name) throw new Error("Verified current-roster player portraits are required");
+  const [homeBytes, awayBytes, font] = await Promise.all([
+    fetchPosterPlayerImage(homePlayer),
+    fetchPosterPlayerImage(awayPlayer),
+    loadProFootballMontserratFont()
+  ]);
+  const match = analysis.selectedMatch;
+  const kickoff = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(match.kickoff)) + " МСК";
+  const market = predictionMarketLabel(analysis.prediction);
+  const homeName = xmlText(match.home), awayName = xmlText(match.away);
+  const homePlayerName = xmlText(homePlayer.name), awayPlayerName = xmlText(awayPlayer.name);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+    <defs>
+      <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#08111f"/><stop offset=".52" stop-color="#14263a"/><stop offset="1" stop-color="#05080e"/></linearGradient>
+      <radialGradient id="glow"><stop offset="0" stop-color="#d71920" stop-opacity=".45"/><stop offset="1" stop-color="#d71920" stop-opacity="0"/></radialGradient>
+      <clipPath id="homeClip"><circle cx="285" cy="300" r="172"/></clipPath>
+      <clipPath id="awayClip"><circle cx="995" cy="300" r="172"/></clipPath>
+    </defs>
+    <rect width="1280" height="720" fill="url(#bg)"/>
+    <circle cx="270" cy="260" r="390" fill="url(#glow)"/>
+    <circle cx="1030" cy="250" r="390" fill="url(#glow)"/>
+    <path d="M0 520 Q320 420 640 520 T1280 520 V720 H0Z" fill="#03060b" opacity=".72"/>
+    <path d="M0 520 Q320 420 640 520 T1280 520" fill="none" stroke="#ffffff" stroke-opacity=".14" stroke-width="3"/>
+    <circle cx="285" cy="300" r="183" fill="none" stroke="#d71920" stroke-width="7" stroke-opacity=".95"/>
+    <circle cx="995" cy="300" r="183" fill="none" stroke="#d71920" stroke-width="7" stroke-opacity=".95"/>
+    <image href="home.png" x="113" y="128" width="344" height="344" preserveAspectRatio="xMidYMid slice" clip-path="url(#homeClip)"/>
+    <image href="away.png" x="823" y="128" width="344" height="344" preserveAspectRatio="xMidYMid slice" clip-path="url(#awayClip)"/>
+    <text x="640" y="76" text-anchor="middle" fill="#ffffff" font-family="Montserrat" font-size="38" font-weight="800" letter-spacing="4">ПРОГНОЗ ДНЯ</text>
+    <text x="640" y="126" text-anchor="middle" fill="#d71920" font-family="Montserrat" font-size="20" font-weight="700">${xmlText(match.league)} · ${xmlText(kickoff)}</text>
+    <text x="640" y="230" text-anchor="middle" fill="#ffffff" font-family="Montserrat" font-size="34" font-weight="800">VS</text>
+    <text x="285" y="520" text-anchor="middle" fill="#ffffff" font-family="Montserrat" font-size="27" font-weight="700">${homePlayerName}</text>
+    <text x="995" y="520" text-anchor="middle" fill="#ffffff" font-family="Montserrat" font-size="27" font-weight="700">${awayPlayerName}</text>
+    <text x="640" y="585" text-anchor="middle" fill="#ffffff" font-family="Montserrat" font-size="31" font-weight="800">${homeName} — ${awayName}</text>
+    <rect x="260" y="615" width="760" height="72" rx="18" fill="#d71920"/>
+    <text x="640" y="660" text-anchor="middle" fill="#ffffff" font-family="Montserrat" font-size="29" font-weight="800">${xmlText(market)} · КФ ${Number(analysis.prediction.odds).toFixed(2)}</text>
+    <text x="640" y="704" text-anchor="middle" fill="#ffffff" fill-opacity=".72" font-family="Montserrat" font-size="15" font-weight="600">PRO ФУТБОЛ</text>
+  </svg>`;
+  const image = await Image.renderSVG(svg, { fonts: [font], images: { "home.png": homeBytes, "away.png": awayBytes } });
+  return await image.encodeJPEG({ quality: 92 });
+}
+function buildPredictionCaption(analysis) {
+  const match = analysis.selectedMatch;
+  const p = analysis.prediction;
+  const kickoff = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(match.kickoff));
+  const market = predictionMarketLabel(p);
+  const lines = [
+    "⚽ <b>ПРОГНОЗ ДНЯ</b>",
+    "",
+    "<b>" + escapeHtml(match.league) + " · " + escapeHtml(kickoff) + " МСК</b>",
+    "<b>" + escapeHtml(match.home) + " — " + escapeHtml(match.away) + "</b>",
+    "",
+    "🎯 <b>Прогноз: " + escapeHtml(market) + "</b>",
+    "📈 <b>Коэффициент: " + Number(p.odds).toFixed(2) + "</b>",
+    "",
+    "<b>Почему выбран этот вариант?</b>",
+    escapeHtml(p.explanation),
+    "",
+    "<b>Что может помешать:</b> " + escapeHtml(p.caveat || "Футбол остаётся непредсказуемым."),
+    "",
+    "<b>Оценка ИИ:</b> " + Math.max(0, Math.min(100, Number(p.confidence) || 0)) + "/100. Это аналитическая оценка, не гарантия результата.",
+    "",
+    "Коэффициент может измениться до начала матча.",
+    "",
+    "#ПрогнозДня #Футбол",
+    "",
+    "<i>PRO Футбол</i>"
+  ];
+  const caption = lines.join("\n");
+  if (caption.length > 1024) throw new Error("Prediction caption exceeds Telegram photo caption limit");
+  return caption;
+}
+async function publishDailyPrediction(env, storage) {
+  const analysis = await buildPredictionAnalysis(env);
+  if (!analysis.available) return { published: false, reason: analysis.reason, selectedMatch: analysis.selectedMatch || null };
+  const image = await buildPredictionPoster(analysis);
+  const caption = buildPredictionCaption(analysis);
+  const messageId = await telegramPhotoBytes(env, image, caption);
+  const dayParts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const get = type => dayParts.find(part => part.type === type).value;
+  const dayKey = get("year") + get("month") + get("day");
+  await storage.put("daily-prediction-day", dayKey);
+  await storage.put("daily-prediction-result", { published: true, messageId, selectedMatch: analysis.selectedMatch, prediction: analysis.prediction, players: analysis.players, publishedAt: new Date().toISOString() });
+  return { published: true, messageId, selectedMatch: analysis.selectedMatch, prediction: analysis.prediction };
 }
 
 async function telegramPhotoBytes(env, bytes, caption) {
