@@ -1863,6 +1863,11 @@ async function poll(env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/publish-prediction-now" && request.method === "POST") {
+      if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
+      const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+      return stub.fetch("https://poller/publish-prediction-now", { method: "POST" });
+    }
     if (url.pathname === "/prediction-status" && request.method === "GET") {
       const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
       return stub.fetch("https://poller/prediction-status");
@@ -2056,6 +2061,24 @@ export class Poller {
       } catch (error) {
         console.error("Manual daily results check failed", error);
         return json({ ok: false, error: error.message }, 502);
+      }
+    }
+    if (path === "/publish-prediction-now" && request.method === "POST") {
+      const dayParts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+      const get = type => dayParts.find(part => part.type === type).value;
+      const todayKey = get("year") + get("month") + get("day");
+      if (await this.ctx.storage.get("daily-prediction-day") === todayKey) {
+        return json({ ok: true, published: false, alreadyPublished: true, day: todayKey });
+      }
+      try {
+        await this.ctx.storage.put("last-prediction-attempt-at", Date.now());
+        const result = await publishDailyPrediction(this.env, this.ctx.storage);
+        await this.ctx.storage.put("last-prediction-result", { ...result, checkedAt: new Date().toISOString() });
+        return json({ ok: true, ...result });
+      } catch (error) {
+        console.error("Manual prediction publication failed safely", error);
+        await this.ctx.storage.put("last-prediction-result", { published: false, error: error.message, checkedAt: new Date().toISOString() });
+        return json({ ok: false, published: false, error: error.message }, 502);
       }
     }
     if (path === "/prediction-status") {
