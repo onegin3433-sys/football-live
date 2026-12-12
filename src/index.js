@@ -725,43 +725,55 @@ function buildSinglePostCaption(title, articleText, hashtags) {
   // Also recognize unquoted direct speech when attribution closes the paragraph.
   // Preserve direct speech verbatim, including nested quotes and dash-delimited speech.
   // [\s\S] intentionally spans all characters; double escaping here breaks matching.
-  const quoteMatch = cleanBody.match(/«[\s\S]{50,}»|“[\s\S]{50,}”|"[^"]{50,}"/);
+  // Preserve direct speech verbatim, including nested quotes and dash-delimited speech.
+  // Only treat a guillemet as a full quote when it starts a sentence; this avoids
+  // mistaking quoted club names (e.g. «Реала») for the speaker's whole statement.
   let bodyHtml = escapeHtml(cleanBody);
   let quoteParts = null;
-  if (quoteMatch) {
-    quoteParts = {
-      before: cleanBody.slice(0, quoteMatch.index).trim(),
-      quote: quoteMatch[0],
-      after: cleanBody.slice(quoteMatch.index + quoteMatch[0].length).trim()
-    };
-  } else {
-    // Russian news often formats a full quote as: . — Speech — said the coach.
-    const dashQuotePattern = /(?:^|[.!?]\s+)[—–-]\s*([\s\S]{40,}?)\s+[—–-]\s*((?:сказал(?:а|и)?|заявил(?:а|и)?|отметил(?:а|и)?|подчеркнул(?:а|и)?|добавил(?:а|и)?|ответил(?:а|и)?|рассказал(?:а|и)?|пояснил(?:а|и)?|сообщил(?:а|и)?|признал(?:а|и)?|напомнил(?:а|и)?|объяснил(?:а|и)?|поделил(?:ся|ась|ись)|рассуждал(?:а|и)?|уточнил(?:а|и)?)\b[^.!?]{0,180}[.!?]?)\s*$/i;
-    const dashQuote = dashQuotePattern.exec(cleanBody);
-    if (dashQuote) {
-      const dashOffset = dashQuote[0].search(/[—–-]/);
-      const before = cleanBody.slice(0, dashQuote.index + dashOffset).trim();
-      quoteParts = {
-        before,
-        quote: dashQuote[1].trim(),
-        after: "— " + dashQuote[2].trim()
-      };
-    } else {
-      const attributionPattern = /[,;:]?\s*[—–-]\s*((?:сказал(?:а|и)?|заявил(?:а|и)?|отметил(?:а|и)?|подчеркнул(?:а|и)?|добавил(?:а|и)?|ответил(?:а|и)?|рассказал(?:а|и)?|пояснил(?:а|и)?|сообщил(?:а|и)?|признал(?:а|и)?|отметил(?:а|и)?|напомнил(?:а|и)?|объяснил(?:а|и)?|поделил(?:ся|ась|ись)|рассуждал(?:а|и)?|уточнил(?:а|и)?)\b[^.!?]{0,180}[.!?]?)\s*$/i;
-      const attribution = attributionPattern.exec(cleanBody);
-      if (attribution) {
-        const speechEnd = attribution.index;
-        const preceding = cleanBody.slice(0, speechEnd);
-        const directSpeechStart = /(?:^|[.!?]\s+)(?=(?:я\s+(?:думаю|считаю|бы|уверен|не\s+сомневаюсь)|думаю\b|считаю\b|на\s+мой\s+взгляд\b|мы\s+(?:думаем|считаем|можем|должны|хотим|не\s+сомневаемся)|у\s+нас\s+(?:есть|нет|достаточно|получилось)|нам\s+(?:нужно|надо|важно|необходимо)))/i;
-        const startMatch = directSpeechStart.exec(preceding);
-        if (startMatch) {
-          const quoteStart = startMatch.index + (startMatch[0].startsWith(".") || startMatch[0].startsWith("!") || startMatch[0].startsWith("?") ? startMatch[0].length : 0);
-          const quote = preceding.slice(quoteStart).trim().replace(/[,;:]\s*$/, ".");
-          const before = preceding.slice(0, quoteStart).trim();
-          const speakerAttribution = "— " + attribution[1].trim();
-          if (quote.length >= 40) quoteParts = { before, quote, after: speakerAttribution };
-        }
+
+  // First handle the common Russian news format: . — Speech text, — said the coach.
+  const attributionPattern = /\s+[—–-]\s*((?:сказал(?:а|и)?|заявил(?:а|и)?|отметил(?:а|и)?|подчеркнул(?:а|и)?|добавил(?:а|и)?|ответил(?:а|и)?|рассказал(?:а|и)?|пояснил(?:а|и)?|сообщил(?:а|и)?|признал(?:а|и)?|напомнил(?:а|и)?|объяснил(?:а|и)?|поделил(?:ся|ась|ись)|рассуждал(?:а|и)?|уточнил(?:а|и)?)\b[^.!?]{0,180}[.!?]?)\s*$/i;
+  const attribution = attributionPattern.exec(cleanBody);
+  if (attribution) {
+    const speechEnd = attribution.index;
+    const preceding = cleanBody.slice(0, speechEnd);
+    const dashStartPattern = /(?:^|[.!?]\s+)[—–-]\s+/g;
+    const dashStart = dashStartPattern.exec(preceding);
+    if (dashStart) {
+      const dashOffset = dashStart.index + dashStart[0].lastIndexOf(dashStart[0].match(/[—–-]/)[0]);
+      const quoteStart = dashStart.index + dashStart[0].length;
+      const quote = preceding.slice(quoteStart).trim();
+      const before = cleanBody.slice(0, dashStart.index + dashOffset).trim();
+      if (quote.length >= 40) {
+        quoteParts = { before, quote, after: "— " + attribution[1].trim() };
       }
+    }
+  }
+
+  // Then recognize conventional quoted direct speech, but not short quoted names.
+  if (!quoteParts) {
+    const quoteMatch = cleanBody.match(/(?:^|[.!?]\s+)(«[\s\S]{50,}»|“[\s\S]{50,}”|"[^"]{50,}")/);
+    if (quoteMatch) {
+      const quote = quoteMatch[1];
+      quoteParts = {
+        before: cleanBody.slice(0, quoteMatch.index + quoteMatch[0].indexOf(quote)).trim(),
+        quote,
+        after: cleanBody.slice(quoteMatch.index + quoteMatch[0].length).trim()
+      };
+    }
+  }
+
+  // Last fallback for direct speech without quote marks, beginning with first-person wording.
+  if (!quoteParts && attribution) {
+    const speechEnd = attribution.index;
+    const preceding = cleanBody.slice(0, speechEnd);
+    const directSpeechStart = /(?:^|[.!?]\s+)(?=(?:я\s+(?:думаю|считаю|бы|уверен|не\s+сомневаюсь)|думаю\b|считаю\b|на\s+мой\s+взгляд\b|мы\s+(?:думаем|считаем|можем|должны|хотим|не\s+сомневаемся)|у\s+нас\s+(?:есть|нет|достаточно|получилось)|нам\s+(?:нужно|надо|важно|необходимо)))/i;
+    const startMatch = directSpeechStart.exec(preceding);
+    if (startMatch) {
+      const quoteStart = startMatch.index + (startMatch[0].startsWith(".") || startMatch[0].startsWith("!") || startMatch[0].startsWith("?") ? startMatch[0].length : 0);
+      const quote = preceding.slice(quoteStart).trim().replace(/[,;:]\s*$/, ".");
+      const before = preceding.slice(0, quoteStart).trim();
+      if (quote.length >= 40) quoteParts = { before, quote, after: "— " + attribution[1].trim() };
     }
   }
   if (quoteParts) {
