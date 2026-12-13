@@ -2319,7 +2319,7 @@ function scheduleLeagueShortName(id) {
     "uefa.europa.conf": "ЛИГА КОНФЕРЕНЦИЙ"
   })[id] || "ФУТБОЛ";
 }
-async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages, crestBudget, storage) {
+async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages, crestBudget, storage, displayMode = "schedule") {
   const font = await loadProFootballMontserratFont();
   const width = 1080, height = 1350;
   const canvas = new Image(width, height);
@@ -2342,11 +2342,11 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
     reinforced.composite(glyphs, 3, 0);
     return reinforced;
   };
-  const title = await boldText("ГЛАВНЫЕ МАТЧИ ДНЯ", 58, 0xffffffff);
+  const title = await boldText(displayMode === "results" ? "ИТОГИ МАТЧЕЙ" : "ГЛАВНЫЕ МАТЧИ ДНЯ", 58, 0xffffffff);
   canvas.composite(title, Math.round((width-title.width)/2), 42);
   const dateLine = await boldText(date.toUpperCase(), 42, 0xffffd0ff);
   canvas.composite(dateLine, Math.round((width-dateLine.width)/2), 116);
-  const timeLabel = await boldText("ВРЕМЯ МОСКОВСКОЕ", 22, 0xffffe8ff);
+  const timeLabel = await boldText(displayMode === "results" ? "ФИНАЛЬНЫЙ СЧЁТ" : "ВРЕМЯ МОСКОВСКОЕ", 22, 0xffffe8ff);
   canvas.composite(timeLabel, Math.round((width-timeLabel.width)/2), 180);
   if (totalPages > 1) {
     const pageLabel = await boldText((pageIndex+1) + " / " + totalPages, 19, 0xffffffff);
@@ -2426,8 +2426,11 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
     const awayName = await fitText(russianClubName(match.away), 330, 34, 0xffffffff);
     canvas.composite(homeName, Math.max(50, 390-homeName.width), y + Math.round((rowHeight - homeName.height) / 2));
     canvas.composite(awayName, 690, y + Math.round((rowHeight - awayName.height) / 2));
-    const time = await boldText(timeFmt.format(new Date(match.kickoff)), 29, 0xffffe18aff);
-    canvas.composite(time, Math.round((width-time.width)/2), y+27);
+    const centerLabel = displayMode === "results"
+      ? String(match.homeScore) + " : " + String(match.awayScore)
+      : timeFmt.format(new Date(match.kickoff));
+    const centerText = await boldText(centerLabel, displayMode === "results" ? 31 : 29, 0xffffe18aff);
+    canvas.composite(centerText, Math.round((width-centerText.width)/2), y+27);
   }
   // Footer is kept in its own lower-left zone; the PRO badge is composited bottom-right.
   const footerText = await boldText("PRO ФУТБОЛ  ·  t.me/ProFbNews", 21, 0xffffffff);
@@ -2553,50 +2556,47 @@ async function publishDailyResultsIfReady(env, storage) {
     const home = competitors.find(team => team.homeAway === "home") || competitors[0];
     const away = competitors.find(team => team.homeAway === "away") || competitors[1];
     if (!home || !away) return { published: false, reason: "match_score_unavailable", eventId: fixture.id };
+    const homeScore = scoreOf(home), awayScore = scoreOf(away);
+    if (homeScore === "" || awayScore === "" || homeScore == null || awayScore == null) {
+      return { published: false, reason: "match_score_unavailable", eventId: fixture.id };
+    }
     completed.push({
-      fixture,
+      ...fixture,
       home: teamName(home),
       away: teamName(away),
-      homeScore: scoreOf(home),
-      awayScore: scoreOf(away),
-      status: statusOf(event)
+      homeScore,
+      awayScore
     });
   }
 
-  const dateLabel = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", day: "numeric", month: "long", year: "numeric" })
-    .format(new Date(Date.UTC(Number(scheduleDate.slice(0, 4)), Number(scheduleDate.slice(4, 6)) - 1, Number(scheduleDate.slice(6, 8)), 12)));
-  const lines = [
+  const pages = [];
+  const pageSize = 12;
+  for (let i = 0; i < completed.length; i += pageSize) pages.push(completed.slice(i, i + pageSize));
+  const images = [];
+  const crestBudget = { remaining: completed.length * 2 };
+  for (let page = 0; page < pages.length; page++) {
+    images.push(await renderSchedulePosterPage(pages[page], scheduleDate, page, pages.length, crestBudget, storage, "results"));
+  }
+
+  const dateLabel = new Intl.DateTimeFormat("ru-RU", {
+    timeZone: "Europe/Moscow", day: "numeric", month: "long", year: "numeric"
+  }).format(new Date(Date.UTC(Number(scheduleDate.slice(0, 4)), Number(scheduleDate.slice(4, 6)) - 1, Number(scheduleDate.slice(6, 8)), 12)));
+  const caption = [
     "🏁 <b>ИТОГИ ВСЕХ МАТЧЕЙ</b>",
-    dateLabel + " · МСК",
-    "━━━━━━━━━━━━━━━━━━"
-  ];
-  for (const result of completed) {
-    lines.push(
-      "<b>" + escapeHtml(result.fixture.league) + "</b>",
-      teamLabel(result.home) + " — " + teamLabel(result.away),
-      "<b>" + result.homeScore + " : " + result.awayScore + "</b>",
-      ""
-    );
+    "<b>" + escapeHtml(dateLabel) + " · МСК</b>",
+    pages.length > 1 ? "Все страницы результатов · альбом" : "",
+    "",
+    '<i><a href="https://t.me/ProFbNews">PRO Футбол</a></i>'
+  ].filter(Boolean).join("\n");
+  let messageIds = [];
+  if (images.length > 1) messageIds = await telegramPhotoAlbumBytes(env, images, caption);
+  else if (images.length === 1) {
+    const id = await telegramSchedulePhotoBytes(env, images[0], caption);
+    if (id) messageIds = [id];
   }
-  lines.push("━━━━━━━━━━━━━━━━━━", '<i><a href="https://t.me/ProFbNews">PRO Футбол</a></i>');
-  const fullMessage = lines.join("\n").trim();
-  const chunks = [];
-  let chunk = "";
-  for (const line of fullMessage.split("\n")) {
-    const next = chunk ? chunk + "\n" + line : line;
-    if (next.length > 3900 && chunk) {
-      chunks.push(chunk);
-      chunk = "🏁 <b>ИТОГИ МАТЧЕЙ · ПРОДОЛЖЕНИЕ</b>\n\n" + line;
-    } else chunk = next;
-  }
-  if (chunk) chunks.push(chunk);
-  const messageIds = [];
-  for (const message of chunks) {
-    const id = await telegram(env, message);
-    if (id) messageIds.push(id);
-  }
+  if (!messageIds.length) throw new Error("Telegram did not confirm results poster publication");
   await storage.put("daily-results-published", scheduleDate);
-  return { published: true, matches: completed.length, messages: messageIds.length, scheduleDate };
+  return { published: true, matches: completed.length, messages: messageIds.length, scheduleDate, messageIds };
 }
 
 async function processLeague(env, league) {
