@@ -3093,13 +3093,7 @@ export class Poller {
       await this.ctx.storage.put("last-results-check", Date.now());
       await this.ctx.storage.put("last-results-result", { ...resultsPost, checkedAt: new Date().toISOString() });
       if (resultsPost.published) console.log("Daily match results published automatically", resultsPost);
-      const automatedPublishedDay = await this.ctx.storage.get("daily-schedule-automated-day");
-      if (Number(get("hour")) >= 12 && automatedPublishedDay !== moscowDay) {
-        const result = await publishSchedule(this.env, this.ctx.storage);
-        await this.ctx.storage.put("daily-schedule-day", moscowDay);
-        await this.ctx.storage.put("daily-schedule-automated-day", moscowDay);
-        console.log("Daily schedule automated noon publication result", result);
-      }
+      // Automatic daily schedule publication is disabled at the user's request.
     } catch (error) {
       console.error("Poller alarm failed", error);
     } finally {
