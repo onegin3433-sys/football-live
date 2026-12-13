@@ -2355,7 +2355,31 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
       if (bytes instanceof ArrayBuffer) bytes = new Uint8Array(bytes);
 
       if (bytes.length < 500 || bytes.length > 1500000) throw new Error("Club crest image size is invalid");
-      return (await Image.decode(bytes)).resize(44,44);
+      const source = await Image.decode(bytes);
+      // Trim transparent padding so every badge is optically centered, not merely
+      // centered by its original file canvas.
+      let minX = source.width, minY = source.height, maxX = -1, maxY = -1;
+      for (let py = 1; py <= source.height; py++) {
+        for (let px = 1; px <= source.width; px++) {
+          const alpha = source.getPixelAt(px, py) & 0xff;
+          if (alpha > 20) {
+            if (px < minX) minX = px;
+            if (px > maxX) maxX = px;
+            if (py < minY) minY = py;
+            if (py > maxY) maxY = py;
+          }
+        }
+      }
+      if (maxX < minX || maxY < minY) throw new Error("Club crest is fully transparent");
+      const cropped = source.region(minX, minY, maxX - minX + 1, maxY - minY + 1);
+      const scale = 40 / Math.max(cropped.width, cropped.height);
+      const targetW = Math.max(1, Math.round(cropped.width * scale));
+      const targetH = Math.max(1, Math.round(cropped.height * scale));
+      const resized = cropped.resize(targetW, targetH);
+      const centered = new Image(44, 44);
+      centered.fill(0x00000000);
+      centered.composite(resized, Math.round((44 - targetW) / 2), Math.round((44 - targetH) / 2));
+      return centered;
     } catch (error) {
       throw new Error("Could not load verified club crest: " + String(error.message || error));
     }
