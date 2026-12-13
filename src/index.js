@@ -3166,3 +3166,5 @@ export class NewsPoller {
 // Publish the reference-matched typography update once.
 
 // Publish the final vertical-alignment adjustment.
+
+// Publish one-time vertical alignment correction for club names and crests.
