@@ -3159,3 +3159,5 @@ export class NewsPoller {
 // Request one-time publication of the corrected, vertically aligned schedule.
 
 // Trigger a one-time Telegram post with the revised schedule layout.
+
+// Trigger one-time publication of the updated club-name and crest layout.
