@@ -2159,6 +2159,41 @@ function russianClubName(name) {
     dynamomoscow: "Динамо Москва", dinomakhachkala: "Динамо Махачкала",
     lokomotivmoscow: "Локомотив", spartakmoscow: "Спартак Москва"
   };
+    // Расширенный проверенный словарь клубов турниров PRO Футбол.
+    hullcity: "Халл Сити", coventrycity: "Ковентри Сити", ipswichtown: "Ипсвич Таун",
+    leicestercity: "Лестер Сити", southampton: "Саутгемптон",
+    westbromwichalbion: "Вест Бромвич Альбион", sheffieldunited: "Шеффилд Юнайтед",
+    sheffieldwednesday: "Шеффилд Уэнсдей", queensparkrangers: "Куинз Парк Рейнджерс",
+    derbycounty: "Дерби Каунти", norwichcity: "Норвич Сити",
+    realoviedo: "Реал Овьедо", racingclubdesantander: "Расинг Сантандер",
+    deportivoalaves: "Алавес", athleticclub: "Атлетик Бильбао", atleticodebilbao: "Атлетик Бильбао",
+    celtaVigo: "Сельта Виго", realvalladolid: "Реал Вальядолид", laspalmas: "Лас-Пальмас",
+    granada: "Гранада", cadiz: "Кадис", leganes: "Леганес",
+    borussiamonchengladbach: "Боруссия Мёнхенгладбах", gladbach: "Боруссия Мёнхенгладбах",
+    fcstpauli: "Санкт-Паули", stpauli: "Санкт-Паули", elversberg: "Эльферсберг",
+    paderborn: "Падерборн", schalke04: "Шальке 04", hannover96: "Ганновер 96",
+    darmstadt98: "Дармштадт 98", karlsruher: "Карлсруэ", hertha: "Герта",
+    hellasverona: "Верона", venezia: "Венеция", cremonese: "Кремонезе",
+    sampdoria: "Сампдория", empoli: "Эмполи", frosinone: "Фрозиноне",
+    salernitana: "Салернитана", spezia: "Специя",
+    stadebrestois29: "Брест", rcstrasbourg: "Страсбур", strasbourgalsace: "Страсбур",
+    angerssco: "Анже", lehavre: "Гавр", lemans: "Ле-Ман",
+    parisfootballclub: "Париж", toulousefc: "Тулуза", fcmetz: "Метц",
+    zenitstpetersburg: "Зенит", fczenit: "Зенит", spartakmoscow: "Спартак Москва",
+    pfcskamoscow: "ЦСКА", cskamoscow: "ЦСКА", dinamososcow: "Динамо Москва",
+    dynamomakhachkala: "Динамо Махачкала", akron: "Акрон", fakelvoronezh: "Факел",
+    kryliasovetov: "Крылья Советов", krylyasovetov: "Крылья Советов",
+    parinn: "Пари НН", rostov: "Ростов", rubinkazan: "Рубин",
+    sportingbraga: "Брага", sportingcp: "Спортинг", sportinglisbon: "Спортинг",
+    unionsg: "Юнион Сент-Жиллуаз", redbullsalzburg: "Ред Булл Зальцбург",
+    crvenazvezda: "Црвена Звезда", redstebelgrade: "Црвена Звезда",
+    dinamozagreb: "Динамо Загреб", viktoriaplzen: "Виктория Пльзень",
+    olympiacos: "Олимпиакос", paok: "ПАОК", panathinaikos: "Панатинаикос",
+    copenhagen: "Копенгаген", midtjylland: "Мидтьюлланн", youngboys: "Янг Бойз",
+    basel: "Базель", lugano: "Лугано", anderlecht: "Андерлехт",
+    gent: "Гент", genk: "Генк", clubbrugge: "Брюгге", brugge: "Брюгге",
+    feyenoord: "Фейеноорд", psv: "ПСВ", ajax: "Аякс", azalkmaar: "АЗ Алкмар",
+    benfica: "Бенфика", fcporto: "Порту", porto: "Порту",
   const exact = names[key];
   if (exact) return exact;
   // Never leave Latin team names on Russian-language match posters.
@@ -2384,8 +2419,8 @@ async function publishSchedule(env, storage = null) {
           if (!fixtures.some(x => String(x.id) === String(event.id))) fixtures.push({
             id: String(event.id), leagueId: league.id, kickoff: kickoff.toISOString(), league: league.name,
             home: teamName(home), away: teamName(away),
-            homeLogo: home.team?.logos?.map(x => x.href).filter(Boolean).slice(-1)[0] || home.team?.logo || home.logo || home.logos?.map(x => x.href).filter(Boolean).slice(-1)[0] || "",
-            awayLogo: away.team?.logos?.map(x => x.href).filter(Boolean).slice(-1)[0] || away.team?.logo || away.logo || away.logos?.map(x => x.href).filter(Boolean).slice(-1)[0] || "", state
+            homeLogo: (home.team?.logos || home.logos || []).map(x => x.href).filter(Boolean)[0] || home.team?.logo || home.logo || "",
+            awayLogo: (away.team?.logos || away.logos || []).map(x => x.href).filter(Boolean)[0] || away.team?.logo || away.logo || "", state
           });
         }
       } catch (e) {
@@ -2422,7 +2457,7 @@ async function publishSchedule(env, storage = null) {
     // One shared budget across all pages: up to 35 club crests per run; cached crests are reused on subsequent refreshes.
     // ESPN scoreboard calls use 11 subrequests; one cached font fetch keeps the total
     // within the Worker subrequest ceiling. Logo responses persist in Cloudflare Cache.
-    const crestBudget = { remaining: Math.min(35, fixtures.length * 2) };
+    const crestBudget = { remaining: Math.min(38, fixtures.length * 2) };
     for (let page=0; page<pages.length; page++) {
       images.push(await renderSchedulePosterPage(pages[page], scheduleDateKey, page, pages.length, crestBudget));
     }
