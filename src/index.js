@@ -795,8 +795,8 @@ async function extractNewsArticle(item) {
         /<(?:article|figure)\b/i.test(context) ||
         /class\s*=\s*["'][^"']*(?:article|story|news|gallery|material|content__image|photo)[^"']*["']/i.test(context);
       const excluded = /(?:logo|avatar|icon|sprite|advert|promo|social|share|placeholder)/i.test(tag + " " + context);
-      if (excluded) continue;
-      for (let i = 0; i < candidates.length; i++) add(candidates[i], editorialContainer ? 150 - i : 45 - i);
+      if (excluded || !editorialContainer) continue;
+      for (let i = 0; i < candidates.length; i++) add(candidates[i], 150 - i);
     }
     // Prefer images embedded in the article. If the publisher exposes the
     // actual match photograph only through RSS media/enclosure, allow that as
@@ -805,10 +805,9 @@ async function extractNewsArticle(item) {
     // Rank all extracted candidates before limiting the list: many publishers
     // place tiny thumbnails first in markup and the full-size match photo later.
     const editorialImageUrls = [...new Map([...page].sort((a, b) => b.score - a.score).map(x => [x.url, x])).values()].map(x => x.url).slice(0, 12);
-    const photoFallbackUrls = (item.imageUrls || (item.imageUrl ? [item.imageUrl] : []))
-      .filter(isLikelyEditorialPhoto)
-      .filter(url => /^https:\/\//i.test(String(url || "")));
-    const photoImageUrls = [...new Set([...editorialImageUrls, ...photoFallbackUrls])].slice(0, 12);
+    // Only article-body photographs are eligible; RSS enclosures and social
+    // previews frequently contain generic thumbnails or unrelated title cards.
+    const photoImageUrls = [...new Set(editorialImageUrls)].slice(0, 12);
     const telegramImages = [...page];
     const addTelegramFallback = (value, score) => {
       try {
@@ -968,8 +967,8 @@ async function telegramPhoto(env,photoUrl,caption) {
   if(!bytes.byteLength||bytes.byteLength>10*1024*1024)throw new Error("Image size is invalid: "+bytes.byteLength);
   if(bytes.byteLength<2000)throw new Error("Image rejected: file too small ("+bytes.byteLength+" bytes)");
   const dimensions=getImageDimensions(bytes);
-  if(dimensions&&(dimensions.width<640||dimensions.height<360))throw new Error("Image rejected: low resolution "+dimensions.width+"x"+dimensions.height);
-  if(!dimensions&&bytes.byteLength<8000)throw new Error("Image rejected: resolution cannot be verified for a small file");
+  if(!dimensions)throw new Error("Image rejected: cannot verify photo dimensions");
+  if(dimensions.width<640||dimensions.height<360)throw new Error("Image rejected: low resolution "+dimensions.width+"x"+dimensions.height);
   // Do not publish unbranded photos: if the original logo cannot be loaded or
   // applied, this story fails and remains eligible for retry on the next poll.
   const watermarkedBytes = await applyProFootballWatermark(bytes);
