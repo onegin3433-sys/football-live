@@ -2273,16 +2273,28 @@ function leagueHashtag(name) {
   return tags[name] || "#Football";
 }
 async function maxApi(env, path, options = {}) {
-  if (!env.MAX_BOT_TOKEN) throw new Error("Missing MAX_BOT_TOKEN");
-  const response = await fetch("https://platform-api2.max.ru" + path, {
-    method: options.method || "GET",
-    headers: { "Authorization": env.MAX_BOT_TOKEN, ...(options.body ? { "content-type": "application/json" } : {}) },
+  if (!env.MAX_GATEWAY_URL || !env.MAX_GATEWAY_SECRET) {
+    throw new Error("MAX gateway is not configured. Set MAX_GATEWAY_URL and MAX_GATEWAY_SECRET.");
+  }
+  const apiPath = String(path || "");
+  if (!apiPath.startsWith("/subscriptions") && !apiPath.startsWith("/messages")) {
+    throw new Error("MAX API path is not allowed");
+  }
+  const response = await fetch(env.MAX_GATEWAY_URL.replace(/\\/$/, "") + "/proxy" + apiPath, {
+    method: "POST",
+    headers: {
+      "Authorization": "Bearer " + env.MAX_GATEWAY_SECRET,
+      ...(options.body ? { "content-type": "application/json" } : {})
+    },
     ...(options.body ? { body: JSON.stringify(options.body) } : {}),
-    signal: AbortSignal.timeout(15000)
+    signal: AbortSignal.timeout(25000)
   });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok || data.success === false) throw new Error("MAX API " + response.status + ": " + (data.message || data.code || JSON.stringify(data).slice(0, 300)));
-  return data;
+  const envelope = await response.json().catch(() => ({}));
+  if (!response.ok || envelope.ok === false) {
+    const detail = envelope.data?.message || envelope.data?.code || envelope.detail || envelope.error || JSON.stringify(envelope).slice(0, 300);
+    throw new Error("MAX gateway " + response.status + ": " + detail);
+  }
+  return envelope.data || envelope;
 }
 async function telegram(env, text) {
   if (!env.TG_BOT_TOKEN || !env.TG_CHANNEL_ID) throw new Error("Missing TG_BOT_TOKEN or TG_CHANNEL_ID");
