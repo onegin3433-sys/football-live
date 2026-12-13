@@ -3001,6 +3001,12 @@ export default {
         return json({ ok: false, error: error.message }, 200);
       }
     }
+    if (url.pathname === "/max/link-channel" && request.method === "POST") {
+      const body = await request.json();
+      if (!body.chat_id) return json({ ok: false, error: "chat_id required" }, 400);
+      const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+      return stub.fetch("https://poller/max/set-channel", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: String(body.chat_id) }) });
+    }
     if (url.pathname === "/max/record-subscriptions" && request.method === "POST") {
       const report = await request.json();
       const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
@@ -3016,7 +3022,7 @@ export default {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
       try {
         if (!env.GH_ACTIONS_TOKEN) return json({ ok: false, error: "GH_ACTIONS_TOKEN is not configured in the Worker" }, 503);
-        const result = await dispatchMaxAction(env, "subscribe", { url: "https://football-live.onegin343.workers.dev/max/webhook", update_types: ["bot_added", "bot_removed"] });
+        const result = await dispatchMaxAction(env, "recover_updates", {});
         const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
         await stub.fetch("https://poller/max/setup-result", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ok: true, result }) });
         return json({ ok: true, subscription: result, nextStep: "Remove the bot from the PRO Futbol channel and add it again as administrator." });
