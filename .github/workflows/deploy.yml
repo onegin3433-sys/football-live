@@ -289,3 +289,5 @@ jobs:
 
 # MAX webhook registration retry [setup-max]
 # Recheck MAX webhook subscription and channel binding [setup-max]
+
+# Re-verify MAX webhook subscription [setup-max]
