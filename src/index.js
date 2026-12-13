@@ -1405,6 +1405,7 @@ async function publishDailyPrediction(env, storage) {
   const image = await buildPredictionPoster(analysis);
   const caption = buildPredictionCaption(analysis);
   const messageId = await telegramPhotoBytes(env, image, caption);
+  try { await publishMaxText(env, caption, "prediction"); } catch (e) { console.error("MAX prediction dispatch failed; Telegram remains published", e.message); }
   const dayParts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
   const get = type => dayParts.find(part => part.type === type).value;
   const dayKey = get("year") + get("month") + get("day");
@@ -1823,6 +1824,7 @@ async function publishFootballNews(env) {
     for (const imageUrl of imageUrls) {
       try {
         messageId = await telegramPhoto(env, imageUrl, caption);
+        try { await publishMaxText(env, caption, "news"); } catch (e) { console.error("MAX news dispatch failed; Telegram remains published", e.message); }
         photoSent = true;
         console.log("Football news photo and full caption published", { guid: item.guid, imageHost: new URL(imageUrl).hostname, captionChars: caption.length });
         break;
@@ -2272,17 +2274,28 @@ function leagueHashtag(name) {
   };
   return tags[name] || "#Football";
 }
-async function maxApi(env, path, options = {}) {
-  if (!env.MAX_BOT_TOKEN) throw new Error("Missing MAX_BOT_TOKEN");
-  const response = await fetch("https://platform-api2.max.ru" + path, {
-    method: options.method || "GET",
-    headers: { "Authorization": env.MAX_BOT_TOKEN, ...(options.body ? { "content-type": "application/json" } : {}) },
-    ...(options.body ? { body: JSON.stringify(options.body) } : {}),
+async function dispatchMaxAction(env, action, payload) {
+  if (!env.GITHUB_ACTIONS_TOKEN) throw new Error("Missing GITHUB_ACTIONS_TOKEN");
+  const response = await fetch("https://api.github.com/repos/onegin3433-sys/football-live/actions/workflows/max-publish.yml/dispatches", {
+    method: "POST",
+    headers: { "Authorization": "Bearer " + env.GITHUB_ACTIONS_TOKEN, "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "content-type": "application/json" },
+    body: JSON.stringify({ ref: "main", inputs: { action, payload: JSON.stringify(payload) } }),
     signal: AbortSignal.timeout(15000)
   });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok || data.success === false) throw new Error("MAX API " + response.status + ": " + (data.message || data.code || JSON.stringify(data).slice(0, 300)));
-  return data;
+  if (response.status !== 204) throw new Error("GitHub Actions dispatch failed: HTTP " + response.status + " " + (await response.text()).slice(0, 300));
+  return { queued: true, action };
+}
+function maxTextFromTelegram(caption) {
+  return String(caption || "")
+    .replace(/<a href="https:\/\/t\.me\/ProFbNews">PRO Футбол<\/a>/g, '<a href="https://max.ru/channel_PFN">PRO Футбол</a>')
+    .split("\n").filter(line => !/^\s*#[\p{L}\p{N}_]+(?:\s+#[\p{L}\p{N}_]+)*\s*$/u.test(line)).join("\n")
+    .replace(/\n{3,}/g, "\n\n");
+}
+async function publishMaxText(env, caption, kind = "post") {
+  const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+  const status = await (await stub.fetch("https://poller/max/status")).json();
+  if (!status.chatId) return { queued: false, reason: "MAX channel is not linked" };
+  return dispatchMaxAction(env, "send_message", { chat_id: String(status.chatId), text: maxTextFromTelegram(caption), kind });
 }
 async function telegram(env, text) {
   if (!env.TG_BOT_TOKEN || !env.TG_CHANNEL_ID) throw new Error("Missing TG_BOT_TOKEN or TG_CHANNEL_ID");
@@ -2537,6 +2550,7 @@ async function publishSchedule(env, storage = null) {
     const caption = ["⚽ <b>" + title.toUpperCase() + "</b>", "<b>" + heading + " · МСК</b>", pages.length>1 ? "Все страницы расписания · альбом" : "", "", footer].filter(Boolean).join("\n");
     if (images.length > 1) messageIds.push(...await telegramPhotoAlbumBytes(env, images, caption));
     else if (images.length === 1) messageIds.push(await telegramSchedulePhotoBytes(env, images[0], caption));
+    try { await publishMaxText(env, caption, "schedule"); } catch (e) { console.error("MAX schedule dispatch failed; Telegram remains published", e.message); }
   }
   const previousIds = storage ? await storage.get("daily-schedule-message-ids") || [] : [];
   for (const previousId of previousIds) {
@@ -2977,13 +2991,13 @@ export default {
     if (url.pathname === "/max/status" && request.method === "GET") {
       const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
       const status = await (await stub.fetch("https://poller/max/status")).json();
-      return json({ ok: true, tokenConfigured: !!env.MAX_BOT_TOKEN, ...status });
+      return json({ ok: true, tokenConfigured: !!env.GITHUB_ACTIONS_TOKEN, ...status });
     }
     if (url.pathname === "/max/setup" && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
       try {
-        if (!env.MAX_BOT_TOKEN) return json({ ok: false, error: "MAX_BOT_TOKEN is not configured in the Worker" }, 503);
-        const result = await maxApi(env, "/subscriptions", { method: "POST", body: { url: "https://football-live.onegin343.workers.dev/max/webhook", update_types: ["bot_added", "bot_removed"] } });
+        if (!env.GITHUB_ACTIONS_TOKEN) return json({ ok: false, error: "GITHUB_ACTIONS_TOKEN is not configured in the Worker" }, 503);
+        const result = await dispatchMaxAction(env, "subscribe", { url: "https://football-live.onegin343.workers.dev/max/webhook", update_types: ["bot_added", "bot_removed"] });
         const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
         await stub.fetch("https://poller/max/setup-result", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ok: true, result }) });
         return json({ ok: true, subscription: result, nextStep: "Remove the bot from the PRO Futbol channel and add it again as administrator." });
@@ -2999,7 +3013,7 @@ export default {
         const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
         const status = await (await stub.fetch("https://poller/max/status")).json();
         if (!status.chatId) return json({ ok: false, error: "MAX channel ID is not linked yet." }, 409);
-        const result = await maxApi(env, "/messages?chat_id=" + encodeURIComponent(status.chatId), { method: "POST", body: { text: "🧪 <b>PRO Футбол</b>\n\nСвязь с MAX настроена. Тестовое сообщение успешно отправлено.", format: "html", notify: true } });
+        const result = await dispatchMaxAction(env, "send_message", { chat_id: String(status.chatId), text: "🧪 <b>PRO Футбол</b>\n\nСвязь с MAX настроена. Тестовое сообщение отправлено.", kind: "test" });
         return json({ ok: true, maxMessage: result.message || result });
       } catch (error) { return json({ ok: false, error: error.message }, 502); }
     }
