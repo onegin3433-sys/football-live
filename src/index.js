@@ -3044,12 +3044,14 @@ export class Poller {
       const lastNewsResult = await this.ctx.storage.get("last-news-result") || null;
       const scheduleDate = await this.ctx.storage.get("daily-schedule-date") || null;
       const scheduledFixtures = await this.ctx.storage.get("daily-schedule-fixtures") || [];
+      const lastDailyScheduleResult = await this.ctx.storage.get("last-daily-schedule-result") || null;
+      const dailyScheduleAttemptDay = await this.ctx.storage.get("daily-schedule-attempt-day") || null;
       const resultsPublished = await this.ctx.storage.get("daily-results-published") || null;
       const lastResultsCheck = await this.ctx.storage.get("last-results-check") || null;
       const lastResultsResult = await this.ctx.storage.get("last-results-result") || null;
       const alarmStartedAt = await this.ctx.storage.get("alarm-started-at") || null;
       const busy = !!(alarmStartedAt && Date.now() - alarmStartedAt < 10 * 60 * 1000);
-      return json({ running: alarm !== null || busy, busy, nextRun: alarm ? new Date(alarm).toISOString() : null, intervalSeconds, scheduleDate, scheduledMatches: scheduledFixtures.length, resultsPublished, lastResultsCheck: lastResultsCheck ? new Date(lastResultsCheck).toISOString() : null, lastResultsResult, lastNewsCheck: lastNewsCheck ? new Date(lastNewsCheck).toISOString() : null, lastNewsResult });
+      return json({ running: alarm !== null || busy, busy, nextRun: alarm ? new Date(alarm).toISOString() : null, intervalSeconds, scheduleDate, scheduledMatches: scheduledFixtures.length, dailyScheduleAttemptDay, lastDailyScheduleResult, resultsPublished, lastResultsCheck: lastResultsCheck ? new Date(lastResultsCheck).toISOString() : null, lastResultsResult, lastNewsCheck: lastNewsCheck ? new Date(lastNewsCheck).toISOString() : null, lastNewsResult });
     }
     return json({ error: "Not found" }, 404);
   }
@@ -3093,7 +3095,23 @@ export class Poller {
       await this.ctx.storage.put("last-results-check", Date.now());
       await this.ctx.storage.put("last-results-result", { ...resultsPost, checkedAt: new Date().toISOString() });
       if (resultsPost.published) console.log("Daily match results published automatically", resultsPost);
-      // Automatic daily schedule publication is disabled at the user's request.
+      // Publish the daily schedule once, on the first alarm at/after 12:00 Moscow.
+      // Reserve the day BEFORE sending so retries or overlapping manual requests cannot
+      // generate batches of duplicate schedule posts after a partial Telegram response.
+      const automatedPublishedDay = await this.ctx.storage.get("daily-schedule-automated-day");
+      const scheduleAttemptDay = await this.ctx.storage.get("daily-schedule-attempt-day");
+      if (moscowHour >= 12 && automatedPublishedDay !== moscowDay && scheduleAttemptDay !== moscowDay) {
+        await this.ctx.storage.put("daily-schedule-attempt-day", moscowDay);
+        await this.ctx.storage.put("daily-schedule-automated-day", moscowDay);
+        try {
+          const scheduleResult = await publishSchedule(this.env, this.ctx.storage);
+          await this.ctx.storage.put("last-daily-schedule-result", { ...scheduleResult, attemptedAt: new Date().toISOString() });
+          console.log("Daily 12:00 Moscow schedule publication result", scheduleResult);
+        } catch (scheduleError) {
+          await this.ctx.storage.put("last-daily-schedule-result", { published: false, error: scheduleError.message, attemptedAt: new Date().toISOString() });
+          console.error("Daily 12:00 Moscow schedule publication failed; no automatic retry to prevent duplicate batches", scheduleError);
+        }
+      }
     } catch (error) {
       console.error("Poller alarm failed", error);
     } finally {
