@@ -110,7 +110,7 @@ jobs:
           BODY="$(printf '%s' "$RESPONSE" | sed '/HTTP_STATUS:/d')"
           STATUS="$(printf '%s' "$RESPONSE" | sed -n 's/^HTTP_STATUS://p')"
           test "$STATUS" = "200" || { echo "Schedule endpoint returned HTTP $STATUS"; exit 1; }
-          node -e 'const r=JSON.parse(process.argv[1]); if (r.ok !== true || !r.messageId || !Array.isArray(r.messageIds) || !r.messageIds.length) { console.error("Schedule publication was not confirmed"); process.exit(1); } console.log("Telegram accepted daily schedule ID:", r.messageId, "matches:", r.matches);' "$BODY"
+          node -e 'const r=JSON.parse(process.argv[1]); if (r.ok !== true || !r.telegramMessageId) { console.error("Schedule publication was not confirmed"); process.exit(1); } console.log("Telegram accepted daily schedule ID:", r.telegramMessageId, "matches:", r.matches);' "$BODY"
         env:
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
 
