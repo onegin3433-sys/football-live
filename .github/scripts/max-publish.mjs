@@ -41,7 +41,29 @@ if (action === "subscribe") {
 } else if (action === "send_message") {
   if (!payload.chat_id || !payload.text) throw new Error("chat_id and text are required");
   path = "/messages?chat_id=" + encodeURIComponent(payload.chat_id);
-  body = { text: payload.text, format: "html", notify: true, ...(payload.photo_url ? { attachments: [{ type: "image", payload: { url: payload.photo_url } }] } : {}) };
+  let imageAttachment = null;
+  if (payload.photo_url) {
+    const source = await fetch(payload.photo_url, { headers: { "User-Agent": "PRO-Futbol-MAX-Publisher/1.0", "Accept": "image/jpeg,image/png,image/webp,image/*;q=0.8" }, signal: AbortSignal.timeout(20000) });
+    if (!source.ok) throw new Error("Could not fetch branded MAX image: HTTP " + source.status);
+    const contentType = (source.headers.get("content-type") || "").split(";")[0].toLowerCase();
+    if (!["image/jpeg", "image/png", "image/webp"].includes(contentType)) throw new Error("Unsupported branded MAX image content type: " + contentType);
+    const bytes = await source.arrayBuffer();
+    if (!bytes.byteLength || bytes.byteLength > 10 * 1024 * 1024) throw new Error("Branded MAX image size is invalid: " + bytes.byteLength);
+    const uploadEndpoint = await fetch("https://platform-api2.max.ru/uploads?type=image", { method: "POST", headers: { "Authorization": token }, signal: AbortSignal.timeout(20000) });
+    const endpointRaw = await uploadEndpoint.text();
+    let endpointData;
+    try { endpointData = JSON.parse(endpointRaw); } catch { endpointData = {}; }
+    if (!uploadEndpoint.ok || !endpointData.url) throw new Error("MAX image upload URL request failed: HTTP " + uploadEndpoint.status + " " + endpointRaw.slice(0, 400));
+    const form = new FormData();
+    form.append("data", new Blob([bytes], { type: contentType }), "pro-futbol-max.jpg");
+    const uploaded = await fetch(endpointData.url, { method: "POST", body: form, signal: AbortSignal.timeout(30000) });
+    const uploadedRaw = await uploaded.text();
+    let uploadedData;
+    try { uploadedData = JSON.parse(uploadedRaw); } catch { uploadedData = {}; }
+    if (!uploaded.ok || !uploadedData.token) throw new Error("MAX image binary upload failed: HTTP " + uploaded.status + " " + uploadedRaw.slice(0, 400));
+    imageAttachment = { type: "image", payload: uploadedData };
+  }
+  body = { text: payload.text, format: "html", notify: true, ...(imageAttachment ? { attachments: [imageAttachment] } : {}) };
 } else {
   throw new Error("Unsupported MAX action: " + action);
 }
