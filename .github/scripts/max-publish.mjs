@@ -10,7 +10,7 @@ if (action === "subscribe") {
 } else if (action === "send_message") {
   if (!payload.chat_id || !payload.text) throw new Error("chat_id and text are required");
   path = "/messages?chat_id=" + encodeURIComponent(payload.chat_id);
-  body = { text: payload.text, format: "html", notify: true };
+  body = { text: payload.text, format: "html", notify: true, ...(payload.photo_url ? { attachments: [{ type: "image", payload: { url: payload.photo_url } }] } : {}) };
 } else {
   throw new Error("Unsupported MAX action: " + action);
 }
