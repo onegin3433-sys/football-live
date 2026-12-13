@@ -2278,7 +2278,7 @@ async function dispatchMaxAction(env, action, payload) {
   if (!env.GH_ACTIONS_TOKEN) throw new Error("Missing GH_ACTIONS_TOKEN");
   const response = await fetch("https://api.github.com/repos/onegin3433-sys/football-live/actions/workflows/max-publish.yml/dispatches", {
     method: "POST",
-    headers: { "Authorization": "Bearer " + env.GH_ACTIONS_TOKEN, "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "content-type": "application/json" },
+    headers: { "Authorization": "Bearer " + env.GH_ACTIONS_TOKEN, "User-Agent": "football-live-max-publisher", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "content-type": "application/json" },
     body: JSON.stringify({ ref: "main", inputs: { action, payload: JSON.stringify(payload) } }),
     signal: AbortSignal.timeout(15000)
   });
