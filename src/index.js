@@ -845,15 +845,16 @@ let proFootballMontserratFontPromise = null;
 async function loadProFootballMontserratFont() {
   if (!proFootballMontserratFontPromise) {
     proFootballMontserratFontPromise = (async () => {
-      // Official Montserrat variable TTF from Google Fonts (SIL Open Font License).
-      const response = await fetch("https://raw.githubusercontent.com/google/fonts/main/ofl/archivoBlack/ArchivoBlack-Regular.ttf", {
-        headers: { "User-Agent": "PRO-Futbol-Watermark/1.0" },
-        signal: AbortSignal.timeout(10000)
+      // Google Fonts Roboto variable TTF; verified existing file with Cyrillic glyph coverage.
+      const fontUrl = "https://raw.githubusercontent.com/google/fonts/main/ofl/roboto/Roboto%5Bwdth,wght%5D.ttf";
+      const response = await fetch(fontUrl, {
+        headers: { "User-Agent": "PRO-Futbol/1.0" },
+        signal: AbortSignal.timeout(15000)
       });
-      if (!response.ok) throw new Error("Archivo Black font HTTP " + response.status);
+      if (!response.ok) throw new Error("Roboto font HTTP " + response.status);
       const bytes = await response.arrayBuffer();
-      if (bytes.byteLength < 10000 || bytes.byteLength > 2000000) {
-        throw new Error("Montserrat font size is invalid: " + bytes.byteLength);
+      if (bytes.byteLength < 100000 || bytes.byteLength > 2000000) {
+        throw new Error("Roboto font size is invalid: " + bytes.byteLength);
       }
       return bytes;
     })().catch(error => {
