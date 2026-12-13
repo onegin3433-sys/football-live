@@ -145,7 +145,9 @@ function newsEventSignature(item, articleText = "") {
 }
 
 function newsStoryTokens(value) {
-  const stop = new Set(["это","как","что","для","при","после","перед","между","также","такой","такая","такое","который","которая","которые","его","ее","их","они","она","него","него","был","была","были","будет","есть","или","но","из","на","в","во","к","ко","от","до","по","за","с","со","the","and","for","with","from","after","before","has","have","was","were","this","that","their","his","her","its","into","over","under","about","football","футбол","матч","матче","клуб","команда"]);
+  // Remove generic reporting verbs and club names: shared topic words must
+  // identify the same story, not merely the same team.
+  const stop = new Set(["это","как","что","для","при","после","перед","между","также","такой","такая","такое","который","которая","которые","его","ее","их","они","она","него","него","был","была","были","будет","есть","или","но","из","на","в","во","к","ко","от","до","по","за","с","со","the","and","for","with","from","after","before","has","have","was","were","this","that","their","his","her","its","into","over","under","about","football","футбол","матч","матче","клуб","команда","арсенал","arsenal","челси","chelsea","ливерпуль","liverpool","манчестер","юнайтед","сити","manchester","united","city","барселона","barcelona","реал","мадрид","madrid","бавария","bayern","тоттенхэм","tottenham","сообщил","заявил","говорит","считает","может","хочет","решил","решение","новый","новая","новые","стало","стали","будет","будут","источник","источники","according","report","reports","says","said","could","would"," клуб"]);
   return new Set(normalizeNewsKey(value).split(" ").filter(t => t.length >= 3 && !stop.has(t) && !/^\d+$/.test(t)));
 }
 function newsTitleSimilarity(a, b) {
@@ -154,6 +156,13 @@ function newsTitleSimilarity(a, b) {
   let common = 0;
   for (const token of left) if (right.has(token)) common++;
   return common / (left.size + right.size - common);
+}
+function newsTitleOverlap(a, b) {
+  const left = newsStoryTokens(a), right = newsStoryTokens(b);
+  if (!left.size || !right.size) return { common: 0, overlap: 0 };
+  let common = 0;
+  for (const token of left) if (right.has(token)) common++;
+  return { common, overlap: common / Math.min(left.size, right.size) };
 }
 async function findRecentSimilarNews(env, item, summary) {
   const title = String(item && item.title || "");
@@ -164,10 +173,15 @@ async function findRecentSimilarNews(env, item, summary) {
   if (currentTokens.size < 2) return null;
   for (const row of rows.results || []) {
     const similarity = newsTitleSimilarity(title, row.title || "");
+    const overlap = newsTitleOverlap(title, row.title || "");
     const currentText = title + " " + summary;
     const previousText = (row.title || "") + " " + (row.summary || "");
-    if (similarity >= 0.42 && !hasMeaningfulNewsUpdate(previousText, currentText)) {
-      return { ...row, similarity };
+    // Catch paraphrased cross-source headlines even when Jaccard is diluted
+    // by different wording. Require at least two specific shared topic tokens
+    // after removing club names and generic newsroom language.
+    const sameTopic = similarity >= 0.42 || (overlap.common >= 2 && overlap.overlap >= 0.60);
+    if (sameTopic && !hasMeaningfulNewsUpdate(previousText, currentText)) {
+      return { ...row, similarity: Math.max(similarity, overlap.overlap), sharedTopicTokens: overlap.common };
     }
   }
   return null;
