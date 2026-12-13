@@ -241,11 +241,10 @@ function isFootballNews(item, articleText = "") {
   // cannot qualify a story. Article body is used only after feed metadata has
   // already supplied a clear football signal.
   const strongFootballSignal = /футбол\w*|футбольн\w*|soccer|\bfootball\b|\bфк\b|\bfc\b|(?:^|[^а-яё])гол(?:а|ов|у|ом|е)?(?:$|[^а-яё])|сборн\w*|чемпионат\w*|премьер-лиг\w*|лига чемпионов|лига европ\w*|лига наций|кубок\s+(?:мира|россии|англии|испан|итал|герман|франц|турц)|трансфер\w*|нападающ\w*|защитник\w*|полузащитник\w*|вратар\w*|пенальти\w*|еврокуб\w*|ла\s*лиг\w*|бундеслиг\w*|серия\s*а|апл\b|рпл\b|премьер\s*лига/i;
-  if (!strongFootballSignal.test(headlineAndFeed)) return false;
-
-  // If explicit metadata is present, accept. A mention only in the article
-  // body never upgrades an otherwise ambiguous RSS item into football news.
-  return true;
+  // Validate using the extracted article too: football headlines often name
+  // only the club/player, while the article body identifies the sport clearly.
+  // Generic words such as "match", "club", "team" and "player" remain insufficient.
+  return strongFootballSignal.test(headlineAndFeed + " " + article);
 }
 // Editorial scoring: judge the event itself, not just the league or club.
 // Scores are based on the headline and RSS teaser; urgent stories can bypass
