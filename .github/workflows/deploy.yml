@@ -66,6 +66,13 @@ jobs:
           WORKER_URL: https://football-live.onegin343.workers.dev
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
       
+      - name: Check MAX channel link
+        run: |
+          curl --max-time 20 --fail-with-body --silent --show-error "$WORKER_URL/max/status"
+          echo
+        env:
+          WORKER_URL: https://football-live.onegin343.workers.dev
+
       - name: Publish one-time test prediction to PRO Football # [publish-prediction] lightweight poster
         if: contains(github.event.head_commit.message, '[publish-prediction]')
         run: |
