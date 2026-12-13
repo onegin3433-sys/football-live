@@ -785,9 +785,9 @@ async function extractNewsArticle(item) {
     // First choice: photographs embedded in the article. Also consider ordinary
     // content images even when the publisher uses non-standard HTML containers.
     for (const tag of html.match(/<img\b[^>]*>/gi) || []) {
-      const srcset = tag.match(/\b(?:srcset|data-srcset)\s*=\s*["']([^"']+)["']/i);
+      const srcset = tag.match(/\b(?:srcset|data-srcset|data-lazy-srcset)\s*=\s*["']([^"']+)["']/i);
       const candidates = srcset ? parseSrcset(srcset[1]) : [];
-      const src = tag.match(/\b(?:data-src|data-original|src)\s*=\s*["']([^"']+)["']/i);
+      const src = tag.match(/\b(?:data-src|data-original|data-original-src|data-lazy-src|data-actualsrc|data-image|src)\s*=\s*["']([^"']+)["']/i);
       if (src) candidates.unshift(src[1]);
       const pos = html.indexOf(tag);
       const context = html.slice(Math.max(0, pos - 1200), Math.min(html.length, pos + 1200));
@@ -802,7 +802,9 @@ async function extractNewsArticle(item) {
     // actual match photograph only through RSS media/enclosure, allow that as
     // a fallback after rejecting obvious title cards, logos and social previews.
     const isLikelyEditorialPhoto = value => !/(?:title.?card|social.?card|og.?image|preview.?card|poster|banner|logo|avatar|placeholder|default.?image)/i.test(String(value || ""));
-    const editorialImageUrls = [...new Set(page.map(x => x.url))].slice(0, 10);
+    // Rank all extracted candidates before limiting the list: many publishers
+    // place tiny thumbnails first in markup and the full-size match photo later.
+    const editorialImageUrls = [...new Map([...page].sort((a, b) => b.score - a.score).map(x => [x.url, x])).values()].map(x => x.url).slice(0, 12);
     const photoFallbackUrls = (item.imageUrls || (item.imageUrl ? [item.imageUrl] : []))
       .filter(isLikelyEditorialPhoto)
       .filter(url => /^https:\/\//i.test(String(url || "")));
