@@ -1845,20 +1845,23 @@ async function publishFootballNews(env) {
       continue;
     }
     let messageId;
-    const imageUrls = article.imageUrls || [];
+    // A news story is eligible only when the article itself provides a usable
+    // editorial photograph. If not, skip this source and try the same story
+    // from another outlet in the collected RSS candidates.
+    const imageUrls = article.editorialImageUrls || [];
+    if (!imageUrls.length) {
+      skips.photoFailed++;
+      note("no_editorial_photo_try_next_source", item, "No usable photo embedded in article");
+      console.warn("Skipping source without an editorial photo; trying another outlet", { guid: item.guid, title: item.title });
+      continue;
+    }
     let photoSent = false;
     const photoErrors = [];
-    // One news item is exactly one Telegram post: photo plus a compact article caption.
     for (const imageUrl of imageUrls) {
       try {
         messageId = await telegramPhoto(env, imageUrl, caption);
-        try {
-          if ((article.editorialImageUrls || []).includes(imageUrl)) {
-            await publishMaxPhotoFromSource(env, caption, "news", imageUrl);
-          } else {
-            await publishMaxText(env, caption, "news");
-          }
-        } catch (e) { console.error("MAX news dispatch failed; Telegram remains published", e.message); }
+        try { await publishMaxPhotoFromSource(env, caption, "news", imageUrl); }
+        catch (e) { console.error("MAX news dispatch failed; Telegram remains published", e.message); }
         photoSent = true;
         console.log("Football news photo and full caption published", { guid: item.guid, imageHost: new URL(imageUrl).hostname, captionChars: caption.length });
         break;
@@ -1869,26 +1872,10 @@ async function publishFootballNews(env) {
       }
     }
     if (!photoSent) {
-      // A missing verified editorial photo must not suppress a valid news story.
-      // Never fall back to RSS/OG preview cards: publish the full article as text.
-      const detail = imageUrls.length
-        ? "candidates=" + imageUrls.length + "; errors=" + photoErrors.join(" | ")
-        : "no_verified_editorial_photo";
-      note("published_without_photo", item, detail);
-      console.warn("No verified editorial photo; publishing news as text instead of a preview card", { guid: item.guid, candidates: imageUrls.length, errors: photoErrors });
-      try {
-        messageId = await telegram(env, caption);
-        // Keep MAX in sync even when no verified editorial photo exists.
-        // In that case publish a clean text-only post rather than a title-card image.
-        try { await publishMaxText(env, caption, "news"); }
-        catch (maxTextError) { console.error("MAX text-only news dispatch failed; Telegram remains published", maxTextError.message); }
-      } catch (textError) {
-        skips.photoFailed++;
-        skips.errors++;
-        note("text_fallback_failed", item, String(textError && textError.message || textError));
-        console.error("Could not publish news text fallback", { guid: item.guid, error: String(textError && textError.message || textError) });
-        continue;
-      }
+      skips.photoFailed++;
+      note("editorial_photo_failed_try_next_source", item, photoErrors.join(" | "));
+      console.warn("All editorial photo candidates failed; trying another outlet", { guid: item.guid, errors: photoErrors });
+      continue;
     }
     await env.DB.prepare(
       "INSERT OR IGNORE INTO news_posts (news_key, title, day_key, message_id, published_at) VALUES (?, ?, ?, ?, ?)"
