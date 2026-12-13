@@ -41,6 +41,8 @@ jobs:
           printf '%s' "$ADMIN_KEY" | npx wrangler secret put ADMIN_KEY
           if [ -n "$ODDS_API_KEY" ]; then printf '%s' "$ODDS_API_KEY" | npx wrangler secret put ODDS_API_KEY; fi
           if [ -n "$MAX_BOT_TOKEN" ]; then printf "%s" "$MAX_BOT_TOKEN" | npx wrangler secret put MAX_BOT_TOKEN; fi
+          if [ -n "$MAX_GATEWAY_URL" ]; then printf "%s" "$MAX_GATEWAY_URL" | npx wrangler secret put MAX_GATEWAY_URL; fi
+          if [ -n "$MAX_GATEWAY_SECRET" ]; then printf "%s" "$MAX_GATEWAY_SECRET" | npx wrangler secret put MAX_GATEWAY_SECRET; fi
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -49,6 +51,8 @@ jobs:
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           MAX_BOT_TOKEN: ${{ secrets.MAX_BOT_TOKEN }}
+          MAX_GATEWAY_URL: ${{ secrets.MAX_GATEWAY_URL }}
+          MAX_GATEWAY_SECRET: ${{ secrets.MAX_GATEWAY_SECRET }}
 
       - name: Deploy Worker
         run: npx wrangler deploy
