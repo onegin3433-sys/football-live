@@ -1,0 +1,14 @@
+{
+  "ok": true,
+  "tokenConfigured": true,
+  "linked": false,
+  "chatId": null,
+  "lastWebhook": null,
+  "setupResult": {
+    "ok": true,
+    "result": {
+      "queued": true,
+      "action": "subscribe"
+    }
+  }
+}
