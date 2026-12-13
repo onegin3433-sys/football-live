@@ -2322,7 +2322,7 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
   // without the multi-directional blur caused by the old 5x5 compositing.
   const boldText = async (value, size, color) => {
     const glyphs = await Image.renderText(font, size, value, color);
-    const reinforced = new Image(glyphs.width + 1, glyphs.height);
+    const reinforced = new Image(glyphs.width + 2, glyphs.height);
     reinforced.fill(0x00000000);
     reinforced.composite(glyphs, 0, 0);
     reinforced.composite(glyphs, 1, 0);
@@ -2407,12 +2407,12 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
     const leagueTag = await boldText(scheduleLeagueShortName(match.leagueId), 16, 0xffffd477ff);
     canvas.composite(leagueTag, Math.round((width-leagueTag.width)/2), y+15);
     // No white backing discs: show the club crests directly on the burgundy row.
-    canvas.composite(homeLogo, 62, y+11);
-    canvas.composite(awayLogo, 974, y+11);
-    const homeName = await fitText(russianClubName(match.home), 310, 25, 0xffffffff);
-    const awayName = await fitText(russianClubName(match.away), 310, 25, 0xffffffff);
-    canvas.composite(homeName, Math.max(130, 430-homeName.width), y+27);
-    canvas.composite(awayName, 650, y+27);
+    canvas.composite(homeLogo, 398, y+11);
+    canvas.composite(awayLogo, 638, y+11);
+    const homeName = await fitText(russianClubName(match.home), 260, 30, 0xffffffff);
+    const awayName = await fitText(russianClubName(match.away), 260, 30, 0xffffffff);
+    canvas.composite(homeName, Math.max(112, 386-homeName.width), y+27);
+    canvas.composite(awayName, 694, y+27);
     const time = await boldText(timeFmt.format(new Date(match.kickoff)), 29, 0xffffe18aff);
     canvas.composite(time, Math.round((width-time.width)/2), y+27);
   }
