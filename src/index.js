@@ -2049,7 +2049,7 @@ function russianClubName(name) {
     // ESPN full-name variants used by the fixture feed
     asroma: "Рома", rome: "Рома", fclorient: "Лорьян", lorientfc: "Лорьян",
     scfreiburg: "Фрайбург", scfreiburg1893: "Фрайбург",
-    stade rennais: "Ренн", staderennais: "Ренн", asmonaco: "Монако",
+    staderennais: "Ренн", asmonaco: "Монако",
     coventrycity: "Ковентри Сити", tsghoffenheim: "Хоффенхайм",
     afcbournemouth: "Борнмут", arsenalfootballclub: "Арсенал",
     brightonandhove: "Брайтон энд Хоув Альбион",
