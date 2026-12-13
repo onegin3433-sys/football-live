@@ -1855,6 +1855,10 @@ async function publishFootballNews(env) {
       console.warn("No verified editorial photo; publishing news as text instead of a preview card", { guid: item.guid, candidates: imageUrls.length, errors: photoErrors });
       try {
         messageId = await telegram(env, caption);
+        // Keep MAX in sync even when no verified editorial photo exists.
+        // In that case publish a clean text-only post rather than a title-card image.
+        try { await publishMaxText(env, caption, "news"); }
+        catch (maxTextError) { console.error("MAX text-only news dispatch failed; Telegram remains published", maxTextError.message); }
       } catch (textError) {
         skips.photoFailed++;
         skips.errors++;
