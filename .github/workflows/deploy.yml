@@ -243,14 +243,12 @@ jobs:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHANNEL_ID: ${{ secrets.TG_CHANNEL_ID }}
 
-      - name: Verify football news feeds (non-blocking)
+      - name: Check Worker health (fast)
         run: |
-          if ! RESPONSE=$(curl --max-time 20 --fail-with-body --silent --show-error "https://football-live.onegin343.workers.dev/news-diagnostics"); then
-            echo "WARNING: diagnostics timed out or failed; continuing with poller startup."
-            exit 0
-          fi
-          echo "$RESPONSE"
-          node -e 'const d=JSON.parse(process.argv[1]); const ok=(d.feeds||[]).filter(f=>f.ok && f.recent>0); if (!ok.length) { console.warn("WARNING: no parsed recent RSS items; deployment remains successful, inspect feed diagnostics above"); process.exit(0); } console.log("Working recent-news feeds:", ok.map(f=>f.url).join(", "));' "$RESPONSE"
+          curl --max-time 10 --fail-with-body --silent --show-error "$WORKER_URL/health"
+          echo "Worker health check passed."
+        env:
+          WORKER_URL: https://football-live.onegin343.workers.dev
 
       - name: Start live polling
         run: |
@@ -260,12 +258,11 @@ jobs:
         env:
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
 
-      - name: Verify poller after startup
+      - name: Verify news poller after startup
         run: |
-          sleep 30
-          if ! RESPONSE=$(curl --max-time 30 --fail-with-body --silent --show-error "https://football-live.onegin343.workers.dev/news-diagnostics"); then echo "WARNING: post-start diagnostics timed out; pollers were already started."; exit 0; fi
+          RESPONSE=$(curl --max-time 10 --fail-with-body --silent --show-error "https://football-live.onegin343.workers.dev/news-poller-status")
           echo "$RESPONSE"
-          node -e 'const d=JSON.parse(process.argv[1]); if (!d.poller?.running) { console.error("Match poller is not running after startup"); process.exit(1); } if (!d.newsPoller?.running) { console.error("Independent news poller is not running after startup"); process.exit(1); } console.log("Both pollers confirmed running; last news result:", JSON.stringify(d.newsPoller.lastNewsResult));' "$RESPONSE"
+          node -e 'const d=JSON.parse(process.argv[1]); if (!d.running) { console.error("Independent news poller is not running"); process.exit(1); } console.log("News poller running; last result:", JSON.stringify(d.lastNewsResult));' "$RESPONSE"
 
 # Trigger a non-publishing prediction preview after prediction pipeline changes.
 
