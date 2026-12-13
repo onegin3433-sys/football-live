@@ -2002,7 +2002,7 @@ function russianClubName(name) {
     astonvilla: "Астон Вилла",
     bournemouth: "Борнмут", afcbournemouth: "Борнмут",
     brentford: "Брентфорд",
-    brighton: "Брайтон", brightonandhovealbion: "Брайтон энд Хоув Альбион",
+    brighton: "Брайтон", brightonandhovealbion: "Брайтон",
     burnley: "Бёрнли",
     chelsea: "Челси",
     crystalpalace: "Кристал Пэлас",
@@ -2061,7 +2061,7 @@ function russianClubName(name) {
     staderennais: "Ренн", asmonaco: "Монако",
     coventrycity: "Ковентри Сити", tsghoffenheim: "Хоффенхайм",
     afcbournemouth: "Борнмут", arsenalfootballclub: "Арсенал",
-    brightonandhove: "Брайтон энд Хоув Альбион",
+    brightonandhove: "Брайтон",
     deportivo: "Депортиво", deportivolacoruna: "Депортиво Ла-Корунья",
     athleticclubbilbao: "Атлетик Бильбао", valenciacf: "Валенсия",
     sunderlandafc: "Сандерленд", nottinghamforestfc: "Ноттингем Форест",
@@ -2075,7 +2075,7 @@ function russianClubName(name) {
     alhilal: "Аль-Хиляль", alnasr: "Аль-Наср",
     alittihad: "Аль-Иттихад", alahli: "Аль-Ахли",
     // Точные варианты ESPN: названия матчевых трансляций, а не только короткие имена.
-    brightonandhovealbion: "Брайтон энд Хоув Альбион",
+    brightonandhovealbion: "Брайтон",
     celtavigo: "Сельта", rcCelta: "Сельта", deportivoalaves: "Алавес",
     asroma: "Рома", fclorient: "Лорьян", lorientfc: "Лорьян",
     atleticoMadrid: "Атлетико Мадрид", athleticbilbaoclub: "Атлетик Бильбао",
@@ -2094,7 +2094,7 @@ function russianClubName(name) {
     manchesterunitedfc: "Манчестер Юнайтед", manchestercityfc: "Манчестер Сити",
     westhamunitedfc: "Вест Хэм Юнайтед", newcastleunitedfc: "Ньюкасл Юнайтед",
     nottinghamforestfc: "Ноттингем Форест", tottenhamhotspurfc: "Тоттенхэм Хотспур",
-    brightonandhovealbionfc: "Брайтон энд Хоув Альбион",
+    brightonandhovealbionfc: "Брайтон",
     realclubcelta: "Сельта", rcCeltaVigo: "Сельта",
     deportivoLaCoruna: "Депортиво Ла-Корунья",
     fcbayernmunich: "Бавария", borussiadortmund: "Боруссия Дортмунд",
@@ -2297,6 +2297,14 @@ async function telegramUnpin(env, messageId) {
   if (!r.ok || !data.ok) throw new Error("Telegram unpin error: " + (data.description || r.status));
 }
 
+function scheduleLeagueShortName(id) {
+  return ({
+    "eng.1": "АПЛ", "esp.1": "ЛА ЛИГА", "ger.1": "БУНДЕСЛИГА",
+    "ita.1": "СЕРИЯ А", "fra.1": "ЛИГА 1", "rus.1": "РПЛ",
+    "uefa.champions": "ЛИГА ЧЕМПИОНОВ", "uefa.europa": "ЛИГА ЕВРОПЫ",
+    "uefa.europa.conf": "ЛИГА КОНФЕРЕНЦИЙ"
+  })[id] || "ФУТБОЛ";
+}
 async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages, crestBudget, storage) {
   const font = await loadProFootballMontserratFont();
   const width = 1080, height = 1350;
@@ -2308,16 +2316,8 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
   canvas.drawCircle(540, 150, 560, 0xb81724ff);
   const date = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", day: "numeric", month: "long", weekday: "long" })
     .format(new Date(Date.UTC(Number(dateKey.slice(0,4)), Number(dateKey.slice(4,6))-1, Number(dateKey.slice(6,8)), 12)));
-  const boldText = async (value, size, color) => {
-    const rendered = await Image.renderText(font, size, value, color);
-    // A tiny multi-pass offset creates a reliably heavier weight with the bundled variable font.
-    const pad = 4;
-    const thick = new Image(rendered.width + pad, rendered.height + pad);
-    thick.fill(0x00000000);
-    // 5x5 multi-pass stroke gives a much heavier, poster-grade bold weight.
-    for (let dy = 0; dy <= 4; dy++) for (let dx = 0; dx <= 4; dx++) thick.composite(rendered, dx, dy);
-    return thick;
-  };
+  // Render once at native resolution. Repeated offset compositing smeared glyph edges.
+  const boldText = async (value, size, color) => Image.renderText(font, size, value, color);
   const title = await boldText("ГЛАВНЫЕ МАТЧИ ДНЯ", 58, 0xffffffff);
   canvas.composite(title, Math.round((width-title.width)/2), 42);
   const dateLine = await boldText(date.toUpperCase(), 42, 0xffffd0ff);
@@ -2330,14 +2330,14 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
   }
   const timeFmt = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   // Twelve compact rows end well above the reserved watermark/footer area.
-  const rowTop = 254, rowHeight = 65, rowGap = 5;
+  const rowTop = 244, rowHeight = 70, rowGap = 5;
   const fitText = async (value, maxWidth, baseSize, color) => {
     let size = baseSize, rendered = await boldText(value, size, color);
     while (rendered.width > maxWidth && size > 17) { size -= 1; rendered = await boldText(value, size, color); }
     return rendered;
   };
   const crestFor = async url => {
-    if (!url) return null;
+    if (!url) throw new Error("Club crest URL is missing");
     try {
       const cacheKey = "club-crest-by-url:" + url;
       let bytes = storage ? await storage.get(cacheKey) : null;
@@ -2345,17 +2345,19 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
         if (!crestBudget || crestBudget.remaining <= 0) return null;
         crestBudget.remaining--;
         const response = await fetch(url, { headers: { "User-Agent": "PRO-Futbol/1.0", "Accept": "image/*" }, signal: AbortSignal.timeout(5000) });
-        if (!response.ok) return null;
+        if (!response.ok) throw new Error("Club crest HTTP " + response.status);
         const type = (response.headers.get("content-type") || "").split(";")[0].toLowerCase();
-        if (!type.startsWith("image/") || type === "image/svg+xml") return null;
+        if (!type.startsWith("image/") || type === "image/svg+xml") throw new Error("Club crest is not a supported raster image");
         bytes = new Uint8Array(await response.arrayBuffer());
         if (storage && bytes.length >= 500 && bytes.length <= 1500000) await storage.put(cacheKey, bytes);
       }
       if (bytes instanceof ArrayBuffer) bytes = new Uint8Array(bytes);
 
-      if (bytes.length < 500 || bytes.length > 1500000) return null;
-      return (await Image.decode(bytes)).resize(50,50);
-    } catch { return null; }
+      if (bytes.length < 500 || bytes.length > 1500000) throw new Error("Club crest image size is invalid");
+      return (await Image.decode(bytes)).resize(44,44);
+    } catch (error) {
+      throw new Error("Could not load verified club crest: " + String(error.message || error));
+    }
   };
   for (let i=0; i<fixtures.length; i++) {
     const match = fixtures[i], y = rowTop + i*(rowHeight+rowGap);
@@ -2365,26 +2367,19 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
     canvas.drawBox(456, y+7, 168, rowHeight-14, 0x790a13ff);
     const homeLogo = await crestFor(match.homeLogo);
     const awayLogo = await crestFor(match.awayLogo);
-    const homeInitial = (russianClubName(match.home).replace(/[^А-ЯЁ]/gi, "").slice(0, 2) || "ФК").toUpperCase();
-    const awayInitial = (russianClubName(match.away).replace(/[^А-ЯЁ]/gi, "").slice(0, 2) || "ФК").toUpperCase();
-    canvas.drawCircle(84, y+32, 27, 0xffffffff);
-    canvas.drawCircle(996, y+32, 27, 0xffffffff);
-    if (homeLogo) canvas.composite(homeLogo, 59, y+7);
-    else {
-      const monogram = await boldText(homeInitial, 19, 0xff65070eff);
-      canvas.composite(monogram, 84-Math.round(monogram.width/2), y+32-Math.round(monogram.height/2));
-    }
-    if (awayLogo) canvas.composite(awayLogo, 971, y+7);
-    else {
-      const monogram = await boldText(awayInitial, 19, 0xff65070eff);
-      canvas.composite(monogram, 996-Math.round(monogram.width/2), y+32-Math.round(monogram.height/2));
-    }
-    const homeName = await fitText(russianClubName(match.home), 320, 28, 0xffffffff);
-    const awayName = await fitText(russianClubName(match.away), 320, 28, 0xffffffff);
-    canvas.composite(homeName, Math.max(130, 430-homeName.width), y+Math.round((rowHeight-homeName.height)/2));
-    canvas.composite(awayName, 650, y+Math.round((rowHeight-awayName.height)/2));
-    const time = await boldText(timeFmt.format(new Date(match.kickoff)), 31, 0xffffe18aff);
-    canvas.composite(time, Math.round((width-time.width)/2), y+Math.round((rowHeight-time.height)/2));
+    if (!homeLogo || !awayLogo) throw new Error("Verified crests are required for " + match.home + " — " + match.away);
+    const leagueTag = await boldText(scheduleLeagueShortName(match.leagueId), 14, 0xffffd477ff);
+    canvas.composite(leagueTag, Math.round((width-leagueTag.width)/2), y+3);
+    canvas.drawCircle(84, y+45, 24, 0xffffffff);
+    canvas.drawCircle(996, y+45, 24, 0xffffffff);
+    canvas.composite(homeLogo, 62, y+23);
+    canvas.composite(awayLogo, 974, y+23);
+    const homeName = await fitText(russianClubName(match.home), 310, 25, 0xffffffff);
+    const awayName = await fitText(russianClubName(match.away), 310, 25, 0xffffffff);
+    canvas.composite(homeName, Math.max(130, 430-homeName.width), y+25);
+    canvas.composite(awayName, 650, y+25);
+    const time = await boldText(timeFmt.format(new Date(match.kickoff)), 29, 0xffffe18aff);
+    canvas.composite(time, Math.round((width-time.width)/2), y+25);
   }
   // Footer is kept in its own lower-left zone; the PRO badge is composited bottom-right.
   const footerText = await boldText("PRO ФУТБОЛ  ·  t.me/ProFbNews", 21, 0xffffffff);
@@ -2455,7 +2450,7 @@ async function publishSchedule(env, storage = null) {
     // One shared budget across all pages: up to 35 club crests per run; cached crests are reused on subsequent refreshes.
     // ESPN scoreboard calls use 11 subrequests; one cached font fetch keeps the total
     // within the Worker subrequest ceiling. Logo responses persist in Cloudflare Cache.
-    const crestBudget = { remaining: Math.min(12, fixtures.length * 2) };
+    const crestBudget = { remaining: fixtures.length * 2 };
     for (let page=0; page<pages.length; page++) {
       images.push(await renderSchedulePosterPage(pages[page], scheduleDateKey, page, pages.length, crestBudget, storage));
     }
