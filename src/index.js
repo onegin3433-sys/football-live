@@ -2258,6 +2258,18 @@ function leagueHashtag(name) {
   };
   return tags[name] || "#Football";
 }
+async function maxApi(env, path, options = {}) {
+  if (!env.MAX_BOT_TOKEN) throw new Error("Missing MAX_BOT_TOKEN");
+  const response = await fetch("https://platform-api2.max.ru" + path, {
+    method: options.method || "GET",
+    headers: { "Authorization": env.MAX_BOT_TOKEN, ...(options.body ? { "content-type": "application/json" } : {}) },
+    ...(options.body ? { body: JSON.stringify(options.body) } : {}),
+    signal: AbortSignal.timeout(15000)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || data.success === false) throw new Error("MAX API " + response.status + ": " + (data.message || data.code || JSON.stringify(data).slice(0, 300)));
+  return data;
+}
 async function telegram(env, text) {
   if (!env.TG_BOT_TOKEN || !env.TG_CHANNEL_ID) throw new Error("Missing TG_BOT_TOKEN or TG_CHANNEL_ID");
   const send = async (body) => {
@@ -2930,6 +2942,42 @@ export default {
         return json({ ok: false, error: error.message }, 502);
       }
     }
+    if (url.pathname === "/max/webhook" && request.method === "POST") {
+      if (!env.ADMIN_KEY || request.headers.get("X-Max-Bot-Api-Secret") !== env.ADMIN_KEY) return json({ error: "Unauthorized webhook" }, 401);
+      try {
+        const update = await request.json();
+        if (update.update_type === "bot_added" && update.is_channel && update.chat_id && env.POLLER) {
+          const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+          await stub.fetch("https://poller/max/set-channel", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: String(update.chat_id) }) });
+        }
+        if (update.update_type === "bot_removed" && update.is_channel && env.POLLER) {
+          const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+          await stub.fetch("https://poller/max/clear-channel", { method: "POST" });
+        }
+        return json({ ok: true });
+      } catch (error) {
+        console.error("MAX webhook processing failed", error);
+        return json({ ok: false, error: error.message }, 200);
+      }
+    }
+    if (url.pathname === "/max/setup" && request.method === "POST") {
+      if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
+      try {
+        if (!env.MAX_BOT_TOKEN) return json({ ok: false, error: "MAX_BOT_TOKEN is not configured in the Worker" }, 503);
+        const result = await maxApi(env, "/subscriptions", { method: "POST", body: { url: "https://football-live.onegin343.workers.dev/max/webhook", update_types: ["bot_added", "bot_removed"], secret: env.ADMIN_KEY } });
+        return json({ ok: true, subscription: result, nextStep: "Remove the bot from the PRO Futbol channel and add it again as administrator." });
+      } catch (error) { return json({ ok: false, error: error.message }, 502); }
+    }
+    if (url.pathname === "/max/test" && request.method === "POST") {
+      if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
+      try {
+        const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+        const status = await (await stub.fetch("https://poller/max/status")).json();
+        if (!status.chatId) return json({ ok: false, error: "MAX channel ID is not linked yet." }, 409);
+        const result = await maxApi(env, "/messages?chat_id=" + encodeURIComponent(status.chatId), { method: "POST", body: { text: "🧪 <b>PRO Футбол</b>\n\nСвязь с MAX настроена. Тестовое сообщение успешно отправлено.", format: "html", notify: true } });
+        return json({ ok: true, maxMessage: result.message || result });
+      } catch (error) { return json({ ok: false, error: error.message }, 502); }
+    }
     if (url.pathname === "/health") return json({ ok: true, service: "Football Live", version: "0.2.0-news-diagnostics", newsDiagnostics: "/news-diagnostics" });
     if (url.pathname === "/leagues") return json(LEAGUES);
     if (url.pathname === "/test-source") {
@@ -2992,6 +3040,19 @@ export class Poller {
 
   async fetch(request) {
     const path = new URL(request.url).pathname;
+    if (path === "/max/set-channel" && request.method === "POST") {
+      const body = await request.json();
+      if (!body.chat_id) return json({ ok: false, error: "chat_id required" }, 400);
+      await this.ctx.storage.put("max-channel-id", String(body.chat_id));
+      return json({ ok: true, linked: true });
+    }
+    if (path === "/max/clear-channel" && request.method === "POST") {
+      await this.ctx.storage.delete("max-channel-id");
+      return json({ ok: true, linked: false });
+    }
+    if (path === "/max/status") {
+      return json({ linked: !!(await this.ctx.storage.get("max-channel-id")), chatId: await this.ctx.storage.get("max-channel-id") || null });
+    }
     if (path === "/start") {
       await this.ctx.storage.put("poll-interval-seconds", 20);
       await this.ctx.storage.setAlarm(Date.now() + 1000);
