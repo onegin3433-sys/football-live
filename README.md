@@ -105,3 +105,5 @@ A commit containing `[publish-schedule]` triggers a one-time publication of the 
 <!-- MAX webhook setup retry -->
 
 <!-- MAX webhook setup retry [setup-max] -->
+
+<!-- MAX webhook setup retry after User-Agent fix [setup-max] -->
