@@ -2405,7 +2405,7 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
     const homeLogo = await crestFor(match.homeLogo);
     const awayLogo = await crestFor(match.awayLogo);
     if (!homeLogo || !awayLogo) throw new Error("Verified crests are required for " + match.home + " — " + match.away);
-    const leagueTag = await boldText(scheduleLeagueShortName(match.leagueId), 16, 0xffffd477ff);
+    const leagueTag = await Image.renderText(font, 19, scheduleLeagueShortName(match.leagueId), 0xffffd477ff);
     canvas.composite(leagueTag, Math.round((width-leagueTag.width)/2), y+4);
     // No white backing discs: show the club crests directly on the burgundy row.
     canvas.composite(homeLogo, 398, y+11);
