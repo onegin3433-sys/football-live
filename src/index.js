@@ -2326,6 +2326,7 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
     reinforced.fill(0x00000000);
     reinforced.composite(glyphs, 0, 0);
     reinforced.composite(glyphs, 1, 0);
+    reinforced.composite(glyphs, 2, 0);
     return reinforced;
   };
   const title = await boldText("ГЛАВНЫЕ МАТЧИ ДНЯ", 58, 0xffffffff);
@@ -2403,11 +2404,11 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
     const homeLogo = await crestFor(match.homeLogo);
     const awayLogo = await crestFor(match.awayLogo);
     if (!homeLogo || !awayLogo) throw new Error("Verified crests are required for " + match.home + " — " + match.away);
-    const leagueTag = await boldText(scheduleLeagueShortName(match.leagueId), 14, 0xffffd477ff);
-    canvas.composite(leagueTag, Math.round((width-leagueTag.width)/2), y+8);
+    const leagueTag = await boldText(scheduleLeagueShortName(match.leagueId), 16, 0xffffd477ff);
+    canvas.composite(leagueTag, Math.round((width-leagueTag.width)/2), y+15);
     // No white backing discs: show the club crests directly on the burgundy row.
-    canvas.composite(homeLogo, 62, y+18);
-    canvas.composite(awayLogo, 974, y+18);
+    canvas.composite(homeLogo, 62, y+11);
+    canvas.composite(awayLogo, 974, y+11);
     const homeName = await fitText(russianClubName(match.home), 310, 25, 0xffffffff);
     const awayName = await fitText(russianClubName(match.away), 310, 25, 0xffffffff);
     canvas.composite(homeName, Math.max(130, 430-homeName.width), y+27);
