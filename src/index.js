@@ -2075,9 +2075,75 @@ function russianClubName(name) {
     galatasaray: "Галатасарай", fenerbahce: "Фенербахче", besiktas: "Бешикташ",
     celtic: "Селтик", rangers: "Рейнджерс",
     alhilal: "Аль-Хиляль", alnasr: "Аль-Наср",
-    alittihad: "Аль-Иттихад", alahli: "Аль-Ахли"
+    alittihad: "Аль-Иттихад", alahli: "Аль-Ахли",
+    // Дополнительные варианты названий клубов из календарей ESPN и европейских лиг.
+    mancity: "Манчестер Сити", manutd: "Манчестер Юнайтед", manchester: "Манчестер",
+    leicester: "Лестер Сити", leicestercity: "Лестер Сити", ipswich: "Ипсвич Таун",
+    ipswichtown: "Ипсвич Таун", southampton: "Саутгемптон", westbrom: "Вест Бромвич Альбион",
+    westbromwichalbion: "Вест Бромвич Альбион", sheffieldunited: "Шеффилд Юнайтед",
+    sheffieldwednesday: "Шеффилд Уэнсдей", qpr: "Куинз Парк Рейнджерс",
+    nottsforest: "Ноттингем Форест", newcastleunitedfc: "Ньюкасл Юнайтед",
+    realoviedo: "Реал Овьедо", racing: "Расинг Сантандер", racingclubdesantander: "Расинг Сантандер",
+    deportivoalaves: "Алавес", deportivoalavés: "Алавес", alaves: "Алавес",
+    athleticbilbaoclub: "Атлетик Бильбао", atleticodebilbao: "Атлетик Бильбао",
+    celtaVigo: "Сельта", rcCelta: "Сельта", rayo: "Райо Вальекано",
+    realvalladolid: "Реал Вальядолид", leganes: "Леганес", laspalmas: "Лас-Пальмас",
+    mallorca: "Мальорка", granada: "Гранада", cadiz: "Кадис",
+    borussiamonchengladbach: "Боруссия Менхенгладбах", gladbach: "Боруссия Менхенгладбах",
+    mgladbach: "Боруссия Менхенгладбах", borussiamonchengladbach: "Боруссия Менхенгладбах",
+    fcaugsburg: "Аугсбург", fsvmainz05: "Майнц", mainz05: "Майнц",
+    vfbStuttgart: "Штутгарт", stpauli: "Санкт-Паули", fcstpauli: "Санкт-Паули",
+    elversberg: "Эльферсберг", svElversberg: "Эльферсберг", paderborn: "Падерборн",
+    schalke: "Шальке", schalke04: "Шальке 04",
+    intermilan: "Интер", hellasverona: "Верона", verona: "Верона",
+    venezia: "Венеция", venice: "Венеция", monza: "Монца", cremonese: "Кремонезе",
+    pisa: "Пиза", frosinone: "Фрозиноне", empoli: "Эмполи", sampdoria: "Сампдория",
+    spezia: "Специя", salernitana: "Салернитана",
+    angerssco: "Анже", stadebrestois: "Брест", stadebrestois29: "Брест",
+    rcLens: "Ланс", rclens: "Ланс", leMans: "Ле-Ман", lemans: "Ле-Ман",
+    oscLille: "Лилль", losc: "Лилль", olympiquelyonnais: "Лион",
+    olympiquemarseille: "Марсель", asmonaco: "Монако", ogcnice: "Ницца",
+    ajauxerre: "Осер", parisfc: "Париж", parissaintgermain: "ПСЖ",
+    staderennais: "Ренн", rcstrasbourg: "Страсбур", strasbourgalsace: "Страсбур",
+    estactroyes: "Труа", toulousefc: "Тулуза", lorientfc: "Лорьян",
+    zenit: "Зенит", zenitsaintpetersburg: "Зенит", krasnodar: "Краснодар",
+    lokomotivmoscow: "Локомотив", spartakmoscow: "Спартак Москва",
+    cskamoscow: "ЦСКА", pfcskamoscow: "ЦСКА", baltika: "Балтика",
+    dinamoscow: "Динамо Москва", rubin: "Рубин", rubinkazan: "Рубин",
+    akhmat: "Ахмат", akhmatgrozny: "Ахмат", rostov: "Ростов",
+    kryliasovetov: "Крылья Советов", krylyasovetov: "Крылья Советов",
+    orenburg: "Оренбург", dynamomakhachkala: "Динамо Махачкала",
+    dinamoMakhachkala: "Динамо Махачкала", fakel: "Факел", rodina: "Родина",
+    pariNN: "Пари НН", parinn: "Пари НН", sochi: "Сочи", ural: "Урал",
+    torpedomosсow: "Торпедо Москва", torpedomoscow: "Торпедо Москва",
+    // Частые сокращения и официальные варианты ESPN.
+    fcbarcelona: "Барселона", realmadridcf: "Реал Мадрид", atletidemadrid: "Атлетико Мадрид",
+    bayer04: "Байер Леверкузен", eintracht: "Айнтрахт Франкфурт",
+    werder: "Вердер", werderbremen: "Вердер Бремен", unionberlin: "Унион Берлин",
+    psg: "ПСЖ", paris: "Париж", lyon: "Лион", lilleosc: "Лилль"
   };
-  return names[key] || raw;
+  const exact = names[key];
+  if (exact) return exact;
+  // Never leave Latin team names on Russian-language match posters.
+  const translit = {
+    a:"а",b:"б",c:"к",d:"д",e:"е",f:"ф",g:"г",h:"х",i:"и",j:"дж",k:"к",l:"л",m:"м",
+    n:"н",o:"о",p:"п",q:"к",r:"р",s:"с",t:"т",u:"у",v:"в",w:"в",x:"кс",y:"й",z:"з"
+  };
+  return raw.replace(/[A-Za-z]+/g, word => {
+    const lower = word.toLowerCase();
+    let result = "";
+    for (let i=0;i<lower.length;i++) {
+      if (lower.slice(i,i+2)==="sh") { result+="ш"; i++; }
+      else if (lower.slice(i,i+2)==="ch") { result+="ч"; i++; }
+      else if (lower.slice(i,i+2)==="zh") { result+="ж"; i++; }
+      else if (lower.slice(i,i+2)==="yo") { result+="ё"; i++; }
+      else if (lower.slice(i,i+2)==="yu") { result+="ю"; i++; }
+      else if (lower.slice(i,i+2)==="ya") { result+="я"; i++; }
+      else if (lower.slice(i,i+2)==="th") { result+="т"; i++; }
+      else result += translit[lower[i]] || lower[i];
+    }
+    return result.charAt(0).toUpperCase()+result.slice(1);
+  }).replace(/\bFc\b/gi, "ФК").replace(/\bUnited\b/gi, "Юнайтед");
 }
 function teamLabel(name) {
   return "<b>" + escapeHtml(russianClubName(name)) + "</b>";
@@ -2168,10 +2234,11 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
   const boldText = async (value, size, color) => {
     const rendered = await Image.renderText(font, size, value, color);
     // A tiny multi-pass offset creates a reliably heavier weight with the bundled variable font.
-    const pad = 2;
+    const pad = 4;
     const thick = new Image(rendered.width + pad, rendered.height + pad);
     thick.fill(0x00000000);
-    for (let dy = 0; dy <= 2; dy++) for (let dx = 0; dx <= 2; dx++) thick.composite(rendered, dx, dy);
+    // 5x5 multi-pass stroke gives a much heavier, poster-grade bold weight.
+    for (let dy = 0; dy <= 4; dy++) for (let dx = 0; dx <= 4; dx++) thick.composite(rendered, dx, dy);
     return thick;
   };
   const title = await boldText("ГЛАВНЫЕ МАТЧИ ДНЯ", 58, 0xffffffff);
@@ -2194,11 +2261,21 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
   };
   let crestFetches = 0;
   const crestFor = async url => {
-    if (!url || crestFetches >= 8) return null;
-    crestFetches++;
+    if (!url) return null;
     try {
-      const response = await fetch(url, { headers: { "User-Agent": "PRO-Futbol/1.0", "Accept": "image/*" }, signal: AbortSignal.timeout(5000) });
-      if (!response.ok) return null;
+      const cache = caches.default;
+      const cacheKey = new Request(url, { method: "GET" });
+      let response = await cache.match(cacheKey);
+      if (!response) {
+        if (crestFetches >= 18) return null;
+        crestFetches++;
+        response = await fetch(url, { headers: { "User-Agent": "PRO-Futbol/1.0", "Accept": "image/*" }, signal: AbortSignal.timeout(5000) });
+        if (!response.ok) return null;
+        const type = (response.headers.get("content-type") || "").split(";")[0].toLowerCase();
+        if (!type.startsWith("image/") || type === "image/svg+xml") return null;
+        const copy = response.clone();
+        await cache.put(cacheKey, copy);
+      }
       const type = (response.headers.get("content-type") || "").split(";")[0].toLowerCase();
       if (!type.startsWith("image/") || type === "image/svg+xml") return null;
       const bytes = new Uint8Array(await response.arrayBuffer());
