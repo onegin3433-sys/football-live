@@ -2644,6 +2644,49 @@ async function publishSchedule(env, storage = null) {
   }
   return { messageId: messageIds[0] || null, messageIds, pinned: postMessageId ? 1 : 0, messages: messageIds.length, matches: fixtures.length, scheduleDate: scheduleDateKey, nextFootballDay, leaguesWithErrors: failures.length, failures };
 }
+async function republishDailyResultsToMax(env, storage) {
+  const fixtures = await storage.get("daily-schedule-fixtures") || [];
+  const scheduleDate = await storage.get("daily-schedule-date");
+  if (!fixtures.length || !scheduleDate) return { published: false, reason: "no_saved_schedule" };
+  const byLeague = new Map();
+  for (const fixture of fixtures) {
+    if (!byLeague.has(fixture.leagueId)) byLeague.set(fixture.leagueId, []);
+    byLeague.get(fixture.leagueId).push(fixture);
+  }
+  const found = new Map();
+  for (const [leagueId, leagueFixtures] of byLeague) {
+    const board = await getJson(ESPN + "/" + leagueId + "/scoreboard?dates=" + scheduleDate + "&limit=100");
+    for (const event of board.events || []) {
+      if (leagueFixtures.some(fixture => String(fixture.id) === String(event.id))) found.set(String(event.id), event);
+    }
+  }
+  const completed = [];
+  for (const fixture of fixtures) {
+    const event = found.get(String(fixture.id));
+    if (!event || !event.status?.type || event.status.type.state !== "post") return { published: false, reason: "matches_still_pending" };
+    const competitors = event.competitions?.[0]?.competitors || [];
+    const home = competitors.find(team => team.homeAway === "home") || competitors[0];
+    const away = competitors.find(team => team.homeAway === "away") || competitors[1];
+    if (!home || !away) return { published: false, reason: "match_score_unavailable" };
+    const homeScore = scoreOf(home), awayScore = scoreOf(away);
+    if (homeScore === "" || awayScore === "" || homeScore == null || awayScore == null) return { published: false, reason: "match_score_unavailable" };
+    completed.push({ ...fixture, home: teamName(home), away: teamName(away), homeScore, awayScore });
+  }
+  const pages = [];
+  for (let i = 0; i < completed.length; i += 12) pages.push(completed.slice(i, i + 12));
+  const images = [];
+  const crestBudget = { remaining: completed.length * 2 };
+  for (let page = 0; page < pages.length; page++) {
+    images.push(await renderSchedulePosterPage(pages[page], scheduleDate, page, pages.length, crestBudget, storage, "results"));
+  }
+  const dateLabel = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", day: "numeric", month: "long", year: "numeric" })
+    .format(new Date(Date.UTC(Number(scheduleDate.slice(0,4)), Number(scheduleDate.slice(4,6))-1, Number(scheduleDate.slice(6,8)), 12)));
+  const caption = ["🏁 <b>ИТОГИ ВСЕХ МАТЧЕЙ</b>", "<b>" + escapeHtml(dateLabel) + " · МСК</b>", pages.length > 1 ? "Все страницы результатов · альбом" : "", "", '<i><a href="https://t.me/ProFbNews">PRO Футбол</a></i>'].filter(Boolean).join("\n");
+  const results = [];
+  for (const image of images) results.push(await publishMaxPosterBytes(env, image, caption));
+  return { published: results.some(item => item && item.queued), matches: completed.length, scheduleDate, maxResults: results };
+}
+
 async function publishDailyResultsIfReady(env, storage) {
   const fixtures = await storage.get("daily-schedule-fixtures") || [];
   const scheduleDate = await storage.get("daily-schedule-date");
@@ -3178,6 +3221,11 @@ export default {
       const response = await stub.fetch("https://poller/publish-results", { method: "POST" });
       return response;
     }
+    if (url.pathname === "/republish-results-max" && request.method === "POST") {
+      if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
+      const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+      return stub.fetch("https://poller/republish-results-max", { method: "POST" });
+    }
     if (url.pathname === "/poller-status") {
       const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
       return stub.fetch("https://poller/status");
@@ -3267,6 +3315,15 @@ export class Poller {
         return json({ ok: true, ...result });
       } catch (error) {
         console.error("Manual daily results check failed", error);
+        return json({ ok: false, error: error.message }, 502);
+      }
+    }
+    if (path === "/republish-results-max" && request.method === "POST") {
+      try {
+        const result = await republishDailyResultsToMax(this.env, this.ctx.storage);
+        return json({ ok: true, ...result });
+      } catch (error) {
+        console.error("MAX daily results recovery failed", error);
         return json({ ok: false, error: error.message }, 502);
       }
     }
