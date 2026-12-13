@@ -2076,6 +2076,73 @@ async function telegramUnpin(env, messageId) {
   if (!r.ok || !data.ok) throw new Error("Telegram unpin error: " + (data.description || r.status));
 }
 
+async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages) {
+  const font = await loadProFootballMontserratFont();
+  const width = 1080, height = 1350;
+  const canvas = new Image(width, height);
+  canvas.fill(0x350707ff);
+  canvas.drawBox(0, 0, width, 16, 0xf0b65aff);
+  canvas.drawBox(0, 16, width, 7, 0xd71920ff);
+  canvas.drawCircle(540, 160, 560, 0x4b0b0bff);
+  const date = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", day: "numeric", month: "long", weekday: "long" })
+    .format(new Date(Date.UTC(Number(dateKey.slice(0,4)), Number(dateKey.slice(4,6))-1, Number(dateKey.slice(6,8)), 12)));
+  const title = await Image.renderText(font, 58, "ГЛАВНЫЕ МАТЧИ ДНЯ", 0xffffffff);
+  canvas.composite(title, Math.round((width-title.width)/2), 46);
+  const dateLine = await Image.renderText(font, 43, date.toUpperCase(), 0xffdf83ff);
+  canvas.composite(dateLine, Math.round((width-dateLine.width)/2), 119);
+  const timeLabel = await Image.renderText(font, 21, "ВРЕМЯ МОСКОВСКОЕ", 0xffe6c6ff);
+  canvas.composite(timeLabel, Math.round((width-timeLabel.width)/2), 184);
+  if (totalPages > 1) {
+    const pageLabel = await Image.renderText(font, 18, (pageIndex+1) + " / " + totalPages, 0xffd9b0ff);
+    canvas.composite(pageLabel, Math.round((width-pageLabel.width)/2), 212);
+  }
+  const timeFmt = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const rowTop = 258, rowHeight = 78, rowGap = 8;
+  const fitText = async (value, maxWidth, baseSize, color) => {
+    let size = baseSize, rendered = await Image.renderText(font, size, value, color);
+    while (rendered.width > maxWidth && size > 17) { size -= 1; rendered = await Image.renderText(font, size, value, color); }
+    return rendered;
+  };
+  const crestFor = async url => {
+    if (!url) return null;
+    try {
+      const response = await fetch(url, { headers: { "User-Agent": "PRO-Futbol/1.0", "Accept": "image/*" }, signal: AbortSignal.timeout(7000) });
+      if (!response.ok) return null;
+      const type = (response.headers.get("content-type") || "").split(";")[0].toLowerCase();
+      if (!type.startsWith("image/") || type === "image/svg+xml") return null;
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (bytes.length < 500 || bytes.length > 1500000) return null;
+      return (await Image.decode(bytes)).resize(58,58);
+    } catch { return null; }
+  };
+  for (let i=0; i<fixtures.length; i++) {
+    const match = fixtures[i], y = rowTop + i*(rowHeight+rowGap);
+    canvas.drawBox(30, y, 1020, rowHeight, 0xe9a64aff);
+    canvas.drawBox(34, y+4, 1012, rowHeight-8, 0x4b0909ff);
+    canvas.drawBox(452, y+5, 176, rowHeight-10, 0x850d0dff);
+    canvas.drawBox(456, y+8, 168, rowHeight-16, 0x5c0909ff);
+    const homeLogo = await crestFor(match.homeLogo);
+    const awayLogo = await crestFor(match.awayLogo);
+    if (homeLogo) {
+      canvas.drawCircle(84, y+39, 31, 0xffffffff);
+      canvas.composite(homeLogo, 55, y+10);
+    }
+    if (awayLogo) {
+      canvas.drawCircle(996, y+39, 31, 0xffffffff);
+      canvas.composite(awayLogo, 967, y+10);
+    }
+    const homeName = await fitText(russianClubName(match.home), 330, 29, 0xffffffff);
+    const awayName = await fitText(russianClubName(match.away), 330, 29, 0xffffffff);
+    canvas.composite(homeName, Math.max(130, 430-homeName.width), y+Math.round((rowHeight-homeName.height)/2));
+    canvas.composite(awayName, 650, y+Math.round((rowHeight-awayName.height)/2));
+    const time = await Image.renderText(font, 33, timeFmt.format(new Date(match.kickoff)), 0xffffdf8aff);
+    canvas.composite(time, Math.round((width-time.width)/2), y+Math.round((rowHeight-time.height)/2));
+  }
+  const footerText = await Image.renderText(font, 20, "PRO ФУТБОЛ  ·  t.me/ProFbNews", 0xffd6c6ff);
+  canvas.composite(footerText, Math.round((width-footerText.width)/2), 1280);
+  return await canvas.encodeJPEG({ quality: 91 });
+}
+
 async function publishSchedule(env, storage = null) {
   const now = new Date();
   const failures = [];
@@ -2099,14 +2166,18 @@ async function publishSchedule(env, storage = null) {
           if (state === "post") continue;
           const home = cs.find(x => x.homeAway === "home") || cs[0];
           const away = cs.find(x => x.homeAway === "away") || cs[1];
-          if (!fixtures.some(x => String(x.id) === String(event.id))) fixtures.push({ id: String(event.id), leagueId: league.id, kickoff: kickoff.toISOString(), league: league.name, home: teamName(home), away: teamName(away), state });
+          if (!fixtures.some(x => String(x.id) === String(event.id))) fixtures.push({
+            id: String(event.id), leagueId: league.id, kickoff: kickoff.toISOString(), league: league.name,
+            home: teamName(home), away: teamName(away), homeLogo: home.team?.logo || home.logo || "",
+            awayLogo: away.team?.logo || away.logo || "", state
+          });
         }
       } catch (e) {
         console.error("Schedule fetch failed", league.id, key, e);
         failures.push({ league: league.name, error: String(e.message || e).slice(0, 180) });
       }
     }
-    return fixtures.sort((x, y) => x.kickoff - y.kickoff);
+    return fixtures.sort((x, y) => new Date(x.kickoff) - new Date(y.kickoff));
   }
   const todayKey = moscowDate(now);
   let scheduleDateKey = todayKey;
@@ -2120,44 +2191,28 @@ async function publishSchedule(env, storage = null) {
     }
   }
   const dateFmt = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", weekday: "long", day: "numeric", month: "long" });
-  const timeFmt = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", hour: "2-digit", minute: "2-digit", hour12: false });
   const heading = dateFmt.format(dateFromKey(scheduleDateKey));
-  const header = nextFootballDay
-    ? ["⚽ СЕГОДНЯ МАТЧЕЙ НЕТ", "", "Следующий футбольный день — " + heading + " · МСК", "━━━━━━━━━━━━━━━━━━"]
-    : ["⚽ МАТЧИ НА СЕГОДНЯ", heading.charAt(0).toUpperCase() + heading.slice(1) + " · МСК", "━━━━━━━━━━━━━━━━━━"];
-  if (!fixtures.length) header.push("", "В ближайшие 30 дней матчей не найдено.");
-  if (failures.length) header.push("", "⚠️ Не удалось загрузить некоторые турниры.");
-
-  // Keep the daily schedule in one Telegram post whenever it fits the 4096-character limit.
-  const footer = ["", "━━━━━━━━━━━━━━━━━━", '<a href="https://t.me/ProFbNews">PRO Футбол</a>'].join("\n");
-  const intro = header.join("\n");
-  const blocks = fixtures.map(match => {
-    const liveLabel = match.state === "in" ? " 🔴 LIVE" : "";
-    return [competitionLabel(match.league), "🕒 " + timeFmt.format(new Date(match.kickoff)) + " · МСК" + liveLabel, teamLabel(match.home) + " — " + teamLabel(match.away)].join("\n");
-  });
-  const messages = [];
-  let current = intro;
-  for (const block of blocks) {
-    const addition = (current ? "\n\n" : "") + block;
-    if (current.length + addition.length + footer.length > 3900 && current !== intro) {
-      messages.push(current);
-      current = "⚽ ПРОДОЛЖЕНИЕ РАСПИСАНИЯ\n\n" + block;
-    } else {
-      current += addition;
+  const title = nextFootballDay ? "СЕГОДНЯ МАТЧЕЙ НЕТ" : "Главные матчи дня";
+  const footer = '<i><a href="https://t.me/ProFbNews">PRO Футбол</a></i>';
+  const messageIds = [];
+  if (!fixtures.length) {
+    const sentId = await telegram(env, ["⚽ <b>СЕГОДНЯ МАТЧЕЙ НЕТ</b>", "", "В ближайшие 30 дней матчи выбранных турниров не найдены.", "", footer].join("\n"));
+    if (sentId) messageIds.push(sentId);
+  } else {
+    const pageSize = 12;
+    const pages = [];
+    for (let i=0; i<fixtures.length; i+=pageSize) pages.push(fixtures.slice(i,i+pageSize));
+    for (let page=0; page<pages.length; page++) {
+      const image = await renderSchedulePosterPage(pages[page], scheduleDateKey, page, pages.length);
+      const caption = ["⚽ <b>" + title.toUpperCase() + "</b>", "<b>" + heading + " · МСК</b>", pages.length>1 ? "Страница " + (page+1) + " из " + pages.length : "", "", footer].filter(Boolean).join("\n");
+      const id = await telegramPhotoBytes(env, image, caption);
+      if (id) messageIds.push(id);
     }
   }
-  messages.push(current + footer);
-
   const previousIds = storage ? await storage.get("daily-schedule-message-ids") || [] : [];
   for (const previousId of previousIds) {
     try { await telegramUnpin(env, previousId); }
     catch (error) { console.warn("Could not unpin previous daily schedule", previousId, error.message); }
-  }
-
-  const messageIds = [];
-  for (const message of messages) {
-    const sentId = await telegram(env, message);
-    if (sentId) messageIds.push(sentId);
   }
   for (const sentId of messageIds) await telegramPin(env, sentId);
   if (storage) {
@@ -2166,9 +2221,8 @@ async function publishSchedule(env, storage = null) {
     await storage.put("daily-schedule-fixtures", fixtures.map(match => ({ ...match, kickoff: new Date(match.kickoff).toISOString() })));
     await storage.delete("daily-results-published");
   }
-  return { messageId: messageIds[0] || null, messageIds, pinned: messageIds.length, messages: messages.length, matches: fixtures.length, scheduleDate: scheduleDateKey, nextFootballDay, leaguesWithErrors: failures.length, failures };
+  return { messageId: messageIds[0] || null, messageIds, pinned: messageIds.length, messages: messageIds.length, matches: fixtures.length, scheduleDate: scheduleDateKey, nextFootballDay, leaguesWithErrors: failures.length, failures };
 }
-
 async function publishDailyResultsIfReady(env, storage) {
   const fixtures = await storage.get("daily-schedule-fixtures") || [];
   const scheduleDate = await storage.get("daily-schedule-date");
@@ -2652,10 +2706,6 @@ export class Poller {
         }).formatToParts(new Date());
         const part = type => parts.find(item => item.type === type).value;
         const todayKey = part("year") + part("month") + part("day");
-        const alreadyPublished = await this.ctx.storage.get("daily-schedule-day");
-        if (alreadyPublished === todayKey) {
-          return json({ ok: true, alreadyPublished: true, scheduleDay: todayKey, reason: "daily_schedule_already_published" });
-        }
         const result = await publishSchedule(this.env, this.ctx.storage);
         await this.ctx.storage.put("daily-schedule-day", todayKey);
         return json({ ok: true, ...result });
