@@ -1415,6 +1415,34 @@ async function telegramPhotoBytes(env, bytes, caption) {
   if (!sent.ok || !data.ok || !data.result?.message_id) throw new Error("Telegram photo error: " + (data.description || sent.status));
   return data.result.message_id;
 }
+async function telegramPhotoAlbumBytes(env, images, caption) {
+  if (!env.TG_BOT_TOKEN || !env.TG_CHANNEL_ID) throw new Error("Missing Telegram configuration");
+  if (!Array.isArray(images) || images.length < 2 || images.length > 10) throw new Error("Telegram album must contain 2 to 10 photos");
+  const form = new FormData();
+  form.append("chat_id", env.TG_CHANNEL_ID);
+  const media = [];
+  for (let i = 0; i < images.length; i++) {
+    const watermarked = await applyProFootballWatermark(images[i]);
+    if (!watermarked || watermarked.byteLength < 8000 || watermarked.byteLength > 10 * 1024 * 1024) {
+      throw new Error("Watermarked schedule page " + (i + 1) + " has invalid size");
+    }
+    const field = "photo" + i;
+    const item = { type: "photo", media: "attach://" + field };
+    if (i === 0 && caption) { item.caption = caption; item.parse_mode = "HTML"; }
+    media.push(item);
+    form.append(field, new Blob([watermarked], { type: "image/jpeg" }), "pro-futbol-schedule-" + (i + 1) + ".jpg");
+  }
+  form.append("media", JSON.stringify(media));
+  const sent = await fetch("https://api.telegram.org/bot" + env.TG_BOT_TOKEN + "/sendMediaGroup", {
+    method: "POST", body: form, signal: AbortSignal.timeout(30000)
+  });
+  const data = await sent.json();
+  if (!sent.ok || !data.ok || !Array.isArray(data.result) || data.result.length !== images.length) {
+    throw new Error("Telegram album error: " + (data.description || sent.status));
+  }
+  return data.result.map(item => item.message_id).filter(Boolean);
+}
+
 
 async function diagnoseFootballNews(env) {
   const cutoff = Date.now() - 12 * 60 * 60 * 1000;
@@ -2018,6 +2046,17 @@ function russianClubName(name) {
     toulouse: "Тулуза", brest: "Брест", angers: "Анже",
     lehavre: "Гавр", auxerre: "Осер", lorient: "Лорьян",
     metz: "Метц", parisfc: "Париж",
+    // ESPN full-name variants used by the fixture feed
+    asroma: "Рома", rome: "Рома", fclorient: "Лорьян", lorientfc: "Лорьян",
+    scfreiburg: "Фрайбург", scfreiburg1893: "Фрайбург",
+    stade rennais: "Ренн", staderennais: "Ренн", asmonaco: "Монако",
+    coventrycity: "Ковентри Сити", tsghoffenheim: "Хоффенхайм",
+    afcbournemouth: "Борнмут", arsenalfootballclub: "Арсенал",
+    brightonandhove: "Брайтон энд Хоув Альбион",
+    deportivo: "Депортиво", deportivolacoruna: "Депортиво Ла-Корунья",
+    athleticclubbilbao: "Атлетик Бильбао", valenciacf: "Валенсия",
+    sunderlandafc: "Сандерленд", nottinghamforestfc: "Ноттингем Форест",
+    evertonfc: "Эвертон", torinofc: "Торино",
     // Другие популярные клубы
     benfica: "Бенфика", porto: "Порту", sportingcp: "Спортинг",
     sportinglisbon: "Спортинг", ajax: "Аякс", psv: "ПСВ",
@@ -2108,27 +2147,41 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
   const font = await loadProFootballMontserratFont();
   const width = 1080, height = 1350;
   const canvas = new Image(width, height);
-  canvas.fill(0x350707ff);
-  canvas.drawBox(0, 0, width, 16, 0xf0b65aff);
-  canvas.drawBox(0, 16, width, 7, 0xd71920ff);
-  canvas.drawCircle(540, 160, 560, 0x4b0b0bff);
+  // Brighter, cleaner football-red background with deep-red match panels.
+  canvas.fill(0x9f101bff);
+  canvas.drawBox(0, 0, width, 16, 0xf4bd55ff);
+  canvas.drawBox(0, 16, width, 8, 0xe51b2bff);
+  canvas.drawCircle(540, 150, 560, 0xb81724ff);
   const date = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", day: "numeric", month: "long", weekday: "long" })
     .format(new Date(Date.UTC(Number(dateKey.slice(0,4)), Number(dateKey.slice(4,6))-1, Number(dateKey.slice(6,8)), 12)));
-  const title = await Image.renderText(font, 58, "ГЛАВНЫЕ МАТЧИ ДНЯ", 0xffffffff);
-  canvas.composite(title, Math.round((width-title.width)/2), 46);
-  const dateLine = await Image.renderText(font, 43, date.toUpperCase(), 0xffdf83ff);
-  canvas.composite(dateLine, Math.round((width-dateLine.width)/2), 119);
-  const timeLabel = await Image.renderText(font, 21, "ВРЕМЯ МОСКОВСКОЕ", 0xffe6c6ff);
-  canvas.composite(timeLabel, Math.round((width-timeLabel.width)/2), 184);
+  const boldText = async (value, size, color) => {
+    const rendered = await Image.renderText(font, size, value, color);
+    // A tiny multi-pass offset creates a reliably heavier weight with the bundled variable font.
+    const pad = 2;
+    const thick = new Image(rendered.width + pad, rendered.height + pad);
+    thick.fill(0x00000000);
+    thick.composite(rendered, 0, 0);
+    thick.composite(rendered, 1, 0);
+    thick.composite(rendered, 0, 1);
+    thick.composite(rendered, 1, 1);
+    return thick;
+  };
+  const title = await boldText("ГЛАВНЫЕ МАТЧИ ДНЯ", 58, 0xffffffff);
+  canvas.composite(title, Math.round((width-title.width)/2), 42);
+  const dateLine = await boldText(date.toUpperCase(), 42, 0xffffd0ff);
+  canvas.composite(dateLine, Math.round((width-dateLine.width)/2), 116);
+  const timeLabel = await boldText("ВРЕМЯ МОСКОВСКОЕ", 22, 0xffffe8ff);
+  canvas.composite(timeLabel, Math.round((width-timeLabel.width)/2), 180);
   if (totalPages > 1) {
-    const pageLabel = await Image.renderText(font, 18, (pageIndex+1) + " / " + totalPages, 0xffd9b0ff);
-    canvas.composite(pageLabel, Math.round((width-pageLabel.width)/2), 212);
+    const pageLabel = await boldText((pageIndex+1) + " / " + totalPages, 19, 0xffffffff);
+    canvas.composite(pageLabel, Math.round((width-pageLabel.width)/2), 211);
   }
   const timeFmt = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-  const rowTop = 258, rowHeight = 78, rowGap = 8;
+  // Twelve compact rows end well above the reserved watermark/footer area.
+  const rowTop = 254, rowHeight = 65, rowGap = 5;
   const fitText = async (value, maxWidth, baseSize, color) => {
-    let size = baseSize, rendered = await Image.renderText(font, size, value, color);
-    while (rendered.width > maxWidth && size > 17) { size -= 1; rendered = await Image.renderText(font, size, value, color); }
+    let size = baseSize, rendered = await boldText(value, size, color);
+    while (rendered.width > maxWidth && size > 17) { size -= 1; rendered = await boldText(value, size, color); }
     return rendered;
   };
   let crestFetches = 0;
@@ -2142,43 +2195,43 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
       if (!type.startsWith("image/") || type === "image/svg+xml") return null;
       const bytes = new Uint8Array(await response.arrayBuffer());
       if (bytes.length < 500 || bytes.length > 1500000) return null;
-      return (await Image.decode(bytes)).resize(58,58);
+      return (await Image.decode(bytes)).resize(50,50);
     } catch { return null; }
   };
   for (let i=0; i<fixtures.length; i++) {
     const match = fixtures[i], y = rowTop + i*(rowHeight+rowGap);
-    canvas.drawBox(30, y, 1020, rowHeight, 0xe9a64aff);
-    canvas.drawBox(34, y+4, 1012, rowHeight-8, 0x4b0909ff);
-    canvas.drawBox(452, y+5, 176, rowHeight-10, 0x850d0dff);
-    canvas.drawBox(456, y+8, 168, rowHeight-16, 0x5c0909ff);
+    canvas.drawBox(30, y, 1020, rowHeight, 0xffc15aff);
+    canvas.drawBox(34, y+4, 1012, rowHeight-8, 0x65070eff);
+    canvas.drawBox(452, y+4, 176, rowHeight-8, 0xa20e1aff);
+    canvas.drawBox(456, y+7, 168, rowHeight-14, 0x790a13ff);
     const homeLogo = await crestFor(match.homeLogo);
     const awayLogo = await crestFor(match.awayLogo);
     const homeInitial = (russianClubName(match.home).replace(/[^А-ЯЁ]/gi, "").slice(0, 2) || "ФК").toUpperCase();
     const awayInitial = (russianClubName(match.away).replace(/[^А-ЯЁ]/gi, "").slice(0, 2) || "ФК").toUpperCase();
-    canvas.drawCircle(84, y+39, 31, 0xffffffff);
-    canvas.drawCircle(996, y+39, 31, 0xffffffff);
-    if (homeLogo) canvas.composite(homeLogo, 55, y+10);
+    canvas.drawCircle(84, y+32, 27, 0xffffffff);
+    canvas.drawCircle(996, y+32, 27, 0xffffffff);
+    if (homeLogo) canvas.composite(homeLogo, 59, y+7);
     else {
-      const monogram = await Image.renderText(font, 21, homeInitial, 0xff4b0909ff);
-      canvas.composite(monogram, 84-Math.round(monogram.width/2), y+39-Math.round(monogram.height/2));
+      const monogram = await boldText(homeInitial, 19, 0xff65070eff);
+      canvas.composite(monogram, 84-Math.round(monogram.width/2), y+32-Math.round(monogram.height/2));
     }
-    if (awayLogo) canvas.composite(awayLogo, 967, y+10);
+    if (awayLogo) canvas.composite(awayLogo, 971, y+7);
     else {
-      const monogram = await Image.renderText(font, 21, awayInitial, 0xff4b0909ff);
-      canvas.composite(monogram, 996-Math.round(monogram.width/2), y+39-Math.round(monogram.height/2));
+      const monogram = await boldText(awayInitial, 19, 0xff65070eff);
+      canvas.composite(monogram, 996-Math.round(monogram.width/2), y+32-Math.round(monogram.height/2));
     }
-    const homeName = await fitText(russianClubName(match.home), 330, 29, 0xffffffff);
-    const awayName = await fitText(russianClubName(match.away), 330, 29, 0xffffffff);
+    const homeName = await fitText(russianClubName(match.home), 320, 28, 0xffffffff);
+    const awayName = await fitText(russianClubName(match.away), 320, 28, 0xffffffff);
     canvas.composite(homeName, Math.max(130, 430-homeName.width), y+Math.round((rowHeight-homeName.height)/2));
     canvas.composite(awayName, 650, y+Math.round((rowHeight-awayName.height)/2));
-    const time = await Image.renderText(font, 33, timeFmt.format(new Date(match.kickoff)), 0xffffdf8aff);
+    const time = await boldText(timeFmt.format(new Date(match.kickoff)), 31, 0xffffe18aff);
     canvas.composite(time, Math.round((width-time.width)/2), y+Math.round((rowHeight-time.height)/2));
   }
-  const footerText = await Image.renderText(font, 20, "PRO ФУТБОЛ  ·  t.me/ProFbNews", 0xffd6c6ff);
-  canvas.composite(footerText, Math.round((width-footerText.width)/2), 1280);
-  return await canvas.encodeJPEG({ quality: 91 });
+  // Footer is kept in its own lower-left zone; the PRO badge is composited bottom-right.
+  const footerText = await boldText("PRO ФУТБОЛ  ·  t.me/ProFbNews", 21, 0xffffffff);
+  canvas.composite(footerText, 34, 1218);
+  return await canvas.encodeJPEG({ quality: 93 });
 }
-
 async function publishSchedule(env, storage = null) {
   const now = new Date();
   const failures = [];
@@ -2238,12 +2291,13 @@ async function publishSchedule(env, storage = null) {
     const pageSize = 12;
     const pages = [];
     for (let i=0; i<fixtures.length; i+=pageSize) pages.push(fixtures.slice(i,i+pageSize));
+    const images = [];
     for (let page=0; page<pages.length; page++) {
-      const image = await renderSchedulePosterPage(pages[page], scheduleDateKey, page, pages.length);
-      const caption = ["⚽ <b>" + title.toUpperCase() + "</b>", "<b>" + heading + " · МСК</b>", pages.length>1 ? "Страница " + (page+1) + " из " + pages.length : "", "", footer].filter(Boolean).join("\n");
-      const id = await telegramPhotoBytes(env, image, caption);
-      if (id) messageIds.push(id);
+      images.push(await renderSchedulePosterPage(pages[page], scheduleDateKey, page, pages.length));
     }
+    const caption = ["⚽ <b>" + title.toUpperCase() + "</b>", "<b>" + heading + " · МСК</b>", pages.length>1 ? "Все страницы расписания · альбом" : "", "", footer].filter(Boolean).join("\n");
+    if (images.length > 1) messageIds.push(...await telegramPhotoAlbumBytes(env, images, caption));
+    else if (images.length === 1) messageIds.push(await telegramPhotoBytes(env, images[0], caption));
   }
   const previousIds = storage ? await storage.get("daily-schedule-message-ids") || [] : [];
   for (const previousId of previousIds) {
