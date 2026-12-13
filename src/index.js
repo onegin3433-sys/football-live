@@ -2460,25 +2460,18 @@ async function publishSchedule(env, storage = null) {
     return fixtures.sort((x, y) => new Date(x.kickoff) - new Date(y.kickoff));
   }
   const todayKey = moscowDate(now);
-  let scheduleDateKey = todayKey;
-  let fixtures = await fixturesForDate(todayKey);
-  let nextFootballDay = false;
+  const scheduleDateKey = todayKey;
+  const fixtures = await fixturesForDate(todayKey);
+  // No fixtures today means no Telegram post at all; never substitute a future matchday.
   if (!fixtures.length) {
-    for (let offset = 1; offset <= 2 && !fixtures.length; offset++) {
-      const key = moscowDate(new Date(now.getTime() + offset * 86400000));
-      const found = await fixturesForDate(key);
-      if (found.length) { scheduleDateKey = key; fixtures = found; nextFootballDay = true; }
-    }
+    return { messageId: null, messageIds: [], pinned: 0, messages: 0, matches: 0, scheduleDate: todayKey, skipped: true, reason: failures.length ? "no_fixtures_or_source_errors" : "no_fixtures_today", leaguesWithErrors: failures.length, failures };
   }
   const dateFmt = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", weekday: "long", day: "numeric", month: "long" });
   const heading = dateFmt.format(dateFromKey(scheduleDateKey));
-  const title = nextFootballDay ? "СЕГОДНЯ МАТЧЕЙ НЕТ" : "Главные матчи дня";
+  const title = "Главные матчи дня";
   const footer = '<i><a href="https://t.me/ProFbNews">PRO Футбол</a></i>';
   const messageIds = [];
-  if (!fixtures.length) {
-    const sentId = await telegram(env, ["⚽ <b>СЕГОДНЯ МАТЧЕЙ НЕТ</b>", "", "В ближайшие 48 часов матчи выбранных турниров не найдены.", "", footer].join("\n"));
-    if (sentId) messageIds.push(sentId);
-  } else {
+  {
     const pageSize = 12;
     const pages = [];
     for (let i=0; i<fixtures.length; i+=pageSize) pages.push(fixtures.slice(i,i+pageSize));
