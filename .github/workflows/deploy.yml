@@ -71,7 +71,11 @@ jobs:
       - name: Save MAX status report for direct inspection
         run: |
           mkdir -p diagnostics
-          curl --max-time 20 --fail-with-body --silent --show-error "$WORKER_URL/max/status" -o diagnostics/max-status.json
+          for attempt in $(seq 1 30); do
+            curl --max-time 20 --fail-with-body --silent --show-error "$WORKER_URL/max/status" -o diagnostics/max-status.json
+            node -e 'const r=require("./diagnostics/max-status.json"); if (r.subscriptions) process.exit(0); process.exit(1);' && break
+            sleep 2
+          done
           node -e 'const r=require("./diagnostics/max-status.json"); console.log("MAX token configured:",!!r.tokenConfigured); console.log("MAX channel linked:",!!r.chatId); console.log("Last webhook:",JSON.stringify(r.lastWebhook ?? null));'
           CONTENT=$(base64 -w0 diagnostics/max-status.json)
           SHA=$(gh api "repos/$GITHUB_REPOSITORY/contents/diagnostics/max-status.json?ref=main" --jq .sha)
@@ -292,3 +296,5 @@ jobs:
 # Recheck MAX webhook subscription and channel binding [setup-max]
 
 # Re-verify MAX webhook subscription [setup-max]
+
+# Recover pending MAX channel events [setup-max]
