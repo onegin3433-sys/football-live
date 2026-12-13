@@ -60,8 +60,9 @@ if (action === "subscribe") {
     const uploadedRaw = await uploaded.text();
     let uploadedData;
     try { uploadedData = JSON.parse(uploadedRaw); } catch { uploadedData = {}; }
-    if (!uploaded.ok || !uploadedData.token) throw new Error("MAX image binary upload failed: HTTP " + uploaded.status + " " + uploadedRaw.slice(0, 400));
-    imageAttachment = { type: "image", payload: uploadedData };
+    const imageToken = uploadedData.token || uploadedData.photos?.["0"]?.token || uploadedData.photos?.[0]?.token;
+    if (!uploaded.ok || !imageToken) throw new Error("MAX image binary upload failed: HTTP " + uploaded.status + " " + uploadedRaw.slice(0, 400));
+    imageAttachment = { type: "image", payload: { token: imageToken } };
   }
   body = { text: payload.text, format: "html", notify: true, ...(imageAttachment ? { attachments: [imageAttachment] } : {}) };
 } else {
