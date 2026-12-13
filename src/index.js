@@ -880,7 +880,7 @@ async function loadProFootballMontserratFont() {
   }
   return proFootballMontserratFontPromise;
 }
-async function applyProFootballWatermark(sourceBytes) {
+async function applyProFootballWatermark(sourceBytes, label = "t.me/ProFbNews") {
   // Keep the exact original logo PNG untouched; only its uniform size changes.
   const [logoBytes, montserratFont] = await Promise.all([
     loadProFootballLogo(),
@@ -895,7 +895,6 @@ async function applyProFootballWatermark(sourceBytes) {
   const fontSize = Math.max(17, Math.round(badgeSize * 0.15));
   const padX = Math.max(14, Math.round(fontSize * 0.7));
   const padY = Math.max(9, Math.round(fontSize * 0.45));
-  const label = "t.me/ProFbNews";
   const plateWidth = Math.max(badgeSize, Math.round(label.length * fontSize * 0.62) + padX * 2);
   const plateHeight = fontSize + padY * 2;
   const overlayWidth = Math.max(badgeSize, plateWidth);
@@ -914,6 +913,23 @@ async function applyProFootballWatermark(sourceBytes) {
   photo.composite(resizedLogo, { x: x + Math.round((overlay.width - badgeSize)/2), y, opacity: 1 });
   photo.composite(overlay, { x, y, opacity: 0.92 });
   return await photo.encodeJPEG({ quality: 92 });
+}
+async function publishMaxPhotoFromSource(env, caption, kind, photoUrl) {
+  const response = await fetch(photoUrl, { headers: { "User-Agent": "Mozilla/5.0 (compatible; FootballLive/1.0)", "Accept": "image/*,*/*;q=0.8" }, redirect: "follow", signal: AbortSignal.timeout(12000) });
+  if (!response.ok) throw new Error("MAX source image HTTP " + response.status);
+  const type = (response.headers.get("content-type") || "").split(";")[0].toLowerCase();
+  if (!type.startsWith("image/") || type === "image/svg+xml" || type === "image/avif") throw new Error("Unsupported MAX source image type: " + type);
+  const original = new Uint8Array(await response.arrayBuffer());
+  if (original.byteLength < 8000 || original.byteLength > 10 * 1024 * 1024) throw new Error("MAX source image size is invalid");
+  const dimensions = getImageDimensions(original);
+  if (dimensions && (dimensions.width < 640 || dimensions.height < 360)) throw new Error("MAX source image resolution is too low");
+  const branded = await applyProFootballWatermark(original, "max.ru/channel_PFN");
+  if (!branded || branded.byteLength > 10 * 1024 * 1024) throw new Error("MAX watermarked image is invalid");
+  const key = crypto.randomUUID();
+  const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+  const stored = await stub.fetch("https://poller/max/store-image/" + key, { method: "POST", headers: { "content-type": "image/jpeg" }, body: branded });
+  if (!stored.ok) throw new Error("Could not stage MAX branded image: HTTP " + stored.status);
+  return publishMaxText(env, caption, kind, "https://football-live.onegin343.workers.dev/max/image/" + key);
 }
 async function telegramPhoto(env,photoUrl,caption) {
   if(!env.TG_BOT_TOKEN||!env.TG_CHANNEL_ID)throw new Error("Missing TG_BOT_TOKEN or TG_CHANNEL_ID");
@@ -1824,7 +1840,7 @@ async function publishFootballNews(env) {
     for (const imageUrl of imageUrls) {
       try {
         messageId = await telegramPhoto(env, imageUrl, caption);
-        try { await publishMaxText(env, caption, "news", imageUrl); } catch (e) { console.error("MAX news dispatch failed; Telegram remains published", e.message); }
+        try { await publishMaxPhotoFromSource(env, caption, "news", imageUrl); } catch (e) { console.error("MAX news dispatch failed; Telegram remains published", e.message); }
         photoSent = true;
         console.log("Football news photo and full caption published", { guid: item.guid, imageHost: new URL(imageUrl).hostname, captionChars: caption.length });
         break;
@@ -2970,6 +2986,12 @@ export default {
         return json({ ok: false, error: error.message }, 502);
       }
     }
+    if (url.pathname.startsWith("/max/image/") && request.method === "GET") {
+      const key = url.pathname.slice("/max/image/".length);
+      if (!/^[0-9a-f-]{36}$/i.test(key)) return new Response("Not found", { status: 404 });
+      const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+      return stub.fetch("https://poller/max/read-image/" + key);
+    }
     if (url.pathname === "/max/webhook" && request.method === "POST") {
       try {
         const update = await request.json();
@@ -3104,6 +3126,23 @@ export class Poller {
 
   async fetch(request) {
     const path = new URL(request.url).pathname;
+    if (path.startsWith("/max/store-image/") && request.method === "POST") {
+      const key = path.slice("/max/store-image/".length);
+      if (!/^[0-9a-f-]{36}$/i.test(key)) return json({ ok: false }, 400);
+      const bytes = await request.arrayBuffer();
+      if (!bytes.byteLength || bytes.byteLength > 10 * 1024 * 1024) return json({ ok: false, error: "Invalid image size" }, 413);
+      await this.ctx.storage.put("max-image:" + key, { bytes, createdAt: Date.now() });
+      return json({ ok: true, bytes: bytes.byteLength });
+    }
+    if (path.startsWith("/max/read-image/") && request.method === "GET") {
+      const key = path.slice("/max/read-image/".length);
+      const record = await this.ctx.storage.get("max-image:" + key);
+      if (!record || Date.now() - record.createdAt > 15 * 60 * 1000) {
+        if (record) await this.ctx.storage.delete("max-image:" + key);
+        return new Response("Not found", { status: 404 });
+      }
+      return new Response(record.bytes, { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=300" } });
+    }
     if (path === "/max/setup-result" && request.method === "POST") {
       const result = await request.json();
       await this.ctx.storage.put("max-setup-result", result);
