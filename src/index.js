@@ -2322,11 +2322,12 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
   // without the multi-directional blur caused by the old 5x5 compositing.
   const boldText = async (value, size, color) => {
     const glyphs = await Image.renderText(font, size, value, color);
-    const reinforced = new Image(glyphs.width + 2, glyphs.height);
+    const reinforced = new Image(glyphs.width + 3, glyphs.height);
     reinforced.fill(0x00000000);
     reinforced.composite(glyphs, 0, 0);
     reinforced.composite(glyphs, 1, 0);
     reinforced.composite(glyphs, 2, 0);
+    reinforced.composite(glyphs, 3, 0);
     return reinforced;
   };
   const title = await boldText("ГЛАВНЫЕ МАТЧИ ДНЯ", 58, 0xffffffff);
@@ -2344,7 +2345,7 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
   const rowTop = 244, rowHeight = 70, rowGap = 5;
   const fitText = async (value, maxWidth, baseSize, color) => {
     let size = baseSize, rendered = await boldText(value, size, color);
-    while (rendered.width > maxWidth && size > 17) { size -= 1; rendered = await boldText(value, size, color); }
+    while (rendered.width > maxWidth && size > 22) { size -= 1; rendered = await boldText(value, size, color); }
     return rendered;
   };
   const crestFor = async url => {
@@ -2409,10 +2410,10 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
     // No white backing discs: show the club crests directly on the burgundy row.
     canvas.composite(homeLogo, 398, y+11);
     canvas.composite(awayLogo, 638, y+11);
-    const homeName = await fitText(russianClubName(match.home), 260, 30, 0xffffffff);
-    const awayName = await fitText(russianClubName(match.away), 260, 30, 0xffffffff);
-    canvas.composite(homeName, Math.max(112, 386-homeName.width), y+27);
-    canvas.composite(awayName, 694, y+27);
+    const homeName = await fitText(russianClubName(match.home), 330, 34, 0xffffffff);
+    const awayName = await fitText(russianClubName(match.away), 330, 34, 0xffffffff);
+    canvas.composite(homeName, Math.max(50, 390-homeName.width), y+24);
+    canvas.composite(awayName, 690, y+24);
     const time = await boldText(timeFmt.format(new Date(match.kickoff)), 29, 0xffffe18aff);
     canvas.composite(time, Math.round((width-time.width)/2), y+27);
   }
