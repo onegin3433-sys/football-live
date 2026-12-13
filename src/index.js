@@ -771,7 +771,12 @@ async function extractNewsArticle(item) {
       redirect: "follow",
       signal: AbortSignal.timeout(10000)
     });
-    if (!response.ok) return { summary: "", imageUrls: [] };
+    if (!response.ok) {
+      const rssBody = sanitizeArticleText(item.description || "");
+      const sentenceCount = (rssBody.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || []).filter(x => x.trim().length > 35).length;
+      const rssSummary = rssBody.length >= 300 && sentenceCount >= 2 && rssBody.length <= 1600 ? rssBody : "";
+      return { summary: rssSummary, imageUrls: item.imageUrls || [], editorialImageUrls: item.imageUrls || [] };
+    }
     const html = (await response.text()).slice(0, 1800000);
     const page = [];
     const add = (value, score) => {
@@ -798,15 +803,16 @@ async function extractNewsArticle(item) {
       if (excluded || !editorialContainer) continue;
       for (let i = 0; i < candidates.length; i++) add(candidates[i], 150 - i);
     }
-    // Prefer images embedded in the article. If the publisher exposes the
-    // actual match photograph only through RSS media/enclosure, allow that as
-    // a fallback after rejecting obvious title cards, logos and social previews.
-    const isLikelyEditorialPhoto = value => !/(?:title.?card|social.?card|og.?image|preview.?card|poster|banner|logo|avatar|placeholder|default.?image)/i.test(String(value || ""));
-    // Rank all extracted candidates before limiting the list: many publishers
-    // place tiny thumbnails first in markup and the full-size match photo later.
-    const editorialImageUrls = [...new Map([...page].sort((a, b) => b.score - a.score).map(x => [x.url, x])).values()].map(x => x.url).slice(0, 12);
-    // Only article-body photographs are eligible; RSS enclosures and social
-    // previews frequently contain generic thumbnails or unrelated title cards.
+    // Article-body images are preferred. RSS media/enclosure images are a
+    // fallback when the publisher's page hides its photo behind scripts or blocks
+    // automated readers. They still pass telegramPhoto's real-image, size and
+    // resolution checks before anything is published.
+    const rssEditorialImages = (item.imageUrls || (item.imageUrl ? [item.imageUrl] : []))
+      .filter(value => !/(?:title.?card|social.?card|og.?image|preview.?card|poster|banner|logo|avatar|placeholder|default.?image)/i.test(String(value || "")));
+    const editorialImageUrls = [...new Map([
+      ...page.sort((a, b) => b.score - a.score),
+      ...rssEditorialImages.map((url, index) => ({ url, score: 40 - index + imageUrlQuality(url) }))
+    ].map(x => [x.url, x])).values()].sort((a, b) => b.score - a.score).map(x => x.url).slice(0, 12);
     const photoImageUrls = [...new Set(editorialImageUrls)].slice(0, 12);
     const telegramImages = [...page];
     const addTelegramFallback = (value, score) => {
@@ -828,11 +834,12 @@ async function extractNewsArticle(item) {
     telegramImages.sort((a, b) => b.score - a.score);
     return {
       summary: summarizeArticleText(articleBodyFromHtml(html)) || (() => {
-        // If a publisher blocks its article page, accept only a genuinely substantial
-        // multi-sentence RSS body, never a short teaser or headline fragment.
+        // Some Russian sports feeds include the complete editorial text in RSS
+        // even when the linked page blocks automated readers. Accept substantial
+        // multi-sentence feed text, but not short teasers or headline fragments.
         const rssBody = sanitizeArticleText(item.description || "");
         const sentenceCount = (rssBody.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || []).filter(x => x.trim().length > 35).length;
-        return rssBody.length >= 420 && sentenceCount >= 3 && rssBody.length <= 950 ? rssBody : "";
+        return rssBody.length >= 300 && sentenceCount >= 2 && rssBody.length <= 1600 ? rssBody : "";
       })(),
       imageUrls: [...new Set(telegramImages.map(x => x.url))].slice(0, 10),
       editorialImageUrls: photoImageUrls
@@ -1758,7 +1765,7 @@ async function publishFootballNews(env) {
   }
 
   const latest = await env.DB.prepare("SELECT published_at FROM news_posts ORDER BY published_at DESC LIMIT 1").first();
-  const cooldownActive = !!(latest && Date.now() - Date.parse(latest.published_at) < 20 * 60 * 1000);
+  const cooldownActive = !!(latest && Date.now() - Date.parse(latest.published_at) < 15 * 60 * 1000);
   const today = newsDayKey();
 
   const feedResults = await Promise.allSettled(NEWS_FEEDS.map(async url => {
@@ -1789,9 +1796,7 @@ async function publishFootballNews(env) {
       return true;
     });
 
-  // Every post, including urgent breaking news, respects the same 20-minute
-  // minimum interval. This prevents a backlog of urgent stories from being
-  // dumped into the channel in consecutive one-minute polling cycles.
+  // Every post respects the agreed 15-minute minimum interval to avoid bursts.
   if (cooldownActive) {
     return { published: 0, reason: "minimum_news_interval", importanceChecked: candidates.length };
   }
@@ -1808,7 +1813,7 @@ async function publishFootballNews(env) {
     if (samples.length < 8) samples.push({ reason, title: item && item.title || "", detail: detail || "" });
   };
   for (const item of orderedCandidates) {
-    if (published >= 1) break; // Never publish more than one news item in a polling window; 20-minute minimum between posts.
+    if (published >= 1) break; // One news item per polling window; 15-minute minimum between posts.
     const exists = await env.DB.prepare("SELECT news_key FROM news_posts WHERE news_key = ?").bind(item.guid).first();
     if (exists) { skips.duplicate++; continue; }
     // Match previews, kick-off time guides and where-to-watch listings are service content,
@@ -1822,8 +1827,8 @@ async function publishFootballNews(env) {
     let article;
     try { article = await extractNewsArticle(item); }
     catch (error) { skips.errors++; note("article_extraction_error", item, error.message); continue; }
-    // Only publish text extracted from the actual article page.
-    // RSS descriptions are teasers and must never be presented as complete news.
+    // Use the full article when available; otherwise accept only a substantial
+    // multi-sentence RSS body validated by extractNewsArticle.
     const summary = article.summary;
     if (!isFootballNews(item, summary)) {
       skips.nonFootball++; note("non_football", item); console.log("Skipping non-football news item", item.guid);
@@ -1860,9 +1865,8 @@ async function publishFootballNews(env) {
       continue;
     }
     let messageId;
-    // A news story is eligible only when the article itself provides a usable
-    // editorial photograph. If not, skip this source and try the same story
-    // from another outlet in the collected RSS candidates.
+    // Prefer a usable article-body photo, with validated RSS media as fallback.
+    // If neither source yields a real, sufficiently large image, try another outlet.
     const imageUrls = article.editorialImageUrls || [];
     if (!imageUrls.length) {
       skips.photoFailed++;
