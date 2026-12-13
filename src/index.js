@@ -3410,3 +3410,5 @@ export class NewsPoller {
 // Publish corrected vertical alignment for fixture labels.
 
 // Trigger a live editorial news-pipeline diagnostic and one eligible publication attempt.
+
+// Run the live news pipeline after the RSS-body and image validation recovery.
