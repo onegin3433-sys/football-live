@@ -1,15 +1,52 @@
 {
   "ok": true,
   "tokenConfigured": true,
-  "linked": false,
-  "chatId": null,
+  "linked": true,
+  "chatId": "-82360586150528",
   "lastWebhook": null,
   "setupResult": {
     "ok": true,
     "result": {
       "queued": true,
-      "action": "subscribe"
+      "action": "recover_updates"
     }
   },
-  "subscriptions": null
+  "subscriptions": {
+    "checkedAt": "2026-12-13T18:32:21.890Z",
+    "updates": [
+      {
+        "updateType": "bot_started",
+        "chatId": "604971117",
+        "isChannel": null,
+        "timestamp": 1797179539597
+      },
+      {
+        "updateType": "bot_added",
+        "chatId": "-82360586150528",
+        "isChannel": true,
+        "timestamp": 1797179612983
+      },
+      {
+        "updateType": "bot_admin_permissions_changed",
+        "chatId": "-82360586150528",
+        "isChannel": true,
+        "timestamp": 1797179630716
+      },
+      {
+        "updateType": "bot_admin_permissions_changed",
+        "chatId": "-82360586150528",
+        "isChannel": true,
+        "timestamp": 1797184476159
+      },
+      {
+        "updateType": "bot_admin_permissions_changed",
+        "chatId": "-82360586150528",
+        "isChannel": true,
+        "timestamp": 1797184481731
+      }
+    ],
+    "recovered": true,
+    "recoveredChatId": "-82360586150528",
+    "webhookRestored": true
+  }
 }
