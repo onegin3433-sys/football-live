@@ -2971,15 +2971,28 @@ export default {
       }
     }
     if (url.pathname === "/max/webhook" && request.method === "POST") {
-
       try {
         const update = await request.json();
-        if (update.update_type === "bot_added" && update.is_channel && update.chat_id && env.POLLER) {
-          const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
-          await stub.fetch("https://poller/max/set-channel", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: String(update.chat_id) }) });
+        const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+        const meta = {
+          received: true,
+          updateType: String(update.update_type || ""),
+          isChannel: typeof update.is_channel === "boolean" ? update.is_channel : null,
+          hasChatId: update.chat_id !== undefined && update.chat_id !== null,
+          timestamp: Number(update.timestamp || Date.now())
+        };
+        await stub.fetch("https://poller/max/record-webhook", {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify(meta)
+        });
+        if (update.update_type === "bot_added" && update.is_channel === true && update.chat_id) {
+          const result = await stub.fetch("https://poller/max/set-channel", {
+            method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ chat_id: String(update.chat_id) })
+          });
+          if (!result.ok) throw new Error("Failed to persist MAX channel ID: " + result.status);
         }
-        if (update.update_type === "bot_removed" && update.is_channel && env.POLLER) {
-          const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+        if (update.update_type === "bot_removed" && update.is_channel === true) {
           await stub.fetch("https://poller/max/clear-channel", { method: "POST" });
         }
         return json({ ok: true });
@@ -3084,6 +3097,11 @@ export class Poller {
       await this.ctx.storage.put("max-setup-result", result);
       return json({ ok: true });
     }
+    if (path === "/max/record-webhook" && request.method === "POST") {
+      const meta = await request.json();
+      await this.ctx.storage.put("max-last-webhook", meta);
+      return json({ ok: true });
+    }
     if (path === "/max/set-channel" && request.method === "POST") {
       const body = await request.json();
       if (!body.chat_id) return json({ ok: false, error: "chat_id required" }, 400);
@@ -3095,7 +3113,7 @@ export class Poller {
       return json({ ok: true, linked: false });
     }
     if (path === "/max/status") {
-      return json({ linked: !!(await this.ctx.storage.get("max-channel-id")), chatId: await this.ctx.storage.get("max-channel-id") || null, setupResult: await this.ctx.storage.get("max-setup-result") || null });
+      return json({ linked: !!(await this.ctx.storage.get("max-channel-id")), chatId: await this.ctx.storage.get("max-channel-id") || null, lastWebhook: await this.ctx.storage.get("max-last-webhook") || null, setupResult: await this.ctx.storage.get("max-setup-result") || null });
     }
     if (path === "/start") {
       await this.ctx.storage.put("poll-interval-seconds", 20);
