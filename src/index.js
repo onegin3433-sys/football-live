@@ -2943,7 +2943,7 @@ export default {
       }
     }
     if (url.pathname === "/max/webhook" && request.method === "POST") {
-      if (!env.ADMIN_KEY || request.headers.get("X-Max-Bot-Api-Secret") !== env.ADMIN_KEY) return json({ error: "Unauthorized webhook" }, 401);
+      if (!env.ADMIN_KEY || request.headers.get("X-Max-Bot-Api-Secret") !== env.MAX_BOT_TOKEN) return json({ error: "Unauthorized webhook" }, 401);
       try {
         const update = await request.json();
         if (update.update_type === "bot_added" && update.is_channel && update.chat_id && env.POLLER) {
@@ -2960,11 +2960,16 @@ export default {
         return json({ ok: false, error: error.message }, 200);
       }
     }
+    if (url.pathname === "/max/status" && request.method === "GET") {
+      const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+      const status = await (await stub.fetch("https://poller/max/status")).json();
+      return json({ ok: true, tokenConfigured: !!env.MAX_BOT_TOKEN, ...status });
+    }
     if (url.pathname === "/max/setup" && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
       try {
         if (!env.MAX_BOT_TOKEN) return json({ ok: false, error: "MAX_BOT_TOKEN is not configured in the Worker" }, 503);
-        const result = await maxApi(env, "/subscriptions", { method: "POST", body: { url: "https://football-live.onegin343.workers.dev/max/webhook", update_types: ["bot_added", "bot_removed"], secret: env.ADMIN_KEY } });
+        const result = await maxApi(env, "/subscriptions", { method: "POST", body: { url: "https://football-live.onegin343.workers.dev/max/webhook", update_types: ["bot_added", "bot_removed"], secret: env.MAX_BOT_TOKEN } });
         return json({ ok: true, subscription: result, nextStep: "Remove the bot from the PRO Futbol channel and add it again as administrator." });
       } catch (error) { return json({ ok: false, error: error.message }, 502); }
     }
