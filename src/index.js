@@ -3145,3 +3145,4 @@ export class NewsPoller {
     }
   }
 }
+// Trigger the requested one-time schedule publication after the font fix.
