@@ -798,9 +798,15 @@ async function extractNewsArticle(item) {
       if (excluded) continue;
       for (let i = 0; i < candidates.length; i++) add(candidates[i], editorialContainer ? 150 - i : 45 - i);
     }
-    // Preserve separate image pools: Telegram may use the feed image as a
-    // fallback, while MAX is restricted to photographs embedded in the article.
+    // Prefer images embedded in the article. If the publisher exposes the
+    // actual match photograph only through RSS media/enclosure, allow that as
+    // a fallback after rejecting obvious title cards, logos and social previews.
+    const isLikelyEditorialPhoto = value => !/(?:title.?card|social.?card|og.?image|preview.?card|poster|banner|logo|avatar|placeholder|default.?image)/i.test(String(value || ""));
     const editorialImageUrls = [...new Set(page.map(x => x.url))].slice(0, 10);
+    const photoFallbackUrls = (item.imageUrls || (item.imageUrl ? [item.imageUrl] : []))
+      .filter(isLikelyEditorialPhoto)
+      .filter(url => /^https:\/\//i.test(String(url || "")));
+    const photoImageUrls = [...new Set([...editorialImageUrls, ...photoFallbackUrls])].slice(0, 12);
     const telegramImages = [...page];
     const addTelegramFallback = (value, score) => {
       try {
@@ -822,7 +828,7 @@ async function extractNewsArticle(item) {
     return {
       summary: summarizeArticleText(articleBodyFromHtml(html)),
       imageUrls: [...new Set(telegramImages.map(x => x.url))].slice(0, 10),
-      editorialImageUrls
+      editorialImageUrls: photoImageUrls
     };
   } catch (error) {
     console.error("Could not extract full football article", item.guid, error);
