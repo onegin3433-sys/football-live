@@ -3170,3 +3170,5 @@ export class NewsPoller {
 // Publish one-time vertical alignment correction for club names and crests.
 
 // Publish final club-label vertical alignment adjustment.
+
+// Publish corrected vertical alignment for fixture labels.
