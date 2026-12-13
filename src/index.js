@@ -2359,8 +2359,9 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
       // Trim transparent padding so every badge is optically centered, not merely
       // centered by its original file canvas.
       let minX = source.width, minY = source.height, maxX = -1, maxY = -1;
-      for (let py = 1; py <= source.height; py++) {
-        for (let px = 1; px <= source.width; px++) {
+      // ImageScript pixel coordinates are zero-based: never read width/height itself.
+      for (let py = 0; py < source.height; py++) {
+        for (let px = 0; px < source.width; px++) {
           const alpha = source.getPixelAt(px, py) & 0xff;
           if (alpha > 20) {
             if (px < minX) minX = px;
