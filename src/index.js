@@ -303,12 +303,14 @@ async function footballNewsHashtagsUniversal(item, summary, env) {
       for (const candidate of candidates) {
         if (!candidate || typeof candidate.tag !== "string" || typeof candidate.evidence !== "string") continue;
         const evidence = normalizeEvidence(candidate.evidence);
-        if (!evidence || !normalizedSource.includes(evidence)) continue;
+        // Evidence must match a complete word/phrase, not merely a substring:
+        // "Реал" must never be accepted because the article contains "реализовали".
+        if (!evidence || !(" " + normalizedSource + " ").includes(" " + evidence + " ")) continue;
         let tag = candidate.tag.replace(/^#+/, "").replace(/[^\p{L}\p{N}]/gu, "");
         if (tag.length < 2 || tag.length > 40) continue;
         const normalizedTag = normalizeEvidence(tag).replace(/ /g, "");
-        // Entity tags must name the entity actually present in their evidence.
-        // Prevent hallucinated club substitutions (e.g. #ПСВ for an Ipswich story).
+        // Validate club tags against explicit aliases found as whole words in
+        // the cited evidence. Never infer a club from a partial word.
         const clubAliases = [
           { tag: "Ипсвич", aliases: ["ипсвич", "ipswich", "ipswichtown"] },
           { tag: "ПСВ", aliases: ["псв", "psv", "psveindhoven", "эйндховен"] },
@@ -319,13 +321,28 @@ async function footballNewsHashtagsUniversal(item, summary, env) {
           { tag: "Челси", aliases: ["челси", "chelsea"] },
           { tag: "Ливерпуль", aliases: ["ливерпуль", "liverpool"] },
           { tag: "РеалМадрид", aliases: ["реалмадрид", "realmadrid"] },
+          { tag: "Реал", aliases: ["реал", "real"] },
           { tag: "Барселона", aliases: ["барселона", "barcelona"] }
         ];
         const club = clubAliases.find(entry => entry.aliases.includes(normalizedTag) || entry.tag.toLowerCase() === tag.toLowerCase());
         if (club) {
-          const evidenceKey = normalizeEvidence(candidate.evidence).replace(/ /g, "");
-          if (!club.aliases.some(alias => evidenceKey.includes(alias))) continue;
+          const evidenceWords = " " + evidence.replace(/ /g, "") + " ";
+          if (!club.aliases.some(alias => evidenceWords.includes(" " + alias + " "))) continue;
           tag = club.tag;
+        } else {
+          // For all other tags, require the tag itself to occur as a complete
+          // word/phrase in the evidence. Known competition shorthand is mapped
+          // only when the evidence explicitly names that competition.
+          const evidenceWords = " " + evidence.replace(/ /g, "") + " ";
+          const exactTag = evidenceWords.includes(" " + normalizedTag + " ");
+          const competitionAliases = [
+            { tag: "АПЛ", aliases: ["апл", "премьерлигаанглии", "английскаяпремьерлига"] },
+            { tag: "ЛаЛига", aliases: ["лалигa", "чемпионатиспании", "испанскаялига"] },
+            { tag: "Бундеслига", aliases: ["бундеслига", "чемпионатгермании"] },
+            { tag: "СерияА", aliases: ["серияа", "чемпионатиталии"] }
+          ];
+          const competition = competitionAliases.find(entry => entry.tag.toLowerCase() === tag.toLowerCase());
+          if (!exactTag && !(competition && competition.aliases.some(alias => evidenceWords.includes(" " + alias + " ")))) continue;
         }
         const key = tag.toLowerCase();
         if (seen.has(key)) continue;
