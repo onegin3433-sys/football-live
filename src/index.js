@@ -751,6 +751,7 @@ function summarizeArticleText(value) {
   if (text.length < 160 || useful.length < 2) return "";
   return text;
 }
+// [publish-news-test] Keep RSS editorial text available when publisher pages block extraction.
 function summarizeRssFallback(value, title) {
   const text = String(value || "").replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
   if (text.length < 90 || text.toLowerCase() === String(title || "").toLowerCase()) return "";
