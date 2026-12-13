@@ -2318,8 +2318,16 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
   canvas.drawCircle(540, 150, 560, 0xb81724ff);
   const date = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", day: "numeric", month: "long", weekday: "long" })
     .format(new Date(Date.UTC(Number(dateKey.slice(0,4)), Number(dateKey.slice(4,6))-1, Number(dateKey.slice(6,8)), 12)));
-  // Render once at native resolution. Repeated offset compositing smeared glyph edges.
-  const boldText = async (value, size, color) => Image.renderText(font, size, value, color);
+  // Slight horizontal reinforcement makes the Roboto glyphs visibly bolder
+  // without the multi-directional blur caused by the old 5x5 compositing.
+  const boldText = async (value, size, color) => {
+    const glyphs = await Image.renderText(font, size, value, color);
+    const reinforced = new Image(glyphs.width + 1, glyphs.height);
+    reinforced.fill(0x00000000);
+    reinforced.composite(glyphs, 0, 0);
+    reinforced.composite(glyphs, 1, 0);
+    return reinforced;
+  };
   const title = await boldText("ГЛАВНЫЕ МАТЧИ ДНЯ", 58, 0xffffffff);
   canvas.composite(title, Math.round((width-title.width)/2), 42);
   const dateLine = await boldText(date.toUpperCase(), 42, 0xffffd0ff);
@@ -2396,16 +2404,16 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
     const awayLogo = await crestFor(match.awayLogo);
     if (!homeLogo || !awayLogo) throw new Error("Verified crests are required for " + match.home + " — " + match.away);
     const leagueTag = await boldText(scheduleLeagueShortName(match.leagueId), 14, 0xffffd477ff);
-    canvas.composite(leagueTag, Math.round((width-leagueTag.width)/2), y+3);
+    canvas.composite(leagueTag, Math.round((width-leagueTag.width)/2), y+8);
     // No white backing discs: show the club crests directly on the burgundy row.
-    canvas.composite(homeLogo, 62, y+23);
-    canvas.composite(awayLogo, 974, y+23);
+    canvas.composite(homeLogo, 62, y+18);
+    canvas.composite(awayLogo, 974, y+18);
     const homeName = await fitText(russianClubName(match.home), 310, 25, 0xffffffff);
     const awayName = await fitText(russianClubName(match.away), 310, 25, 0xffffffff);
-    canvas.composite(homeName, Math.max(130, 430-homeName.width), y+25);
-    canvas.composite(awayName, 650, y+25);
+    canvas.composite(homeName, Math.max(130, 430-homeName.width), y+27);
+    canvas.composite(awayName, 650, y+27);
     const time = await boldText(timeFmt.format(new Date(match.kickoff)), 29, 0xffffe18aff);
-    canvas.composite(time, Math.round((width-time.width)/2), y+25);
+    canvas.composite(time, Math.round((width-time.width)/2), y+27);
   }
   // Footer is kept in its own lower-left zone; the PRO badge is composited bottom-right.
   const footerText = await boldText("PRO ФУТБОЛ  ·  t.me/ProFbNews", 21, 0xffffffff);
