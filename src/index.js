@@ -828,7 +828,13 @@ async function extractNewsArticle(item) {
     }
     telegramImages.sort((a, b) => b.score - a.score);
     return {
-      summary: summarizeArticleText(articleBodyFromHtml(html)),
+      summary: summarizeArticleText(articleBodyFromHtml(html)) || (() => {
+        // If a publisher blocks its article page, accept only a genuinely substantial
+        // multi-sentence RSS body, never a short teaser or headline fragment.
+        const rssBody = sanitizeArticleText(item.description || "");
+        const sentenceCount = (rssBody.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || []).filter(x => x.trim().length > 35).length;
+        return rssBody.length >= 420 && sentenceCount >= 3 && rssBody.length <= 950 ? rssBody : "";
+      })(),
       imageUrls: [...new Set(telegramImages.map(x => x.url))].slice(0, 10),
       editorialImageUrls: photoImageUrls
     };
@@ -940,9 +946,10 @@ async function publishMaxPhotoFromSource(env, caption, kind, photoUrl) {
   const type = (response.headers.get("content-type") || "").split(";")[0].toLowerCase();
   if (!type.startsWith("image/") || type === "image/svg+xml" || type === "image/avif") throw new Error("Unsupported MAX source image type: " + type);
   const original = new Uint8Array(await response.arrayBuffer());
-  if (original.byteLength < 8000 || original.byteLength > 10 * 1024 * 1024) throw new Error("MAX source image size is invalid");
+  if (original.byteLength < 2000 || original.byteLength > 10 * 1024 * 1024) throw new Error("MAX source image size is invalid");
   const dimensions = getImageDimensions(original);
   if (dimensions && (dimensions.width < 640 || dimensions.height < 360)) throw new Error("MAX source image resolution is too low");
+  if (!dimensions && original.byteLength < 8000) throw new Error("MAX source image resolution cannot be verified");
   const branded = await applyProFootballWatermark(original, "max.ru/channel_PFN");
   if (!branded || branded.byteLength > 10 * 1024 * 1024) throw new Error("MAX watermarked image is invalid");
   const key = crypto.randomUUID();
@@ -959,9 +966,10 @@ async function telegramPhoto(env,photoUrl,caption) {
   if(!type.startsWith("image/")||type==="image/svg+xml"||type==="image/avif")throw new Error("Unsupported image type: "+type);
   const bytes=await response.arrayBuffer();
   if(!bytes.byteLength||bytes.byteLength>10*1024*1024)throw new Error("Image size is invalid: "+bytes.byteLength);
-  if(bytes.byteLength<8000)throw new Error("Image rejected: file too small ("+bytes.byteLength+" bytes)");
+  if(bytes.byteLength<2000)throw new Error("Image rejected: file too small ("+bytes.byteLength+" bytes)");
   const dimensions=getImageDimensions(bytes);
   if(dimensions&&(dimensions.width<640||dimensions.height<360))throw new Error("Image rejected: low resolution "+dimensions.width+"x"+dimensions.height);
+  if(!dimensions&&bytes.byteLength<8000)throw new Error("Image rejected: resolution cannot be verified for a small file");
   // Do not publish unbranded photos: if the original logo cannot be loaded or
   // applied, this story fails and remains eligible for retry on the next poll.
   const watermarkedBytes = await applyProFootballWatermark(bytes);
