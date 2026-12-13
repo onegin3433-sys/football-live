@@ -798,14 +798,31 @@ async function extractNewsArticle(item) {
       if (excluded) continue;
       for (let i = 0; i < candidates.length; i++) add(candidates[i], editorialContainer ? 150 - i : 45 - i);
     }
-    // Fail closed on images: RSS enclosures and social-preview metadata can be
-    // publisher-made title cards (as happened with the Sport-Express graphic).
-    // Only use images embedded in the article body; never substitute a title card.
-
-    page.sort((a, b) => b.score - a.score);
+    // Preserve separate image pools: Telegram may use the feed image as a
+    // fallback, while MAX is restricted to photographs embedded in the article.
+    const editorialImageUrls = [...new Set(page.map(x => x.url))].slice(0, 10);
+    const telegramImages = [...page];
+    const addTelegramFallback = (value, score) => {
+      try {
+        const url = new URL(decodeXml(value), response.url || item.link).href;
+        if (/^https:\/\//i.test(url) && !/\.svg(?:[?#]|$)/i.test(url) && !telegramImages.some(x => x.url === url)) {
+          telegramImages.push({ url, score: score + imageUrlQuality(url) });
+        }
+      } catch (_) {}
+    };
+    // RSS media/enclosure and social preview are fallback candidates for Telegram
+    // only. They are never forwarded to MAX as photographs.
+    for (const url of (item.imageUrls || (item.imageUrl ? [item.imageUrl] : []))) addTelegramFallback(url, 20);
+    for (const tag of html.match(/<meta\b[^>]*>/gi) || []) {
+      const key = tag.match(/\b(?:property|name)\s*=\s*["']([^"']+)["']/i);
+      const value = tag.match(/\bcontent\s*=\s*["']([^"']+)["']/i);
+      if (key && value && /^(?:og:image|og:image:url|twitter:image(?::src)?)$/i.test(key[1])) addTelegramFallback(value[1], -30);
+    }
+    telegramImages.sort((a, b) => b.score - a.score);
     return {
       summary: summarizeArticleText(articleBodyFromHtml(html)),
-      imageUrls: [...new Set(page.map(x => x.url))].slice(0, 10)
+      imageUrls: [...new Set(telegramImages.map(x => x.url))].slice(0, 10),
+      editorialImageUrls
     };
   } catch (error) {
     console.error("Could not extract full football article", item.guid, error);
@@ -1835,7 +1852,13 @@ async function publishFootballNews(env) {
     for (const imageUrl of imageUrls) {
       try {
         messageId = await telegramPhoto(env, imageUrl, caption);
-        try { await publishMaxPhotoFromSource(env, caption, "news", imageUrl); } catch (e) { console.error("MAX news dispatch failed; Telegram remains published", e.message); }
+        try {
+          if ((article.editorialImageUrls || []).includes(imageUrl)) {
+            await publishMaxPhotoFromSource(env, caption, "news", imageUrl);
+          } else {
+            await publishMaxText(env, caption, "news");
+          }
+        } catch (e) { console.error("MAX news dispatch failed; Telegram remains published", e.message); }
         photoSent = true;
         console.log("Football news photo and full caption published", { guid: item.guid, imageHost: new URL(imageUrl).hostname, captionChars: caption.length });
         break;
