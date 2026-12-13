@@ -3154,3 +3154,5 @@ export class NewsPoller {
   }
 }
 // Trigger the requested one-time schedule publication after the font fix.
+
+// Request one-time publication of the corrected, vertically aligned schedule.
