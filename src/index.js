@@ -2984,8 +2984,14 @@ export default {
       try {
         if (!env.MAX_BOT_TOKEN) return json({ ok: false, error: "MAX_BOT_TOKEN is not configured in the Worker" }, 503);
         const result = await maxApi(env, "/subscriptions", { method: "POST", body: { url: "https://football-live.onegin343.workers.dev/max/webhook", update_types: ["bot_added", "bot_removed"] } });
+        const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+        await stub.fetch("https://poller/max/setup-result", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ok: true, result }) });
         return json({ ok: true, subscription: result, nextStep: "Remove the bot from the PRO Futbol channel and add it again as administrator." });
-      } catch (error) { return json({ ok: false, error: error.message }, 502); }
+      } catch (error) {
+        const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+        await stub.fetch("https://poller/max/setup-result", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ok: false, error: error.message }) });
+        return json({ ok: false, error: error.message }, 502);
+      }
     }
     if (url.pathname === "/max/test" && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
@@ -3059,6 +3065,11 @@ export class Poller {
 
   async fetch(request) {
     const path = new URL(request.url).pathname;
+    if (path === "/max/setup-result" && request.method === "POST") {
+      const result = await request.json();
+      await this.ctx.storage.put("max-setup-result", result);
+      return json({ ok: true });
+    }
     if (path === "/max/set-channel" && request.method === "POST") {
       const body = await request.json();
       if (!body.chat_id) return json({ ok: false, error: "chat_id required" }, 400);
@@ -3070,7 +3081,7 @@ export class Poller {
       return json({ ok: true, linked: false });
     }
     if (path === "/max/status") {
-      return json({ linked: !!(await this.ctx.storage.get("max-channel-id")), chatId: await this.ctx.storage.get("max-channel-id") || null });
+      return json({ linked: !!(await this.ctx.storage.get("max-channel-id")), chatId: await this.ctx.storage.get("max-channel-id") || null, setupResult: await this.ctx.storage.get("max-setup-result") || null });
     }
     if (path === "/start") {
       await this.ctx.storage.put("poll-interval-seconds", 20);
