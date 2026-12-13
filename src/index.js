@@ -846,7 +846,7 @@ async function loadProFootballMontserratFont() {
   if (!proFootballMontserratFontPromise) {
     proFootballMontserratFontPromise = (async () => {
       // Official Montserrat variable TTF from Google Fonts (SIL Open Font License).
-      const response = await fetch("https://raw.githubusercontent.com/JulietaUla/Montserrat/master/fonts/ttf/Montserrat-Bold.ttf", {
+      const response = await fetch("https://raw.githubusercontent.com/google/fonts/main/ofl/archivoBlack/ArchivoBlack-Regular.ttf", {
         headers: { "User-Agent": "PRO-Futbol-Watermark/1.0" },
         signal: AbortSignal.timeout(10000)
       });
@@ -1995,6 +1995,7 @@ function competitionLabel(name) {
 }
 function russianClubName(name) {
   const raw = String(name || "").trim();
+  if (/brighton/i.test(raw)) return "Брайтон";
   const key = raw.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9а-яё]/gi, "");
   const names = {
     // Англия — устоявшиеся русские названия
