@@ -2157,7 +2157,7 @@ function russianClubName(name) {
     rcstrasbourgalsace: "Страсбур", fcmetz: "Метц", stadebrestois29: "Брест",
     zenitstpetersburg: "Зенит", pfcskamoscow: "ЦСКА", cskamoscow: "ЦСКА",
     dynamomoscow: "Динамо Москва", dinomakhachkala: "Динамо Махачкала",
-    lokomotivmoscow: "Локомотив", spartakmoscow: "Спартак Москва"
+    lokomotivmoscow: "Локомотив", spartakmoscow: "Спартак Москва",
     // Расширенный проверенный словарь клубов турниров PRO Футбол.
     hullcity: "Халл Сити", coventrycity: "Ковентри Сити", ipswichtown: "Ипсвич Таун",
     leicestercity: "Лестер Сити", southampton: "Саутгемптон",
