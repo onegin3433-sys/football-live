@@ -2076,6 +2076,25 @@ function russianClubName(name) {
     celtic: "Селтик", rangers: "Рейнджерс",
     alhilal: "Аль-Хиляль", alnasr: "Аль-Наср",
     alittihad: "Аль-Иттихад", alahli: "Аль-Ахли",
+    // Точные варианты ESPN: названия матчевых трансляций, а не только короткие имена.
+    brightonandhovealbion: "Брайтон энд Хоув Альбион",
+    asroma: "Рома", afcbournemouth: "Борнмут",
+    scfreiburg: "Фрайбург", scfreiburg1893: "Фрайбург",
+    tsghoffenheim: "Хоффенхайм", tsg1899hoffenheim: "Хоффенхайм",
+    coventrycity: "Ковентри Сити", coventry: "Ковентри Сити",
+    atleticodebilbao: "Атлетик Бильбао", athleticclubdebilbao: "Атлетик Бильбао",
+    manchesterunitedfc: "Манчестер Юнайтед", manchestercityfc: "Манчестер Сити",
+    westhamunitedfc: "Вест Хэм Юнайтед", newcastleunitedfc: "Ньюкасл Юнайтед",
+    nottinghamforestfc: "Ноттингем Форест", tottenhamhotspurfc: "Тоттенхэм Хотспур",
+    brightonandhovealbionfc: "Брайтон энд Хоув Альбион",
+    realclubcelta: "Сельта", rcCeltaVigo: "Сельта",
+    deportivoLaCoruna: "Депортиво Ла-Корунья",
+    fcbayernmunich: "Бавария", borussiadortmund: "Боруссия Дортмунд",
+    rbleipzig: "РБ Лейпциг", eintrachtfrankfurt: "Айнтрахт Франкфурт",
+    fcInternazionaleMilano: "Интер", internazionale: "Интер",
+    olympiquelyonnais: "Лион", olympiquemarseille: "Марсель",
+    staderennais: "Ренн", rclens: "Ланс", ogcnice: "Ницца",
+    parissaintgermain: "ПСЖ", parisfc: "Париж",
     // Дополнительные варианты названий клубов из календарей ESPN и европейских лиг.
     mancity: "Манчестер Сити", manutd: "Манчестер Юнайтед", manchester: "Манчестер",
     leicester: "Лестер Сити", leicestercity: "Лестер Сити", ipswich: "Ипсвич Таун",
@@ -2356,8 +2375,9 @@ async function publishSchedule(env, storage = null) {
           const away = cs.find(x => x.homeAway === "away") || cs[1];
           if (!fixtures.some(x => String(x.id) === String(event.id))) fixtures.push({
             id: String(event.id), leagueId: league.id, kickoff: kickoff.toISOString(), league: league.name,
-            home: teamName(home), away: teamName(away), homeLogo: home.team?.logo || home.logo || "",
-            awayLogo: away.team?.logo || away.logo || "", state
+            home: teamName(home), away: teamName(away),
+            homeLogo: home.team?.logos?.map(x => x.href).filter(Boolean).slice(-1)[0] || home.team?.logo || home.logo || home.logos?.map(x => x.href).filter(Boolean).slice(-1)[0] || "",
+            awayLogo: away.team?.logos?.map(x => x.href).filter(Boolean).slice(-1)[0] || away.team?.logo || away.logo || away.logos?.map(x => x.href).filter(Boolean).slice(-1)[0] || "", state
           });
         }
       } catch (e) {
@@ -2407,14 +2427,16 @@ async function publishSchedule(env, storage = null) {
     try { await telegramUnpin(env, previousId); }
     catch (error) { console.warn("Could not unpin previous daily schedule", previousId, error.message); }
   }
-  for (const sentId of messageIds) await telegramPin(env, sentId);
+  // An album is one Telegram post: pin only its first message, not each photo.
+  const postMessageId = messageIds[0] || null;
+  if (postMessageId) await telegramPin(env, postMessageId);
   if (storage) {
-    await storage.put("daily-schedule-message-ids", messageIds);
+    await storage.put("daily-schedule-message-ids", postMessageId ? [postMessageId] : []);
     await storage.put("daily-schedule-date", scheduleDateKey);
     await storage.put("daily-schedule-fixtures", fixtures.map(match => ({ ...match, kickoff: new Date(match.kickoff).toISOString() })));
     await storage.delete("daily-results-published");
   }
-  return { messageId: messageIds[0] || null, messageIds, pinned: messageIds.length, messages: messageIds.length, matches: fixtures.length, scheduleDate: scheduleDateKey, nextFootballDay, leaguesWithErrors: failures.length, failures };
+  return { messageId: messageIds[0] || null, messageIds, pinned: postMessageId ? 1 : 0, messages: messageIds.length, matches: fixtures.length, scheduleDate: scheduleDateKey, nextFootballDay, leaguesWithErrors: failures.length, failures };
 }
 async function publishDailyResultsIfReady(env, storage) {
   const fixtures = await storage.get("daily-schedule-fixtures") || [];
