@@ -2297,7 +2297,7 @@ async function telegramUnpin(env, messageId) {
   if (!r.ok || !data.ok) throw new Error("Telegram unpin error: " + (data.description || r.status));
 }
 
-async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages, crestBudget) {
+async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages, crestBudget, storage) {
   const font = await loadProFootballMontserratFont();
   const width = 1080, height = 1350;
   const canvas = new Image(width, height);
@@ -2339,22 +2339,20 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
   const crestFor = async url => {
     if (!url) return null;
     try {
-      const cache = caches.default;
-      const cacheKey = new Request(url, { method: "GET" });
-      let response = await cache.match(cacheKey);
-      if (!response) {
+      const cacheKey = "club-crest-by-url:" + url;
+      let bytes = storage ? await storage.get(cacheKey) : null;
+      if (!(bytes instanceof Uint8Array) && !(bytes instanceof ArrayBuffer)) {
         if (!crestBudget || crestBudget.remaining <= 0) return null;
         crestBudget.remaining--;
-        response = await fetch(url, { headers: { "User-Agent": "PRO-Futbol/1.0", "Accept": "image/*" }, signal: AbortSignal.timeout(5000) });
+        const response = await fetch(url, { headers: { "User-Agent": "PRO-Futbol/1.0", "Accept": "image/*" }, signal: AbortSignal.timeout(5000) });
         if (!response.ok) return null;
         const type = (response.headers.get("content-type") || "").split(";")[0].toLowerCase();
         if (!type.startsWith("image/") || type === "image/svg+xml") return null;
-        const copy = response.clone();
-        await cache.put(cacheKey, copy);
+        bytes = new Uint8Array(await response.arrayBuffer());
+        if (storage && bytes.length >= 500 && bytes.length <= 1500000) await storage.put(cacheKey, bytes);
       }
-      const type = (response.headers.get("content-type") || "").split(";")[0].toLowerCase();
-      if (!type.startsWith("image/") || type === "image/svg+xml") return null;
-      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (bytes instanceof ArrayBuffer) bytes = new Uint8Array(bytes);
+
       if (bytes.length < 500 || bytes.length > 1500000) return null;
       return (await Image.decode(bytes)).resize(50,50);
     } catch { return null; }
@@ -2457,9 +2455,9 @@ async function publishSchedule(env, storage = null) {
     // One shared budget across all pages: up to 35 club crests per run; cached crests are reused on subsequent refreshes.
     // ESPN scoreboard calls use 11 subrequests; one cached font fetch keeps the total
     // within the Worker subrequest ceiling. Logo responses persist in Cloudflare Cache.
-    const crestBudget = { remaining: Math.min(38, fixtures.length * 2) };
+    const crestBudget = { remaining: Math.min(36, fixtures.length * 2) };
     for (let page=0; page<pages.length; page++) {
-      images.push(await renderSchedulePosterPage(pages[page], scheduleDateKey, page, pages.length, crestBudget));
+      images.push(await renderSchedulePosterPage(pages[page], scheduleDateKey, page, pages.length, crestBudget, storage));
     }
     const caption = ["⚽ <b>" + title.toUpperCase() + "</b>", "<b>" + heading + " · МСК</b>", pages.length>1 ? "Все страницы расписания · альбом" : "", "", footer].filter(Boolean).join("\n");
     if (images.length > 1) messageIds.push(...await telegramPhotoAlbumBytes(env, images, caption));
