@@ -1824,7 +1824,7 @@ async function publishFootballNews(env) {
     for (const imageUrl of imageUrls) {
       try {
         messageId = await telegramPhoto(env, imageUrl, caption);
-        try { await publishMaxText(env, caption, "news"); } catch (e) { console.error("MAX news dispatch failed; Telegram remains published", e.message); }
+        try { await publishMaxText(env, caption, "news", imageUrl); } catch (e) { console.error("MAX news dispatch failed; Telegram remains published", e.message); }
         photoSent = true;
         console.log("Football news photo and full caption published", { guid: item.guid, imageHost: new URL(imageUrl).hostname, captionChars: caption.length });
         break;
@@ -2291,11 +2291,11 @@ function maxTextFromTelegram(caption) {
     .split("\n").filter(line => !/^\s*#[\p{L}\p{N}_]+(?:\s+#[\p{L}\p{N}_]+)*\s*$/u.test(line)).join("\n")
     .replace(/\n{3,}/g, "\n\n");
 }
-async function publishMaxText(env, caption, kind = "post") {
+async function publishMaxText(env, caption, kind = "post", photoUrl = null) {
   const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
   const status = await (await stub.fetch("https://poller/max/status")).json();
   if (!status.chatId) return { queued: false, reason: "MAX channel is not linked" };
-  return dispatchMaxAction(env, "send_message", { chat_id: String(status.chatId), text: maxTextFromTelegram(caption), kind });
+  return dispatchMaxAction(env, "send_message", { chat_id: String(status.chatId), text: maxTextFromTelegram(caption), kind, ...(photoUrl ? { photo_url: photoUrl } : {}) });
 }
 async function telegram(env, text) {
   if (!env.TG_BOT_TOKEN || !env.TG_CHANNEL_ID) throw new Error("Missing TG_BOT_TOKEN or TG_CHANNEL_ID");
