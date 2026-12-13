@@ -3162,3 +3162,5 @@ export class NewsPoller {
 // Trigger a one-time Telegram post with the revised schedule layout.
 
 // Trigger one-time publication of the updated club-name and crest layout.
+
+// Publish the reference-matched typography update once.
