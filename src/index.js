@@ -2464,6 +2464,16 @@ async function publishSchedule(env, storage = null) {
   const fixtures = await fixturesForDate(todayKey);
   // No fixtures today means no Telegram post at all; never substitute a future matchday.
   if (!fixtures.length) {
+    const previousIds = storage ? await storage.get("daily-schedule-message-ids") || [] : [];
+    for (const previousId of previousIds) {
+      try { await telegramUnpin(env, previousId); }
+      catch (error) { console.warn("Could not unpin previous daily schedule", previousId, error.message); }
+    }
+    if (storage) {
+      await storage.put("daily-schedule-message-ids", []);
+      await storage.put("daily-schedule-date", todayKey);
+      await storage.put("daily-schedule-fixtures", []);
+    }
     return { messageId: null, messageIds: [], pinned: 0, messages: 0, matches: 0, scheduleDate: todayKey, skipped: true, reason: failures.length ? "no_fixtures_or_source_errors" : "no_fixtures_today", leaguesWithErrors: failures.length, failures };
   }
   const dateFmt = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", weekday: "long", day: "numeric", month: "long" });
