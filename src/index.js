@@ -846,7 +846,7 @@ async function loadProFootballMontserratFont() {
   if (!proFootballMontserratFontPromise) {
     proFootballMontserratFontPromise = (async () => {
       // Official Montserrat variable TTF from Google Fonts (SIL Open Font License).
-      const response = await fetch("https://raw.githubusercontent.com/google/fonts/main/ofl/montserrat/Montserrat%5Bwght%5D.ttf", {
+      const response = await fetch("https://raw.githubusercontent.com/JulietaUla/Montserrat/master/fonts/ttf/Montserrat-Bold.ttf", {
         headers: { "User-Agent": "PRO-Futbol-Watermark/1.0" },
         signal: AbortSignal.timeout(10000)
       });
@@ -2002,7 +2002,7 @@ function russianClubName(name) {
     astonvilla: "Астон Вилла",
     bournemouth: "Борнмут", afcbournemouth: "Борнмут",
     brentford: "Брентфорд",
-    brighton: "Брайтон", brightonandhovealbion: "Брайтон",
+    brighton: "Брайтон", brightonhovealbion: "Брайтон", brightonandhovealbion: "Брайтон", brightonandhove: "Брайтон", brightonandhovealbionfc: "Брайтон", brightonhovealbionfc: "Брайтон", brightonandhovealbionfootballclub: "Брайтон",
     burnley: "Бёрнли",
     chelsea: "Челси",
     crystalpalace: "Кристал Пэлас",
