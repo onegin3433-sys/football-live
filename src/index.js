@@ -3400,3 +3400,5 @@ export class NewsPoller {
 // Publish final club-label vertical alignment adjustment.
 
 // Publish corrected vertical alignment for fixture labels.
+
+// Trigger a live editorial news-pipeline diagnostic and one eligible publication attempt.
