@@ -102,3 +102,4 @@ A commit containing `[publish-schedule]` triggers a one-time publication of the 
 
 
 <!-- One-time publication trigger: December 11 match results recovery. -->
+<!-- MAX webhook setup retry -->
