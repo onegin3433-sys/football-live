@@ -2433,7 +2433,7 @@ async function publishSchedule(env, storage = null) {
   let fixtures = await fixturesForDate(todayKey);
   let nextFootballDay = false;
   if (!fixtures.length) {
-    for (let offset = 1; offset <= 30 && !fixtures.length; offset++) {
+    for (let offset = 1; offset <= 2 && !fixtures.length; offset++) {
       const key = moscowDate(new Date(now.getTime() + offset * 86400000));
       const found = await fixturesForDate(key);
       if (found.length) { scheduleDateKey = key; fixtures = found; nextFootballDay = true; }
@@ -2445,7 +2445,7 @@ async function publishSchedule(env, storage = null) {
   const footer = '<i><a href="https://t.me/ProFbNews">PRO Футбол</a></i>';
   const messageIds = [];
   if (!fixtures.length) {
-    const sentId = await telegram(env, ["⚽ <b>СЕГОДНЯ МАТЧЕЙ НЕТ</b>", "", "В ближайшие 30 дней матчи выбранных турниров не найдены.", "", footer].join("\n"));
+    const sentId = await telegram(env, ["⚽ <b>СЕГОДНЯ МАТЧЕЙ НЕТ</b>", "", "В ближайшие 48 часов матчи выбранных турниров не найдены.", "", footer].join("\n"));
     if (sentId) messageIds.push(sentId);
   } else {
     const pageSize = 12;
@@ -2455,7 +2455,7 @@ async function publishSchedule(env, storage = null) {
     // One shared budget across all pages: up to 35 club crests per run; cached crests are reused on subsequent refreshes.
     // ESPN scoreboard calls use 11 subrequests; one cached font fetch keeps the total
     // within the Worker subrequest ceiling. Logo responses persist in Cloudflare Cache.
-    const crestBudget = { remaining: Math.min(36, fixtures.length * 2) };
+    const crestBudget = { remaining: Math.min(12, fixtures.length * 2) };
     for (let page=0; page<pages.length; page++) {
       images.push(await renderSchedulePosterPage(pages[page], scheduleDateKey, page, pages.length, crestBudget, storage));
     }
