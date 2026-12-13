@@ -221,15 +221,24 @@ function parseNewsFeed(xml) {
 }
 
 function isFootballNews(item, articleText = "") {
-  const text = (String(item && item.title || "") + " " +
-    String(item && item.description || "") + " " + String(articleText || "")).toLowerCase();
+  const title = String(item && item.title || "").toLowerCase();
+  const rss = String(item && item.description || "").toLowerCase();
+  const article = String(articleText || "").toLowerCase();
+  const text = title + " " + rss + " " + article;
 
-  // Reject hockey explicitly before checking generic sports vocabulary:
-  // "match", "club", "player" and "championship" also occur in hockey coverage.
-  const hockeyTerms = /хокке\w*|кхл|вхл|мхл|нхл|\bnhl\b|\bkhl\b|шайб\w*|буллит\w*|силов\w*\s+при[её]м\w*|хоккейной\s+лиги|\bpower play\b|\bfaceoff\b/i;
-  if (hockeyTerms.test(text)) return false;
+  // Reject obvious non-football editorial categories before generic sports words
+  // ("match", "club", "team") can accidentally make them look relevant.
+  const offTopic = /театр\w*|спектакл\w*|концерт\w*|новогодн\w* шоу|новогодн\w* елк\w*|выставк\w*|музе\w*|кинопрем\w*|кинотеатр\w*|сериал\w*|телепередач\w*|телешоу|погод\w*|гороскоп\w*|ресторан\w*|рецепт\w*|мод\w*|красот\w*|здоровь\w*|автомобил\w*|недвижимост\w*/i;
+  if (offTopic.test(title + " " + rss)) return false;
 
-  return /футбол|футбольн|soccer|\bfootball\b|\bфк\b|\bfc\b|\bгол\b|\bголы\b|\bматч\b|\bматча\b|\bматчей\b|\bклуб\b|\bкоманд\b|\bигрок\b|\bтренер\b|сборн\w*|чемпионат|премьер-лиг|лига чемпионов|лига европ|кубок|трансфер|нападающ|защитник|полузащитник|вратар|пенальти|еврокуб/i.test(text);
+  // Reject other sports explicitly.
+  const nonFootballSports = /хокке\w*|кхл|вхл|мхл|нхл|\bnhl\b|\bkhl\b|шайб\w*|буллит\w*|баскетбол\w*|нба\b|\bnba\b|волейбол\w*|теннис\w*|формул\s*1|\bf1\b|биатлон\w*|лыжн\w* гонк\w*|бокс\w*|мма\b|ufc\b|гандбол\w*|регби\w*/i;
+  if (nonFootballSports.test(title + " " + rss)) return false;
+
+  // Require a football-specific signal in the headline or RSS teaser.
+  // A stray mention deep in the article body is not enough to qualify a story.
+  const footballSignal = /футбол\w*|футбольн\w*|soccer|\bfootball\b|\bфк\b|\bfc\b|гол\w*|матч\w*|клуб\w*|команд\w*|игрок\w*|тренер\w*|сборн\w*|чемпионат\w*|премьер-лиг\w*|лига чемпионов|лига европ\w*|кубок\w*|трансфер\w*|нападающ\w*|защитник\w*|полузащитник\w*|вратар\w*|пенальти\w*|еврокуб\w*/i;
+  return footballSignal.test(title + " " + rss);
 }
 // Editorial scoring: judge the event itself, not just the league or club.
 // Scores are based on the headline and RSS teaser; urgent stories can bypass
