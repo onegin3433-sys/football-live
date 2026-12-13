@@ -3001,6 +3001,12 @@ export default {
         return json({ ok: false, error: error.message }, 200);
       }
     }
+    if (url.pathname === "/max/record-subscriptions" && request.method === "POST") {
+      const report = await request.json();
+      const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+      await stub.fetch("https://poller/max/record-subscriptions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(report) });
+      return json({ ok: true });
+    }
     if (url.pathname === "/max/status" && request.method === "GET") {
       const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
       const status = await (await stub.fetch("https://poller/max/status")).json();
@@ -3097,6 +3103,10 @@ export class Poller {
       await this.ctx.storage.put("max-setup-result", result);
       return json({ ok: true });
     }
+    if (path === "/max/record-subscriptions" && request.method === "POST") {
+      await this.ctx.storage.put("max-subscriptions-report", await request.json());
+      return json({ ok: true });
+    }
     if (path === "/max/record-webhook" && request.method === "POST") {
       const meta = await request.json();
       await this.ctx.storage.put("max-last-webhook", meta);
@@ -3113,7 +3123,7 @@ export class Poller {
       return json({ ok: true, linked: false });
     }
     if (path === "/max/status") {
-      return json({ linked: !!(await this.ctx.storage.get("max-channel-id")), chatId: await this.ctx.storage.get("max-channel-id") || null, lastWebhook: await this.ctx.storage.get("max-last-webhook") || null, setupResult: await this.ctx.storage.get("max-setup-result") || null });
+      return json({ linked: !!(await this.ctx.storage.get("max-channel-id")), chatId: await this.ctx.storage.get("max-channel-id") || null, lastWebhook: await this.ctx.storage.get("max-last-webhook") || null, setupResult: await this.ctx.storage.get("max-setup-result") || null, subscriptions: await this.ctx.storage.get("max-subscriptions-report") || null });
     }
     if (path === "/start") {
       await this.ctx.storage.put("poll-interval-seconds", 20);
