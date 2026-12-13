@@ -1404,7 +1404,8 @@ async function publishDailyPrediction(env, storage) {
   if (!analysis.available) return { published: false, reason: analysis.reason, selectedMatch: analysis.selectedMatch || null };
   const image = await buildPredictionPoster(analysis);
   const caption = buildPredictionCaption(analysis);
-  const messageId = await telegramPhotoBytes(env, image, caption);\n  try { await publishMaxText(env, caption, "prediction"); } catch (e) { console.error("MAX prediction dispatch failed; Telegram remains published", e.message); }
+  const messageId = await telegramPhotoBytes(env, image, caption);
+  try { await publishMaxText(env, caption, "prediction"); } catch (e) { console.error("MAX prediction dispatch failed; Telegram remains published", e.message); }
   const dayParts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
   const get = type => dayParts.find(part => part.type === type).value;
   const dayKey = get("year") + get("month") + get("day");
@@ -1822,7 +1823,8 @@ async function publishFootballNews(env) {
     // One news item is exactly one Telegram post: photo plus a compact article caption.
     for (const imageUrl of imageUrls) {
       try {
-        messageId = await telegramPhoto(env, imageUrl, caption);\n        try { await publishMaxText(env, caption, "news"); } catch (e) { console.error("MAX news dispatch failed; Telegram remains published", e.message); }
+        messageId = await telegramPhoto(env, imageUrl, caption);
+        try { await publishMaxText(env, caption, "news"); } catch (e) { console.error("MAX news dispatch failed; Telegram remains published", e.message); }
         photoSent = true;
         console.log("Football news photo and full caption published", { guid: item.guid, imageHost: new URL(imageUrl).hostname, captionChars: caption.length });
         break;
@@ -2547,7 +2549,8 @@ async function publishSchedule(env, storage = null) {
     }
     const caption = ["⚽ <b>" + title.toUpperCase() + "</b>", "<b>" + heading + " · МСК</b>", pages.length>1 ? "Все страницы расписания · альбом" : "", "", footer].filter(Boolean).join("\n");
     if (images.length > 1) messageIds.push(...await telegramPhotoAlbumBytes(env, images, caption));
-    else if (images.length === 1) messageIds.push(await telegramSchedulePhotoBytes(env, images[0], caption));\n    try { await publishMaxText(env, caption, "schedule"); } catch (e) { console.error("MAX schedule dispatch failed; Telegram remains published", e.message); }
+    else if (images.length === 1) messageIds.push(await telegramSchedulePhotoBytes(env, images[0], caption));
+    try { await publishMaxText(env, caption, "schedule"); } catch (e) { console.error("MAX schedule dispatch failed; Telegram remains published", e.message); }
   }
   const previousIds = storage ? await storage.get("daily-schedule-message-ids") || [] : [];
   for (const previousId of previousIds) {
