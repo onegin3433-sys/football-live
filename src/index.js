@@ -2358,8 +2358,44 @@ async function telegram(env, text) {
 function escapeHtml(value) {
   return String(value == null ? "" : value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
+async function mirrorMatchToMax(env, caption, photoUrl = null) {
+  try {
+    const result = await publishMaxText(env, caption, "post", photoUrl);
+    if (!result.queued) console.error("MAX match mirror was not queued", result);
+    return result;
+  } catch (error) {
+    console.error("MAX match mirror failed", error.message);
+    return { queued: false, error: error.message };
+  }
+}
+async function publishMaxPosterBytes(env, bytes, caption) {
+  try {
+    if (!(bytes instanceof Uint8Array) || bytes.byteLength < 8000 || bytes.byteLength > 10 * 1024 * 1024) {
+      throw new Error("MAX results poster size is invalid");
+    }
+    const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+    const status = await (await stub.fetch("https://poller/max/status")).json();
+    if (!status.chatId) return { queued: false, reason: "MAX channel is not linked" };
+    const key = crypto.randomUUID();
+    const stored = await stub.fetch("https://poller/max/store-image/" + key, {
+      method: "POST", headers: { "content-type": "image/jpeg" }, body: bytes
+    });
+    if (!stored.ok) throw new Error("Could not stage MAX results poster: HTTP " + stored.status);
+    return dispatchMaxAction(env, "send_message", {
+      chat_id: String(status.chatId),
+      text: maxTextFromTelegram(caption),
+      kind: "post",
+      photo_url: "https://football-live.onegin343.workers.dev/max/image/" + key
+    });
+  } catch (error) {
+    console.error("MAX daily results mirror failed", error.message);
+    return { queued: false, error: error.message };
+  }
+}
 async function telegramMatch(env, caption) {
-  return telegram(env, caption);
+  const messageId = await telegram(env, caption);
+  await mirrorMatchToMax(env, caption);
+  return messageId;
 }
 async function telegramEdit(env, messageId, text) {
   const r = await fetch("https://api.telegram.org/bot" + env.TG_BOT_TOKEN + "/editMessageText", {
@@ -2675,8 +2711,10 @@ async function publishDailyResultsIfReady(env, storage) {
     if (id) messageIds = [id];
   }
   if (!messageIds.length) throw new Error("Telegram did not confirm results poster publication");
+  const maxResults = [];
+  for (const image of images) maxResults.push(await publishMaxPosterBytes(env, image, caption));
   await storage.put("daily-results-published", scheduleDate);
-  return { published: true, matches: completed.length, messages: messageIds.length, scheduleDate, messageIds };
+  return { published: true, matches: completed.length, messages: messageIds.length, scheduleDate, messageIds, maxQueued: maxResults.filter(x => x && x.queued).length, maxResults };
 }
 
 async function processLeague(env, league) {
