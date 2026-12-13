@@ -2977,6 +2977,12 @@ export default {
         return json({ ok: false, error: error.message }, 502);
       }
     }
+    if (url.pathname === "/news-poller-status") {
+      const newsStub = env.NEWS_POLLER && env.NEWS_POLLER.get(env.NEWS_POLLER.idFromName("football-live-news"));
+      if (!newsStub) return json({ running: false, error: "NEWS_POLLER binding is missing" }, 503);
+      const status = await newsStub.fetch("https://news-poller/status");
+      return new Response(status.body, { status: status.status, headers: { "content-type": "application/json; charset=utf-8" } });
+    }
     if (url.pathname === "/news-diagnostics") {
       try {
         const diagnostics = await diagnoseFootballNews(env);
