@@ -4,10 +4,12 @@ on:
   push:
     branches:
       - main
+    paths-ignore:
+      - "diagnostics/max-status.json"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: football-live-production-deploy
@@ -66,6 +68,18 @@ jobs:
           WORKER_URL: https://football-live.onegin343.workers.dev
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
       
+      - name: Save MAX status report for direct inspection
+        run: |
+          mkdir -p diagnostics
+          curl --max-time 20 --fail-with-body --silent --show-error "$WORKER_URL/max/status" -o diagnostics/max-status.json
+          node -e 'const r=require("./diagnostics/max-status.json"); console.log("MAX token configured:",!!r.tokenConfigured); console.log("MAX channel linked:",!!r.chatId); console.log("Last webhook:",JSON.stringify(r.lastWebhook ?? null));'
+          CONTENT=$(base64 -w0 diagnostics/max-status.json)
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/diagnostics/max-status.json" -f message="Record MAX webhook status report" -f content="$CONTENT" -f branch="main" >/dev/null
+          echo "MAX status report saved to diagnostics/max-status.json"
+        env:
+          WORKER_URL: https://football-live.onegin343.workers.dev
+          GH_TOKEN: ${{ github.token }}
+
       - name: Diagnose MAX webhook and send test only when linked
         run: |
           RESPONSE=$(curl --max-time 20 --fail-with-body --silent --show-error "$WORKER_URL/max/status")
