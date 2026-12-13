@@ -649,6 +649,8 @@ function sanitizeArticleText(value) {
     /пользовательск(?:ое|ого)\s+соглашени[ея]/i,
     /прямые\s+трансляции\s+матчей\s+[^.]{0,180}(?:смотрите|смотреть|доступны)/i,
     /(?:чемпионат|кубок)\s+[^.]{2,70}\.\s*20\d{2}[-–/]\d{2,4}\.\s*(?:тур|раунд|этап)\s*\d+/i,
+    /(?:чемпионат|ла\s+лига|апл|серия\s+[а])\s+[^.]{0,100}(?:календар[ья]|расписани[ея])\s+матчей[^.]{0,160}(?:результат[ы]|турнирн[ая]|таблиц[а])/i,
+    /(?:календар[ья]|расписани[ея])\s+матчей\s+(?:и\s+)?результат[ы]\s+игр\s+и\s+турнирн[ая]\s+таблиц[а]/i,
   ];
   let cutAt = text.length;
   for (const marker of footerMarkers) {
@@ -1748,6 +1750,13 @@ async function publishFootballNews(env) {
     if (published >= 1) break; // Never publish more than one news item in a polling window; 20-minute minimum between posts.
     const exists = await env.DB.prepare("SELECT news_key FROM news_posts WHERE news_key = ?").bind(item.guid).first();
     if (exists) { skips.duplicate++; continue; }
+    // Match previews, kick-off time guides and where-to-watch listings are service content,
+    // not editorial football news for this channel.
+    if (/(?:во\s+сколько\s+(?:начало|начнется|начнётся)|где\s+(?:смотреть|посмотреть)|прямая\s+трансляц|трансляц(?:ия|ию)\s+(?:матча|игры)|время\s+начала\s+матча|когда\s+начнется\s+матч)/i.test(String(item.title || ""))) {
+      skips.articleUnavailable++;
+      note("service_match_guide", item, "Match broadcast/time guide is excluded");
+      continue;
+    }
     // Always try to extract the actual article first. Short RSS teasers are not full news.
     let article;
     try { article = await extractNewsArticle(item); }
