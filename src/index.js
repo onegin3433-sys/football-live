@@ -2131,10 +2131,12 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
     while (rendered.width > maxWidth && size > 17) { size -= 1; rendered = await Image.renderText(font, size, value, color); }
     return rendered;
   };
+  let crestFetches = 0;
   const crestFor = async url => {
-    if (!url) return null;
+    if (!url || crestFetches >= 8) return null;
+    crestFetches++;
     try {
-      const response = await fetch(url, { headers: { "User-Agent": "PRO-Futbol/1.0", "Accept": "image/*" }, signal: AbortSignal.timeout(7000) });
+      const response = await fetch(url, { headers: { "User-Agent": "PRO-Futbol/1.0", "Accept": "image/*" }, signal: AbortSignal.timeout(5000) });
       if (!response.ok) return null;
       const type = (response.headers.get("content-type") || "").split(";")[0].toLowerCase();
       if (!type.startsWith("image/") || type === "image/svg+xml") return null;
@@ -2151,13 +2153,19 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
     canvas.drawBox(456, y+8, 168, rowHeight-16, 0x5c0909ff);
     const homeLogo = await crestFor(match.homeLogo);
     const awayLogo = await crestFor(match.awayLogo);
-    if (homeLogo) {
-      canvas.drawCircle(84, y+39, 31, 0xffffffff);
-      canvas.composite(homeLogo, 55, y+10);
+    const homeInitial = (russianClubName(match.home).replace(/[^А-ЯЁ]/gi, "").slice(0, 2) || "ФК").toUpperCase();
+    const awayInitial = (russianClubName(match.away).replace(/[^А-ЯЁ]/gi, "").slice(0, 2) || "ФК").toUpperCase();
+    canvas.drawCircle(84, y+39, 31, 0xffffffff);
+    canvas.drawCircle(996, y+39, 31, 0xffffffff);
+    if (homeLogo) canvas.composite(homeLogo, 55, y+10);
+    else {
+      const monogram = await Image.renderText(font, 21, homeInitial, 0xff4b0909ff);
+      canvas.composite(monogram, 84-Math.round(monogram.width/2), y+39-Math.round(monogram.height/2));
     }
-    if (awayLogo) {
-      canvas.drawCircle(996, y+39, 31, 0xffffffff);
-      canvas.composite(awayLogo, 967, y+10);
+    if (awayLogo) canvas.composite(awayLogo, 967, y+10);
+    else {
+      const monogram = await Image.renderText(font, 21, awayInitial, 0xff4b0909ff);
+      canvas.composite(monogram, 996-Math.round(monogram.width/2), y+39-Math.round(monogram.height/2));
     }
     const homeName = await fitText(russianClubName(match.home), 330, 29, 0xffffffff);
     const awayName = await fitText(russianClubName(match.away), 330, 29, 0xffffffff);
