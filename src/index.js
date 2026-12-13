@@ -2419,10 +2419,10 @@ async function publishSchedule(env, storage = null) {
     const pages = [];
     for (let i=0; i<fixtures.length; i+=pageSize) pages.push(fixtures.slice(i,i+pageSize));
     const images = [];
-    // One shared budget across all pages: up to 38 club crests for a 19-match day.
+    // One shared budget across all pages: up to 35 club crests per run; cached crests are reused on subsequent refreshes.
     // ESPN scoreboard calls use 11 subrequests; one cached font fetch keeps the total
     // within the Worker subrequest ceiling. Logo responses persist in Cloudflare Cache.
-    const crestBudget = { remaining: Math.min(38, fixtures.length * 2) };
+    const crestBudget = { remaining: Math.min(35, fixtures.length * 2) };
     for (let page=0; page<pages.length; page++) {
       images.push(await renderSchedulePosterPage(pages[page], scheduleDateKey, page, pages.length, crestBudget));
     }
