@@ -846,11 +846,11 @@ async function loadProFootballMontserratFont() {
   if (!proFootballMontserratFontPromise) {
     proFootballMontserratFontPromise = (async () => {
       // Official Montserrat variable TTF from Google Fonts (SIL Open Font License).
-      const response = await fetch("https://raw.githubusercontent.com/google/fonts/main/ofl/archivoblack/ArchivoBlack-Regular.ttf", {
+      const response = await fetch("https://raw.githubusercontent.com/google/fonts/main/ofl/archivoBlack/ArchivoBlack-Regular.ttf", {
         headers: { "User-Agent": "PRO-Futbol-Watermark/1.0" },
         signal: AbortSignal.timeout(10000)
       });
-      if (!response.ok) throw new Error("Montserrat font HTTP " + response.status);
+      if (!response.ok) throw new Error("Archivo Black font HTTP " + response.status);
       const bytes = await response.arrayBuffer();
       if (bytes.byteLength < 10000 || bytes.byteLength > 2000000) {
         throw new Error("Montserrat font size is invalid: " + bytes.byteLength);
