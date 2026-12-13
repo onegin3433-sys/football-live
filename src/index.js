@@ -2412,8 +2412,8 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
     canvas.composite(awayLogo, 638, y+11);
     const homeName = await fitText(russianClubName(match.home), 330, 34, 0xffffffff);
     const awayName = await fitText(russianClubName(match.away), 330, 34, 0xffffffff);
-    canvas.composite(homeName, Math.max(50, 390-homeName.width), y+24);
-    canvas.composite(awayName, 690, y+24);
+    canvas.composite(homeName, Math.max(50, 390-homeName.width), y+20);
+    canvas.composite(awayName, 690, y+20);
     const time = await boldText(timeFmt.format(new Date(match.kickoff)), 29, 0xffffe18aff);
     canvas.composite(time, Math.round((width-time.width)/2), y+27);
   }
