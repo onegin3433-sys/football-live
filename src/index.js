@@ -2120,7 +2120,17 @@ function russianClubName(name) {
     fcbarcelona: "Барселона", realmadridcf: "Реал Мадрид", atletidemadrid: "Атлетико Мадрид",
     bayer04: "Байер Леверкузен", eintracht: "Айнтрахт Франкфурт",
     werder: "Вердер", werderbremen: "Вердер Бремен", unionberlin: "Унион Берлин",
-    psg: "ПСЖ", paris: "Париж", lyon: "Лион", lilleosc: "Лилль"
+    psg: "ПСЖ", paris: "Париж", lyon: "Лион", lilleosc: "Лилль",
+    // Точные варианты полных названий, которые возвращает ESPN.
+    fckoln: "Кёльн", onefckoln: "Кёльн", cologne: "Кёльн",
+    hamburgersv: "Гамбург", hsv: "Гамбург",
+    borussiamonchengladbach: "Боруссия Менхенгладбах",
+    bayer04leverkusen: "Байер Леверкузен", racingclubdesantander: "Расинг Сантандер",
+    deportivoalaves: "Алавес", olympiquelyon: "Лион", olympiquemarseille: "Марсель",
+    rcstrasbourgalsace: "Страсбур", fcmetz: "Метц", stadebrestois29: "Брест",
+    zenitstpetersburg: "Зенит", pfcskamoscow: "ЦСКА", cskamoscow: "ЦСКА",
+    dynamomoscow: "Динамо Москва", dinomakhachkala: "Динамо Махачкала",
+    lokomotivmoscow: "Локомотив", spartakmoscow: "Спартак Москва"
   };
   const exact = names[key];
   if (exact) return exact;
@@ -2129,8 +2139,13 @@ function russianClubName(name) {
     a:"а",b:"б",c:"к",d:"д",e:"е",f:"ф",g:"г",h:"х",i:"и",j:"дж",k:"к",l:"л",m:"м",
     n:"н",o:"о",p:"п",q:"к",r:"р",s:"с",t:"т",u:"у",v:"в",w:"в",x:"кс",y:"й",z:"з"
   };
+  const wordNames = { city:"сити", united:"юнайтед", town:"таун", athletic:"атлетик",
+    real:"реал", racing:"расинг", deportivo:"депортиво", olympique:"олимпик",
+    saint:"сен", fc:"", cf:"", afc:"", club:"", de:"де", la:"ла", st:"ст",
+    borough:"боро", wanderers:"уондерерс", rovers:"роверс", county:"каунти" };
   return raw.replace(/[A-Za-z]+/g, word => {
     const lower = word.toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(wordNames, lower)) return wordNames[lower];
     let result = "";
     for (let i=0;i<lower.length;i++) {
       if (lower.slice(i,i+2)==="sh") { result+="ш"; i++; }
