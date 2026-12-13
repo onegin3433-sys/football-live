@@ -3164,3 +3164,5 @@ export class NewsPoller {
 // Trigger one-time publication of the updated club-name and crest layout.
 
 // Publish the reference-matched typography update once.
+
+// Publish the final vertical-alignment adjustment.
