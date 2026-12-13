@@ -304,8 +304,29 @@ async function footballNewsHashtagsUniversal(item, summary, env) {
         if (!candidate || typeof candidate.tag !== "string" || typeof candidate.evidence !== "string") continue;
         const evidence = normalizeEvidence(candidate.evidence);
         if (!evidence || !normalizedSource.includes(evidence)) continue;
-        const tag = candidate.tag.replace(/^#+/, "").replace(/[^\p{L}\p{N}]/gu, "");
+        let tag = candidate.tag.replace(/^#+/, "").replace(/[^\p{L}\p{N}]/gu, "");
         if (tag.length < 2 || tag.length > 40) continue;
+        const normalizedTag = normalizeEvidence(tag).replace(/ /g, "");
+        // Entity tags must name the entity actually present in their evidence.
+        // Prevent hallucinated club substitutions (e.g. #ПСВ for an Ipswich story).
+        const clubAliases = [
+          { tag: "Ипсвич", aliases: ["ипсвич", "ipswich", "ipswichtown"] },
+          { tag: "ПСВ", aliases: ["псв", "psv", "psveindhoven", "эйндховен"] },
+          { tag: "Ньюкасл", aliases: ["ньюкасл", "newcastle", "newcastleunited"] },
+          { tag: "МанчестерСити", aliases: ["манчестерсити", "мансити", "manchestercity"] },
+          { tag: "МанчестерЮнайтед", aliases: ["манчестерюнайтед", "manchesterunited", "манюн"] },
+          { tag: "Арсенал", aliases: ["арсенал", "arsenal"] },
+          { tag: "Челси", aliases: ["челси", "chelsea"] },
+          { tag: "Ливерпуль", aliases: ["ливерпуль", "liverpool"] },
+          { tag: "РеалМадрид", aliases: ["реалмадрид", "realmadrid"] },
+          { tag: "Барселона", aliases: ["барселона", "barcelona"] }
+        ];
+        const club = clubAliases.find(entry => entry.aliases.includes(normalizedTag) || entry.tag.toLowerCase() === tag.toLowerCase());
+        if (club) {
+          const evidenceKey = normalizeEvidence(candidate.evidence).replace(/ /g, "");
+          if (!club.aliases.some(alias => evidenceKey.includes(alias))) continue;
+          tag = club.tag;
+        }
         const key = tag.toLowerCase();
         if (seen.has(key)) continue;
         seen.add(key);
@@ -438,6 +459,7 @@ function footballNewsHashtags(item, summary) {
   const clubs = [
     [/краснодар[аеуыом]?|fc\\s+krasnodar/i, "#Краснодар"],
     [/(^|[^а-яё])комо(?=$|[^а-яё])|como\s+(?:1907|calcio)|\bcomo\b/i, "#Комо"],
+    [/ипсвич(?:\s+таун)?|ipswich(?:\s+town)?/i, "#Ипсвич"],
     [/псв(?:\s+эйндховен)?|psv(?:\s+eindhoven)?/i, "#ПСВ"],
     [/наполи|неапол[ьяею]|napoli/i, "#Наполи"],
     [/манчестер\s+сити|ман\s+сити|manchester\s+city/i, "#МанчестерСити"],
