@@ -762,9 +762,12 @@ function summarizeRssFallback(value, title) {
   return summary.length >= 90 ? summary : "";
 }
 async function extractNewsArticle(item) {
-  // Strict image policy: RSS enclosures and social-preview metadata frequently
-  // contain publisher title cards (not editorial photographs). Never publish them.
-  if (!item.link || !/^https:\/\//i.test(item.link)) return { summary: "", imageUrls: [] };
+  // When a feed has no article URL, still use its editorial description and
+  // image candidates; every image is independently validated before publishing.
+  if (!item.link || !/^https:\/\//i.test(item.link)) {
+    const rssImages = item.imageUrls || (item.imageUrl ? [item.imageUrl] : []);
+    return { summary: summarizeRssFallback(item.description, item.title), imageUrls: rssImages, editorialImageUrls: rssImages };
+  }
   try {
     const response = await fetch(item.link, {
       headers: { "User-Agent": "Mozilla/5.0 (compatible; FootballLive/1.0)", "Accept": "text/html,application/xhtml+xml" },
@@ -772,9 +775,7 @@ async function extractNewsArticle(item) {
       signal: AbortSignal.timeout(10000)
     });
     if (!response.ok) {
-      const rssBody = sanitizeArticleText(item.description || "");
-      const sentenceCount = (rssBody.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || []).filter(x => x.trim().length > 35).length;
-      const rssSummary = rssBody.length >= 300 && sentenceCount >= 2 && rssBody.length <= 1600 ? rssBody : "";
+      const rssSummary = summarizeRssFallback(item.description, item.title);
       return { summary: rssSummary, imageUrls: item.imageUrls || [], editorialImageUrls: item.imageUrls || [] };
     }
     const html = (await response.text()).slice(0, 1800000);
@@ -833,22 +834,13 @@ async function extractNewsArticle(item) {
     }
     telegramImages.sort((a, b) => b.score - a.score);
     return {
-      summary: summarizeArticleText(articleBodyFromHtml(html)) || (() => {
-        // Some Russian sports feeds include the complete editorial text in RSS
-        // even when the linked page blocks automated readers. Accept substantial
-        // multi-sentence feed text, but not short teasers or headline fragments.
-        const rssBody = sanitizeArticleText(item.description || "");
-        const sentenceCount = (rssBody.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || []).filter(x => x.trim().length > 35).length;
-        return rssBody.length >= 300 && sentenceCount >= 2 && rssBody.length <= 1600 ? rssBody : "";
-      })(),
+      summary: summarizeArticleText(articleBodyFromHtml(html)) || summarizeRssFallback(item.description, item.title),
       imageUrls: [...new Set(telegramImages.map(x => x.url))].slice(0, 10),
       editorialImageUrls: photoImageUrls
     };
   } catch (error) {
     console.error("Could not extract full football article", item.guid, error);
-    const rssBody = sanitizeArticleText(item.description || "");
-    const sentenceCount = (rssBody.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || []).filter(x => x.trim().length > 35).length;
-    const rssSummary = rssBody.length >= 300 && sentenceCount >= 2 && rssBody.length <= 1600 ? rssBody : "";
+    const rssSummary = summarizeRssFallback(item.description, item.title);
     const rssImages = item.imageUrls || (item.imageUrl ? [item.imageUrl] : []);
     return { summary: rssSummary, imageUrls: rssImages, editorialImageUrls: rssImages };
   }
