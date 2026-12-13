@@ -224,21 +224,28 @@ function isFootballNews(item, articleText = "") {
   const title = String(item && item.title || "").toLowerCase();
   const rss = String(item && item.description || "").toLowerCase();
   const article = String(articleText || "").toLowerCase();
-  const text = title + " " + rss + " " + article;
+  const headlineAndFeed = title + " " + rss;
 
-  // Reject obvious non-football editorial categories before generic sports words
-  // ("match", "club", "team") can accidentally make them look relevant.
+  // Conservative editorial gate: if the title/feed do not clearly identify
+  // football, do not publish. Generic words like "match", "club", "team",
+  // "coach" or "player" are deliberately NOT enough.
   const offTopic = /театр\w*|спектакл\w*|концерт\w*|новогодн\w* шоу|новогодн\w* елк\w*|выставк\w*|музе\w*|кинопрем\w*|кинотеатр\w*|сериал\w*|телепередач\w*|телешоу|погод\w*|гороскоп\w*|ресторан\w*|рецепт\w*|мод\w*|красот\w*|здоровь\w*|автомобил\w*|недвижимост\w*/i;
-  if (offTopic.test(title + " " + rss)) return false;
+  if (offTopic.test(headlineAndFeed)) return false;
 
-  // Reject other sports explicitly.
+  // Explicitly exclude other sports, even if an article also mentions football.
   const nonFootballSports = /хокке\w*|кхл|вхл|мхл|нхл|\bnhl\b|\bkhl\b|шайб\w*|буллит\w*|баскетбол\w*|нба\b|\bnba\b|волейбол\w*|теннис\w*|формул\s*1|\bf1\b|биатлон\w*|лыжн\w* гонк\w*|бокс\w*|мма\b|ufc\b|гандбол\w*|регби\w*/i;
-  if (nonFootballSports.test(title + " " + rss)) return false;
+  if (nonFootballSports.test(headlineAndFeed)) return false;
 
-  // Require a football-specific signal in the headline or RSS teaser.
-  // A stray mention deep in the article body is not enough to qualify a story.
-  const footballSignal = /футбол\w*|футбольн\w*|soccer|\bfootball\b|\bфк\b|\bfc\b|гол\w*|матч\w*|клуб\w*|команд\w*|игрок\w*|тренер\w*|сборн\w*|чемпионат\w*|премьер-лиг\w*|лига чемпионов|лига европ\w*|кубок\w*|трансфер\w*|нападающ\w*|защитник\w*|полузащитник\w*|вратар\w*|пенальти\w*|еврокуб\w*/i;
-  return footballSignal.test(title + " " + rss);
+  // Strong signals only: explicit football terminology, football competitions,
+  // positions, match actions or transfer language. Generic sports vocabulary
+  // cannot qualify a story. Article body is used only after feed metadata has
+  // already supplied a clear football signal.
+  const strongFootballSignal = /футбол\w*|футбольн\w*|soccer|\bfootball\b|\bфк\b|\bfc\b|гол\w*|сборн\w*|чемпионат\w*|премьер-лиг\w*|лига чемпионов|лига европ\w*|лига наций|кубок\s+(?:мира|россии|англии|испан|итал|герман|франц|турц)|трансфер\w*|нападающ\w*|защитник\w*|полузащитник\w*|вратар\w*|пенальти\w*|еврокуб\w*|ла\s*лиг\w*|бундеслиг\w*|серия\s*а|апл\b|рпл\b|премьер\s*лига/i;
+  if (!strongFootballSignal.test(headlineAndFeed)) return false;
+
+  // If explicit metadata is present, accept. A mention only in the article
+  // body never upgrades an otherwise ambiguous RSS item into football news.
+  return true;
 }
 // Editorial scoring: judge the event itself, not just the league or club.
 // Scores are based on the headline and RSS teaser; urgent stories can bypass
