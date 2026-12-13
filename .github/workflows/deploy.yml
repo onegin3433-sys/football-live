@@ -56,6 +56,16 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       
+      - name: Register MAX webhook [setup-max]
+        if: contains(github.event.head_commit.message, '[setup-max]')
+        run: |
+          RESPONSE=$(curl --max-time 30 --fail-with-body --silent --show-error -X POST "$WORKER_URL/max/setup" -H "Authorization: Bearer $ADMIN_KEY") || { echo "$RESPONSE"; exit 1; }
+          echo "$RESPONSE"
+          node -e 'const r=JSON.parse(process.argv[1]); if (r.ok !== true) { console.error("MAX webhook setup failed:", r); process.exit(1); } console.log("MAX webhook subscription configured.");' "$RESPONSE"
+        env:
+          WORKER_URL: https://football-live.onegin343.workers.dev
+          ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
+      
       - name: Publish one-time test prediction to PRO Football # [publish-prediction] lightweight poster
         if: contains(github.event.head_commit.message, '[publish-prediction]')
         run: |
