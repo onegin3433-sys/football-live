@@ -846,7 +846,11 @@ async function extractNewsArticle(item) {
     };
   } catch (error) {
     console.error("Could not extract full football article", item.guid, error);
-    return { summary: "", imageUrls: [] };
+    const rssBody = sanitizeArticleText(item.description || "");
+    const sentenceCount = (rssBody.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || []).filter(x => x.trim().length > 35).length;
+    const rssSummary = rssBody.length >= 300 && sentenceCount >= 2 && rssBody.length <= 1600 ? rssBody : "";
+    const rssImages = item.imageUrls || (item.imageUrl ? [item.imageUrl] : []);
+    return { summary: rssSummary, imageUrls: rssImages, editorialImageUrls: rssImages };
   }
 }
 
