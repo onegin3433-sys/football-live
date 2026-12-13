@@ -2235,7 +2235,7 @@ async function telegramUnpin(env, messageId) {
   if (!r.ok || !data.ok) throw new Error("Telegram unpin error: " + (data.description || r.status));
 }
 
-async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages) {
+async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages, crestBudget) {
   const font = await loadProFootballMontserratFont();
   const width = 1080, height = 1350;
   const canvas = new Image(width, height);
@@ -2274,7 +2274,6 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
     while (rendered.width > maxWidth && size > 17) { size -= 1; rendered = await boldText(value, size, color); }
     return rendered;
   };
-  let crestFetches = 0;
   const crestFor = async url => {
     if (!url) return null;
     try {
@@ -2282,8 +2281,8 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
       const cacheKey = new Request(url, { method: "GET" });
       let response = await cache.match(cacheKey);
       if (!response) {
-        if (crestFetches >= 18) return null;
-        crestFetches++;
+        if (!crestBudget || crestBudget.remaining <= 0) return null;
+        crestBudget.remaining--;
         response = await fetch(url, { headers: { "User-Agent": "PRO-Futbol/1.0", "Accept": "image/*" }, signal: AbortSignal.timeout(5000) });
         if (!response.ok) return null;
         const type = (response.headers.get("content-type") || "").split(";")[0].toLowerCase();
@@ -2392,8 +2391,12 @@ async function publishSchedule(env, storage = null) {
     const pages = [];
     for (let i=0; i<fixtures.length; i+=pageSize) pages.push(fixtures.slice(i,i+pageSize));
     const images = [];
+    // One shared budget across all pages: up to 38 club crests for a 19-match day.
+    // ESPN scoreboard calls use 11 subrequests; one cached font fetch keeps the total
+    // within the Worker subrequest ceiling. Logo responses persist in Cloudflare Cache.
+    const crestBudget = { remaining: Math.min(38, fixtures.length * 2) };
     for (let page=0; page<pages.length; page++) {
-      images.push(await renderSchedulePosterPage(pages[page], scheduleDateKey, page, pages.length));
+      images.push(await renderSchedulePosterPage(pages[page], scheduleDateKey, page, pages.length, crestBudget));
     }
     const caption = ["⚽ <b>" + title.toUpperCase() + "</b>", "<b>" + heading + " · МСК</b>", pages.length>1 ? "Все страницы расписания · альбом" : "", "", footer].filter(Boolean).join("\n");
     if (images.length > 1) messageIds.push(...await telegramPhotoAlbumBytes(env, images, caption));
