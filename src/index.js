@@ -2158,7 +2158,6 @@ function russianClubName(name) {
     zenitstpetersburg: "Зенит", pfcskamoscow: "ЦСКА", cskamoscow: "ЦСКА",
     dynamomoscow: "Динамо Москва", dinomakhachkala: "Динамо Махачкала",
     lokomotivmoscow: "Локомотив", spartakmoscow: "Спартак Москва"
-  };
     // Расширенный проверенный словарь клубов турниров PRO Футбол.
     hullcity: "Халл Сити", coventrycity: "Ковентри Сити", ipswichtown: "Ипсвич Таун",
     leicestercity: "Лестер Сити", southampton: "Саутгемптон",
@@ -2194,6 +2193,7 @@ function russianClubName(name) {
     gent: "Гент", genk: "Генк", clubbrugge: "Брюгге", brugge: "Брюгге",
     feyenoord: "Фейеноорд", psv: "ПСВ", ajax: "Аякс", azalkmaar: "АЗ Алкмар",
     benfica: "Бенфика", fcporto: "Порту", porto: "Порту",
+  };
   const exact = names[key];
   if (exact) return exact;
   // Never leave Latin team names on Russian-language match posters.
