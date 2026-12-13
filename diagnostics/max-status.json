@@ -10,5 +10,6 @@
       "queued": true,
       "action": "subscribe"
     }
-  }
+  },
+  "subscriptions": null
 }
