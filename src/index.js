@@ -2406,14 +2406,14 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
     const awayLogo = await crestFor(match.awayLogo);
     if (!homeLogo || !awayLogo) throw new Error("Verified crests are required for " + match.home + " — " + match.away);
     const leagueTag = await boldText(scheduleLeagueShortName(match.leagueId), 16, 0xffffd477ff);
-    canvas.composite(leagueTag, Math.round((width-leagueTag.width)/2), y+11);
+    canvas.composite(leagueTag, Math.round((width-leagueTag.width)/2), y+4);
     // No white backing discs: show the club crests directly on the burgundy row.
     canvas.composite(homeLogo, 398, y+11);
     canvas.composite(awayLogo, 638, y+11);
     const homeName = await fitText(russianClubName(match.home), 330, 34, 0xffffffff);
     const awayName = await fitText(russianClubName(match.away), 330, 34, 0xffffffff);
-    canvas.composite(homeName, Math.max(50, 390-homeName.width), y+3);
-    canvas.composite(awayName, 690, y+3);
+    canvas.composite(homeName, Math.max(50, 390-homeName.width), y + Math.round((rowHeight - homeName.height) / 2));
+    canvas.composite(awayName, 690, y + Math.round((rowHeight - awayName.height) / 2));
     const time = await boldText(timeFmt.format(new Date(match.kickoff)), 29, 0xffffe18aff);
     canvas.composite(time, Math.round((width-time.width)/2), y+27);
   }
