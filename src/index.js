@@ -8,9 +8,7 @@ const LEAGUES = [
   { id: "rus.1", name: "Россия · Премьер-лига (РПЛ)" },
   { id: "uefa.champions", name: "Лига чемпионов" },
   { id: "uefa.europa", name: "Лига Европы" },
-  { id: "fifa.world", name: "Чемпионат мира" },
-  { id: "uefa.euro", name: "Чемпионат Европы" },
-  { id: "uefa.nations", name: "Лига наций УЕФА" }
+  { id: "uefa.europa.conf", name: "Лига конференций" }
 ];
 const ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer";
 
@@ -2078,6 +2076,16 @@ function russianClubName(name) {
     alittihad: "Аль-Иттихад", alahli: "Аль-Ахли",
     // Точные варианты ESPN: названия матчевых трансляций, а не только короткие имена.
     brightonandhovealbion: "Брайтон энд Хоув Альбион",
+    celtavigo: "Сельта", rcCelta: "Сельта", deportivoalaves: "Алавес",
+    asroma: "Рома", fclorient: "Лорьян", lorientfc: "Лорьян",
+    atleticoMadrid: "Атлетико Мадрид", athleticbilbaoclub: "Атлетик Бильбао",
+    mancity: "Манчестер Сити", manutd: "Манчестер Юнайтед",
+    borussiamonchengladbach: "Боруссия Менхенгладбах",
+    vfbStuttgart: "Штутгарт", hsv: "Гамбург", fcstpauli: "Санкт-Паули",
+    bayer04leverkusen: "Байер Леверкузен", fcaugsburg: "Аугсбург",
+    interMilan: "Интер", hellasverona: "Верона", ussassuolo: "Сассуоло",
+    parissaintgermain: "ПСЖ", stadebrestois: "Брест", rcstrasbourg: "Страсбур",
+    ogcnice: "Ницца", ajauxerre: "Осер", toulousefc: "Тулуза",
     asroma: "Рома", afcbournemouth: "Борнмут",
     scfreiburg: "Фрайбург", scfreiburg1893: "Фрайбург",
     tsghoffenheim: "Хоффенхайм", tsg1899hoffenheim: "Хоффенхайм",
