@@ -57,7 +57,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       
       - name: Register MAX webhook [setup-max]
-        if: contains(github.event.head_commit.message, '[setup-max]')
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[setup-max]')
         run: |
           RESPONSE=$(curl --max-time 30 --fail-with-body --silent --show-error -X POST "$WORKER_URL/max/setup" -H "Authorization: Bearer $ADMIN_KEY") || { echo "$RESPONSE"; exit 1; }
           echo "$RESPONSE"
