@@ -229,7 +229,7 @@ function isFootballNews(item, articleText = "") {
   // Conservative editorial gate: if the title/feed do not clearly identify
   // football, do not publish. Generic words like "match", "club", "team",
   // "coach" or "player" are deliberately NOT enough.
-  const offTopic = /театр\w*|спектакл\w*|концерт\w*|новогодн\w* шоу|новогодн\w* елк\w*|выставк\w*|музе\w*|кинопрем\w*|кинотеатр\w*|сериал\w*|телепередач\w*|телешоу|погод\w*|гороскоп\w*|ресторан\w*|рецепт\w*|мод\w*|красот\w*|здоровь\w*|автомобил\w*|недвижимост\w*/i;
+  const offTopic = /театр\w*|спектакл\w*|концерт\w*|новогодн\w* шоу|новогодн\w* елк\w*|выставк\w*|музе\w*|кинопрем\w*|кинотеатр\w*|сериал\w*|телепередач\w*|телешоу|погод\w*|гороскоп\w*|ресторан\w*|рецепт\w*|мод\w*|красот\w*|здоровь\w*|автомобил\w*|недвижимост\w*|президент\w*|правительств\w*|парламент\w*|депутат\w*|сенатор\w*|министр\w*|политик\w*|политическ\w*|еврокомисси\w*|евросоюз\w*|\bес\b|законодательств\w*|конституци\w*|суверенитет\w*|выбор\w*|голосован\w*|санкци\w*|дипломат\w*|войн\w*|военн\w*|арм\w*|климат\w*|экологи\w*|экономик\w*|инфляци\w*|налог\w*|бюджет\w*/i;
   if (offTopic.test(headlineAndFeed)) return false;
 
   // Explicitly exclude other sports, even if an article also mentions football.
@@ -240,7 +240,7 @@ function isFootballNews(item, articleText = "") {
   // positions, match actions or transfer language. Generic sports vocabulary
   // cannot qualify a story. Article body is used only after feed metadata has
   // already supplied a clear football signal.
-  const strongFootballSignal = /футбол\w*|футбольн\w*|soccer|\bfootball\b|\bфк\b|\bfc\b|гол\w*|сборн\w*|чемпионат\w*|премьер-лиг\w*|лига чемпионов|лига европ\w*|лига наций|кубок\s+(?:мира|россии|англии|испан|итал|герман|франц|турц)|трансфер\w*|нападающ\w*|защитник\w*|полузащитник\w*|вратар\w*|пенальти\w*|еврокуб\w*|ла\s*лиг\w*|бундеслиг\w*|серия\s*а|апл\b|рпл\b|премьер\s*лига/i;
+  const strongFootballSignal = /футбол\w*|футбольн\w*|soccer|\bfootball\b|\bфк\b|\bfc\b|(?:^|[^а-яё])гол(?:а|ов|у|ом|е)?(?:$|[^а-яё])|сборн\w*|чемпионат\w*|премьер-лиг\w*|лига чемпионов|лига европ\w*|лига наций|кубок\s+(?:мира|россии|англии|испан|итал|герман|франц|турц)|трансфер\w*|нападающ\w*|защитник\w*|полузащитник\w*|вратар\w*|пенальти\w*|еврокуб\w*|ла\s*лиг\w*|бундеслиг\w*|серия\s*а|апл\b|рпл\b|премьер\s*лига/i;
   if (!strongFootballSignal.test(headlineAndFeed)) return false;
 
   // If explicit metadata is present, accept. A mention only in the article
