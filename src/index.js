@@ -1415,6 +1415,22 @@ async function telegramPhotoBytes(env, bytes, caption) {
   if (!sent.ok || !data.ok || !data.result?.message_id) throw new Error("Telegram photo error: " + (data.description || sent.status));
   return data.result.message_id;
 }
+async function telegramSchedulePhotoBytes(env, bytes, caption) {
+  if (!env.TG_BOT_TOKEN || !env.TG_CHANNEL_ID) throw new Error("Missing Telegram configuration");
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 8000 || bytes.byteLength > 10 * 1024 * 1024) throw new Error("Schedule poster image size is invalid");
+  // The renderer already places the PRO ФУТБОЛ signature in a reserved footer strip.
+  // Never apply the large generic badge on schedule posters: it can cover fixtures.
+  const form = new FormData();
+  form.append("chat_id", env.TG_CHANNEL_ID);
+  form.append("caption", caption || "");
+  form.append("parse_mode", "HTML");
+  form.append("photo", new Blob([bytes], { type: "image/jpeg" }), "pro-futbol-schedule.jpg");
+  const sent = await fetch("https://api.telegram.org/bot" + env.TG_BOT_TOKEN + "/sendPhoto", { method: "POST", body: form, signal: AbortSignal.timeout(30000) });
+  const data = await sent.json();
+  if (!sent.ok || !data.ok || !data.result?.message_id) throw new Error("Telegram schedule photo error: " + (data.description || sent.status));
+  return data.result.message_id;
+}
+
 async function telegramPhotoAlbumBytes(env, images, caption) {
   if (!env.TG_BOT_TOKEN || !env.TG_CHANNEL_ID) throw new Error("Missing Telegram configuration");
   if (!Array.isArray(images) || images.length < 2 || images.length > 10) throw new Error("Telegram album must contain 2 to 10 photos");
@@ -1422,24 +1438,19 @@ async function telegramPhotoAlbumBytes(env, images, caption) {
   form.append("chat_id", env.TG_CHANNEL_ID);
   const media = [];
   for (let i = 0; i < images.length; i++) {
-    const watermarked = await applyProFootballWatermark(images[i]);
-    if (!watermarked || watermarked.byteLength < 8000 || watermarked.byteLength > 10 * 1024 * 1024) {
-      throw new Error("Watermarked schedule page " + (i + 1) + " has invalid size");
-    }
+    const bytes = images[i];
+    // Schedule pages already contain their own footer watermark.
+    if (!(bytes instanceof Uint8Array) || bytes.byteLength < 8000 || bytes.byteLength > 10 * 1024 * 1024) throw new Error("Schedule page " + (i + 1) + " has invalid size");
     const field = "photo" + i;
     const item = { type: "photo", media: "attach://" + field };
     if (i === 0 && caption) { item.caption = caption; item.parse_mode = "HTML"; }
     media.push(item);
-    form.append(field, new Blob([watermarked], { type: "image/jpeg" }), "pro-futbol-schedule-" + (i + 1) + ".jpg");
+    form.append(field, new Blob([bytes], { type: "image/jpeg" }), "pro-futbol-schedule-" + (i + 1) + ".jpg");
   }
   form.append("media", JSON.stringify(media));
-  const sent = await fetch("https://api.telegram.org/bot" + env.TG_BOT_TOKEN + "/sendMediaGroup", {
-    method: "POST", body: form, signal: AbortSignal.timeout(30000)
-  });
+  const sent = await fetch("https://api.telegram.org/bot" + env.TG_BOT_TOKEN + "/sendMediaGroup", { method: "POST", body: form, signal: AbortSignal.timeout(30000) });
   const data = await sent.json();
-  if (!sent.ok || !data.ok || !Array.isArray(data.result) || data.result.length !== images.length) {
-    throw new Error("Telegram album error: " + (data.description || sent.status));
-  }
+  if (!sent.ok || !data.ok || !Array.isArray(data.result) || data.result.length !== images.length) throw new Error("Telegram album error: " + (data.description || sent.status));
   return data.result.map(item => item.message_id).filter(Boolean);
 }
 
@@ -2160,10 +2171,7 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
     const pad = 2;
     const thick = new Image(rendered.width + pad, rendered.height + pad);
     thick.fill(0x00000000);
-    thick.composite(rendered, 0, 0);
-    thick.composite(rendered, 1, 0);
-    thick.composite(rendered, 0, 1);
-    thick.composite(rendered, 1, 1);
+    for (let dy = 0; dy <= 2; dy++) for (let dx = 0; dx <= 2; dx++) thick.composite(rendered, dx, dy);
     return thick;
   };
   const title = await boldText("ГЛАВНЫЕ МАТЧИ ДНЯ", 58, 0xffffffff);
@@ -2297,7 +2305,7 @@ async function publishSchedule(env, storage = null) {
     }
     const caption = ["⚽ <b>" + title.toUpperCase() + "</b>", "<b>" + heading + " · МСК</b>", pages.length>1 ? "Все страницы расписания · альбом" : "", "", footer].filter(Boolean).join("\n");
     if (images.length > 1) messageIds.push(...await telegramPhotoAlbumBytes(env, images, caption));
-    else if (images.length === 1) messageIds.push(await telegramPhotoBytes(env, images[0], caption));
+    else if (images.length === 1) messageIds.push(await telegramSchedulePhotoBytes(env, images[0], caption));
   }
   const previousIds = storage ? await storage.get("daily-schedule-message-ids") || [] : [];
   for (const previousId of previousIds) {
