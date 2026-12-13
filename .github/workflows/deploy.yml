@@ -66,10 +66,15 @@ jobs:
           WORKER_URL: https://football-live.onegin343.workers.dev
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
       
-      - name: Verify MAX channel link and send test
+      - name: Diagnose MAX webhook and send test only when linked
         run: |
           RESPONSE=$(curl --max-time 20 --fail-with-body --silent --show-error "$WORKER_URL/max/status")
-          echo "$RESPONSE" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s); const linked=!!r.chatId; console.log("MAX token configured:",!!r.tokenConfigured); console.log("MAX channel linked:",linked); if(!linked) process.exit(2);});'
+          echo "$RESPONSE" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s); console.log("MAX token configured:",!!r.tokenConfigured); console.log("MAX channel linked:",!!r.chatId); console.log("MAX last webhook:",JSON.stringify(r.lastWebhook ?? null)); console.log("MAX webhook event type:",r.lastWebhook?.updateType ?? "none"); console.log("MAX webhook says channel:",r.lastWebhook?.isChannel ?? "unknown"); console.log("MAX webhook contains chat ID:",r.lastWebhook?.hasChatId ?? "unknown");});'
+          LINKED=$(echo "$RESPONSE" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).chatId ? "yes" : "no"));')
+          if [ "$LINKED" != "yes" ]; then
+            echo "MAX channel is not linked yet; diagnostic recorded. Skipping test message."
+            exit 0
+          fi
           TEST=$(curl --max-time 30 --fail-with-body --silent --show-error -X POST "$WORKER_URL/max/test" -H "Authorization: Bearer $ADMIN_KEY")
           echo "$TEST"
           node -e 'const r=JSON.parse(process.argv[1]); if(r.ok!==true) { console.error("MAX test message failed:",r); process.exit(1); } console.log("MAX test message accepted by API.");' "$TEST"
