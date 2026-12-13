@@ -798,15 +798,10 @@ async function extractNewsArticle(item) {
       if (excluded) continue;
       for (let i = 0; i < candidates.length; i++) add(candidates[i], editorialContainer ? 150 - i : 45 - i);
     }
-    // Second choice: RSS media/enclosure images. These may be publisher title cards,
-    // but a branded card is preferable to a text-only post when no article photo exists.
-    for (const url of (item.imageUrls || (item.imageUrl ? [item.imageUrl] : []))) add(url, 20);
-    // Last resort: social preview image (often a title card), only after article/RSS images.
-    for (const tag of html.match(/<meta\b[^>]*>/gi) || []) {
-      const key = tag.match(/\b(?:property|name)\s*=\s*["']([^"']+)["']/i);
-      const value = tag.match(/\bcontent\s*=\s*["']([^"']+)["']/i);
-      if (key && value && /^(?:og:image|og:image:url|twitter:image(?::src)?)$/i.test(key[1])) add(value[1], -30);
-    }
+    // Fail closed on images: RSS enclosures and social-preview metadata can be
+    // publisher-made title cards (as happened with the Sport-Express graphic).
+    // Only use images embedded in the article body; never substitute a title card.
+
     page.sort((a, b) => b.score - a.score);
     return {
       summary: summarizeArticleText(articleBodyFromHtml(html)),
