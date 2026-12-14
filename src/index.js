@@ -2570,7 +2570,7 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
     canvas.composite(pageLabel, Math.round((width-pageLabel.width)/2), 211);
   }
   const timeFmt = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-  // Twelve compact rows end well above the reserved watermark/footer area.
+  // Ten compact rows leave a large, guaranteed clear area for the bottom-right MAX watermark.
   const rowTop = 244, rowHeight = 70, rowGap = 5;
   const fitText = async (value, maxWidth, baseSize, color) => {
     let size = baseSize, rendered = await boldText(value, size, color);
@@ -2716,16 +2716,18 @@ async function publishSchedule(env, storage = null) {
   const footer = '<i><a href="https://t.me/ProFbNews">PRO Футбол</a></i>';
   const messageIds = [];
   {
-    const pageSize = 12;
+    // Ten rows max: the lower-right MAX logo/link needs a clear reserved zone.
+    const pageSize = 10;
     const pages = [];
     for (let i=0; i<fixtures.length; i+=pageSize) pages.push(fixtures.slice(i,i+pageSize));
     const images = [];
-    // One shared budget across all pages: up to 35 club crests per run; cached crests are reused on subsequent refreshes.
-    // ESPN scoreboard calls use 11 subrequests; one cached font fetch keeps the total
-    // within the Worker subrequest ceiling. Logo responses persist in Cloudflare Cache.
-    const crestBudget = { remaining: fixtures.length * 2 };
+    const maxImages = [];
+    // Reserve the bottom-right watermark zone on every MAX card: ten compact rows maximum.
+    // Keep Telegram's own footer on its image; render a separate clean image for MAX.
+    const crestBudget = { remaining: fixtures.length * 4 };
     for (let page=0; page<pages.length; page++) {
       images.push(await renderSchedulePosterPage(pages[page], scheduleDateKey, page, pages.length, crestBudget, storage));
+      maxImages.push(await renderSchedulePosterPage(pages[page], scheduleDateKey, page, pages.length, crestBudget, storage, "schedule", ""));
     }
     const caption = ["⚽ <b>" + title.toUpperCase() + "</b>", "<b>" + heading + " · МСК</b>", pages.length>1 ? "Все страницы расписания · альбом" : "", "", footer].filter(Boolean).join("\n");
     if (images.length > 1) messageIds.push(...await telegramPhotoAlbumBytes(env, images, caption));
@@ -2736,7 +2738,7 @@ async function publishSchedule(env, storage = null) {
       const maxCaption = pages.length > 1
         ? caption.replace("Все страницы расписания · альбом", "Страница " + (page + 1) + " из " + pages.length)
         : caption;
-      const result = await publishMaxPosterBytes(env, images[page], maxCaption);
+      const result = await publishMaxPosterBytes(env, maxImages[page], maxCaption);
       if (!result || !result.queued) {
         console.error("MAX schedule card was not queued", { page: page + 1, result });
       } else {
@@ -2765,7 +2767,8 @@ async function republishDailyScheduleToMax(env, storage) {
   const scheduleDate = await storage.get("daily-schedule-date");
   if (!fixtures.length || !scheduleDate) return { published: false, reason: "no_saved_schedule" };
   const pages = [];
-  const pageSize = 12;
+  // Match the daily card layout and preserve a generous watermark-safe area.
+  const pageSize = 10;
   for (let i = 0; i < fixtures.length; i += pageSize) pages.push(fixtures.slice(i, i + pageSize));
   const crestBudget = { remaining: fixtures.length * 2 };
   const images = [];
@@ -2815,7 +2818,7 @@ async function republishDailyResultsToMax(env, storage) {
     completed.push({ ...fixture, home: teamName(home), away: teamName(away), homeScore, awayScore });
   }
   const pages = [];
-  for (let i = 0; i < completed.length; i += 12) pages.push(completed.slice(i, i + 12));
+  for (let i = 0; i < completed.length; i += 10) pages.push(completed.slice(i, i + 10));
   const images = [];
   const crestBudget = { remaining: completed.length * 2 };
   for (let page = 0; page < pages.length; page++) {
@@ -2871,7 +2874,7 @@ async function publishDailyResultsIfReady(env, storage) {
   }
 
   const pages = [];
-  const pageSize = 12;
+  const pageSize = 10;
   for (let i = 0; i < completed.length; i += pageSize) pages.push(completed.slice(i, i + pageSize));
   const images = [];
   const crestBudget = { remaining: completed.length * 2 };
