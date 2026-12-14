@@ -1966,13 +1966,16 @@ async function publishFootballNews(env) {
       return true;
     });
 
-  // Only an explicitly sensational result may bypass the strict 20-minute interval.
-  // A routine defeat, even by a major club, never qualifies on its own.
+  // A defeat of a recognized top club is itself treated as a sensational result.
+  // Other results bypass the interval only when the story explicitly describes a sensation.
   const isSensation = item => {
     const text = String(item && item.title || "") + " " + String(item && item.description || "");
     const explicitSensation = /сенсац|шоков\w* поражени|неожиданн\w* поражени|невероятн\w* камбэк|историческ\w* разгром|крупн\w* сенсац|giant.?killing|shock (?:win|loss)|major upset|stunning upset|historic upset|dramatic comeback/i.test(text);
-    const decisiveResult = /проиграл|поражени[ея]|уступил|разгромлен|вылетел|вылет из|defeat|beaten|lost to|eliminated|upset|победил|обыграл|разгромил|won against/i.test(text);
-    return explicitSensation && decisiveResult && footballNewsImportance(item) >= 28;
+    const topClub = /реал мадрид|real madrid|барселон\w*|barcelona|атлетико мадрид|atletico madrid|манчестер сити|manchester city|манчестер юнайтед|manchester united|ливерпул\w*|liverpool|арсенал|arsenal|челси|chelsea|тоттенхэм|tottenham|бавари\w*|bayern munich|борусси\w* дортмунд|borussia dortmund|пари сен-жермен|пари сен жермен|псж|paris saint.?germain|интер\b|inter milan|милан\b|ac milan|ювентус|juventus|наполи|napoli|рома\b|roma|порт\w*|porto|бенфик\w*|benfica|аякс|ajax/i.test(text);
+    const defeat = /проиграл|поражени[ея]|уступил|разгромлен|defeat|beaten|lost to|shock loss/i.test(text);
+    const otherDecisiveResult = /вылетел|вылет из|победил|обыграл|разгромил|won against|eliminated|upset/i.test(text);
+    return ((topClub && defeat) || (explicitSensation && (defeat || otherDecisiveResult))) &&
+      footballNewsImportance(item) >= 28;
   };
   const hasBreakingResult = candidates.some(isSensation);
   if (cooldownActive && !hasBreakingResult) {
