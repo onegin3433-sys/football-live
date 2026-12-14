@@ -2466,31 +2466,38 @@ async function mirrorMatchToMax(env, caption, photoUrl = null) {
   }
 }
 async function publishMaxPosterBytes(env, bytes, caption) {
+  const result = await publishMaxPosterAlbumBytes(env, [bytes], caption);
+  return result;
+}
+async function publishMaxPosterAlbumBytes(env, images, caption) {
   try {
-    if (!(bytes instanceof Uint8Array) || bytes.byteLength < 8000 || bytes.byteLength > 10 * 1024 * 1024) {
-      throw new Error("MAX results poster size is invalid");
+    if (!Array.isArray(images) || !images.length || images.some(bytes => !(bytes instanceof Uint8Array) || bytes.byteLength < 8000 || bytes.byteLength > 10 * 1024 * 1024)) {
+      throw new Error("MAX poster album contains an invalid image");
     }
     const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
     const status = await (await stub.fetch("https://poller/max/status")).json();
     if (!status.chatId) return { queued: false, reason: "MAX channel is not linked" };
-    // MAX posters omit the Telegram footer and receive the original logo badge with the MAX URL.
-    const brandedBytes = await applyProFootballWatermark(bytes, "max.ru/channel_PFN");
-    if (!(brandedBytes instanceof Uint8Array) || brandedBytes.byteLength < 8000 || brandedBytes.byteLength > 10 * 1024 * 1024) {
-      throw new Error("MAX watermarked poster size is invalid");
+    const photoUrls = [];
+    for (const bytes of images) {
+      const brandedBytes = await applyProFootballWatermark(bytes, "max.ru/channel_PFN");
+      if (!(brandedBytes instanceof Uint8Array) || brandedBytes.byteLength < 8000 || brandedBytes.byteLength > 10 * 1024 * 1024) {
+        throw new Error("MAX watermarked poster size is invalid");
+      }
+      const key = crypto.randomUUID();
+      const stored = await stub.fetch("https://poller/max/store-image/" + key, {
+        method: "POST", headers: { "content-type": "image/jpeg" }, body: brandedBytes
+      });
+      if (!stored.ok) throw new Error("Could not stage MAX poster: HTTP " + stored.status);
+      photoUrls.push("https://football-live.onegin343.workers.dev/max/image/" + key);
     }
-    const key = crypto.randomUUID();
-    const stored = await stub.fetch("https://poller/max/store-image/" + key, {
-      method: "POST", headers: { "content-type": "image/jpeg" }, body: brandedBytes
-    });
-    if (!stored.ok) throw new Error("Could not stage MAX results poster: HTTP " + stored.status);
     return dispatchMaxAction(env, "send_message", {
       chat_id: String(status.chatId),
       text: maxTextFromTelegram(caption),
       kind: "post",
-      photo_url: "https://football-live.onegin343.workers.dev/max/image/" + key
+      ...(photoUrls.length === 1 ? { photo_url: photoUrls[0] } : { photo_urls: photoUrls })
     });
   } catch (error) {
-    console.error("MAX daily results mirror failed", error.message);
+    console.error("MAX poster album mirror failed", error.message);
     return { queued: false, error: error.message };
   }
 }
@@ -2732,19 +2739,10 @@ async function publishSchedule(env, storage = null) {
     const caption = ["⚽ <b>" + title.toUpperCase() + "</b>", "<b>" + heading + " · МСК</b>", pages.length>1 ? "Все страницы расписания · альбом" : "", "", footer].filter(Boolean).join("\n");
     if (images.length > 1) messageIds.push(...await telegramPhotoAlbumBytes(env, images, caption));
     else if (images.length === 1) messageIds.push(await telegramSchedulePhotoBytes(env, images[0], caption));
-    // MAX must receive the actual branded schedule poster, not a text-only caption.
-    // The MAX publisher uploads the image and attaches it to the channel post.
-    for (let page = 0; page < images.length; page++) {
-      const maxCaption = pages.length > 1
-        ? caption.replace("Все страницы расписания · альбом", "Страница " + (page + 1) + " из " + pages.length)
-        : caption;
-      const result = await publishMaxPosterBytes(env, maxImages[page], maxCaption);
-      if (!result || !result.queued) {
-        console.error("MAX schedule card was not queued", { page: page + 1, result });
-      } else {
-        console.log("MAX schedule card queued", { page: page + 1, scheduleDate: scheduleDateKey });
-      }
-    }
+    // All MAX schedule cards are attachments in one channel post.
+    const maxResult = await publishMaxPosterAlbumBytes(env, maxImages, caption);
+    if (!maxResult || !maxResult.queued) console.error("MAX schedule album was not queued", maxResult);
+    else console.log("MAX schedule album queued", { pages: maxImages.length, scheduleDate: scheduleDateKey });
   }
   const previousIds = storage ? await storage.get("daily-schedule-message-ids") || [] : [];
   for (const previousId of previousIds) {
@@ -2779,15 +2777,9 @@ async function republishDailyScheduleToMax(env, storage) {
     timeZone: "Europe/Moscow", weekday: "long", day: "numeric", month: "long"
   }).format(new Date(Date.UTC(Number(scheduleDate.slice(0,4)), Number(scheduleDate.slice(4,6))-1, Number(scheduleDate.slice(6,8)), 12)));
   const baseCaption = ["⚽ <b>ГЛАВНЫЕ МАТЧИ ДНЯ</b>", "<b>" + date + " · МСК</b>", "", '<i><a href="https://max.ru/channel_PFN">PRO Футбол</a></i>'].join("\n");
-  const maxResults = [];
-  for (let page = 0; page < images.length; page++) {
-    const caption = images.length > 1
-      ? baseCaption.replace("</b>\n\n", "</b>\nСтраница " + (page + 1) + " из " + images.length + "\n\n")
-      : baseCaption;
-    maxResults.push(await publishMaxPosterBytes(env, images[page], caption));
-  }
-  const queued = maxResults.filter(item => item && item.queued).length;
-  return { published: queued === images.length, queued, pages: images.length, matches: fixtures.length, scheduleDate, maxResults };
+  const maxResult = await publishMaxPosterAlbumBytes(env, images, baseCaption);
+  const maxResults = [maxResult];
+  return { published: !!(maxResult && maxResult.queued), queued: maxResult && maxResult.queued ? images.length : 0, pages: images.length, matches: fixtures.length, scheduleDate, maxResults };
 }
 async function republishDailyResultsToMax(env, storage) {
   const fixtures = await storage.get("daily-schedule-fixtures") || [];
@@ -2827,9 +2819,8 @@ async function republishDailyResultsToMax(env, storage) {
   const dateLabel = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", day: "numeric", month: "long", year: "numeric" })
     .format(new Date(Date.UTC(Number(scheduleDate.slice(0,4)), Number(scheduleDate.slice(4,6))-1, Number(scheduleDate.slice(6,8)), 12)));
   const caption = ["🏁 <b>ИТОГИ ВСЕХ МАТЧЕЙ</b>", "<b>" + escapeHtml(dateLabel) + " · МСК</b>", pages.length > 1 ? "Все страницы результатов · альбом" : "", "", '<i><a href="https://t.me/ProFbNews">PRO Футбол</a></i>'].filter(Boolean).join("\n");
-  const results = [];
-  for (const image of images) results.push(await publishMaxPosterBytes(env, image, caption));
-  return { published: results.some(item => item && item.queued), matches: completed.length, scheduleDate, maxResults: results };
+  const results = [await publishMaxPosterAlbumBytes(env, images, caption)];
+  return { published: !!(results[0] && results[0].queued), matches: completed.length, scheduleDate, maxResults: results };
 }
 
 async function publishDailyResultsIfReady(env, storage) {
@@ -2877,9 +2868,11 @@ async function publishDailyResultsIfReady(env, storage) {
   const pageSize = 10;
   for (let i = 0; i < completed.length; i += pageSize) pages.push(completed.slice(i, i + pageSize));
   const images = [];
-  const crestBudget = { remaining: completed.length * 2 };
+  const maxImages = [];
+  const crestBudget = { remaining: completed.length * 4 };
   for (let page = 0; page < pages.length; page++) {
     images.push(await renderSchedulePosterPage(pages[page], scheduleDate, page, pages.length, crestBudget, storage, "results"));
+    maxImages.push(await renderSchedulePosterPage(pages[page], scheduleDate, page, pages.length, crestBudget, storage, "results", ""));
   }
 
   const dateLabel = new Intl.DateTimeFormat("ru-RU", {
@@ -2899,8 +2892,7 @@ async function publishDailyResultsIfReady(env, storage) {
     if (id) messageIds = [id];
   }
   if (!messageIds.length) throw new Error("Telegram did not confirm results poster publication");
-  const maxResults = [];
-  for (const image of images) maxResults.push(await publishMaxPosterBytes(env, image, caption));
+  const maxResults = [await publishMaxPosterAlbumBytes(env, maxImages, caption)];
   await storage.put("daily-results-published", scheduleDate);
   return { published: true, matches: completed.length, messages: messageIds.length, scheduleDate, messageIds, maxQueued: maxResults.filter(x => x && x.queued).length, maxResults };
 }
