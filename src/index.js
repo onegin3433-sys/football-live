@@ -796,11 +796,12 @@ function summarizeRssFallback(value, title) {
   return useful.join(" ").trim();
 }
 async function extractNewsArticle(item) {
-  // When a feed has no article URL, still use its editorial description and
-  // image candidates; every image is independently validated before publishing.
+  const isSportboxLink = /(?:^|\.)sportbox\.ru$/i.test((() => { try { return new URL(item.link || "").hostname; } catch (_) { return ""; } })());
+  // Sportbox RSS thumbnails are frequently generic stadium banners. Never
+  // fall back to them: without an extracted editorial photograph, skip the story.
   if (!item.link || !/^https:\/\//i.test(item.link)) {
     const rssImages = item.imageUrls || (item.imageUrl ? [item.imageUrl] : []);
-    return { summary: summarizeRssFallback(item.description, item.title), imageUrls: rssImages, editorialImageUrls: rssImages };
+    return { summary: summarizeRssFallback(item.description, item.title), imageUrls: isSportboxLink ? [] : rssImages, editorialImageUrls: isSportboxLink ? [] : rssImages };
   }
   try {
     const response = await fetch(item.link, {
@@ -810,7 +811,8 @@ async function extractNewsArticle(item) {
     });
     if (!response.ok) {
       const rssSummary = summarizeRssFallback(item.description, item.title);
-      return { summary: rssSummary, imageUrls: item.imageUrls || [], editorialImageUrls: item.imageUrls || [] };
+      const rssImages = isSportboxLink ? [] : (item.imageUrls || []);
+      return { summary: rssSummary, imageUrls: rssImages, editorialImageUrls: rssImages };
     }
     const html = (await response.text()).slice(0, 1800000);
     const page = [];
@@ -921,7 +923,7 @@ async function extractNewsArticle(item) {
   } catch (error) {
     console.error("Could not extract full football article", item.guid, error);
     const rssSummary = summarizeRssFallback(item.description, item.title);
-    const rssImages = item.imageUrls || (item.imageUrl ? [item.imageUrl] : []);
+    const rssImages = isSportboxLink ? [] : (item.imageUrls || (item.imageUrl ? [item.imageUrl] : []));
     return { summary: rssSummary, imageUrls: rssImages, editorialImageUrls: rssImages };
   }
 }
