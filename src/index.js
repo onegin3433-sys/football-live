@@ -21,8 +21,6 @@ const NEWS_FEEDS = [
   "https://www.euro-football.ru/feed",
   // Mixed-sport feed; the editorial football filter rejects hockey and other sports.
   "https://www.sports.ru/rss/topnews.xml",
-  // Dedicated Juventus feed improves coverage of major club stories.
-  "https://www.euro-football.ru/team/yuventus/rss",
   // Additional football-focused sources plus RIA Sport, whose RSS carries editorial images.
   "https://ria.ru/export/sport/rss2/index.xml?page_type=google_newsstand",
   // Soccer.ru is retained as a fallback; broken Sports.ru and low-quality Sport.ru RSS
@@ -287,8 +285,9 @@ function footballNewsImportance(item, articleText = "") {
   hit(/скандал|дисквалификац|лиш[её]н очков|санкци|расследован|судебн|арест|договорн\w* матч|допинг/i, 22, 12);
   hit(/финал|полуфинал|решающий матч|чемпионство|завоевал титул|вылет из турнира|выход в финал|победитель турнира/i, 18, 12);
   // Fresh defeats and unexpected results of major clubs are breaking editorial news.
-  hit(/проиграл|поражени[ея]|уступил|сенсационн\w* поражени|разгромлен|defeat|beaten|lost to|shock loss/i, 22, 18);
-  hit(/ювентус|juventus|реал мадрид|real madrid|барселон|barcelona|ливерпул|liverpool|манчестер юнайтед|manchester united|манчестер сити|manchester city|бавари|bayern|псж|paris saint-germain|интер\b|милан\b/i, 7, 5);
+  hit(/проиграл|поражени[ея]|уступил|сенсационн\w* поражени|разгромлен|неожиданн\w* проиграл|вылетел|вылет из|лишился очков|потерял очки|defeat|beaten|lost to|shock loss|eliminated|upset/i, 22, 18);
+  // Competition context boosts unexpected results across all clubs, without a club whitelist.
+  hit(/серия\s*а|ла\s*лига|бундеслиг|премьер-лиг|апл\b|лига чемпионов|лига европ|кубок|чемпионат/i, 8, 4);
   hit(/сенсац|разгром|камбэк|отыгрался|рекорд|историческ|первый в истории|победн\w* серия/i, 14, 10);
   hit(/месси|роналду|мбаппе|холанд|салах|ямаль|беллингем|винисиус|палмер|де бр[её]йн/i, 7, 4);
   hit(/лига чемпионов|champions league|чемпионат мира|кубок мира|евро-?20\d{2}|лига европы/i, 6, 3);
@@ -1964,7 +1963,7 @@ async function publishFootballNews(env) {
   // cooldown; routine stories still respect the spacing rule.
   const hasBreakingResult = candidates.some(item =>
     footballNewsImportance(item) >= 28 &&
-    /проиграл|поражени[ея]|уступил|сенсационн\w* поражени|разгромлен|defeat|beaten|lost to|shock loss/i.test(String(item.title || "") + " " + String(item.description || ""))
+    /проиграл|поражени[ея]|уступил|сенсационн\w* поражени|разгромлен|неожиданн\w* проиграл|вылетел|вылет из|лишился очков|потерял очки|defeat|beaten|lost to|shock loss|eliminated|upset/i.test(String(item.title || "") + " " + String(item.description || ""))
   );
   if (cooldownActive && !hasBreakingResult) {
     return { published: 0, reason: "minimum_news_interval", importanceChecked: candidates.length };
@@ -1985,8 +1984,8 @@ async function publishFootballNews(env) {
       russian: isRussianFootballNews(item)
     }))
     .sort((a, b) => {
-      const aBreaking = a.importance >= 28 && /проиграл|поражени[ея]|уступил|сенсационн\w* поражени|разгромлен|defeat|beaten|lost to|shock loss/i.test(String(a.item.title || "") + " " + String(a.item.description || ""));
-      const bBreaking = b.importance >= 28 && /проиграл|поражени[ея]|уступил|сенсационн\w* поражени|разгромлен|defeat|beaten|lost to|shock loss/i.test(String(b.item.title || "") + " " + String(b.item.description || ""));
+      const aBreaking = a.importance >= 28 && /проиграл|поражени[ея]|уступил|сенсационн\w* поражени|разгромлен|неожиданн\w* проиграл|вылетел|вылет из|лишился очков|потерял очки|defeat|beaten|lost to|shock loss|eliminated|upset/i.test(String(a.item.title || "") + " " + String(a.item.description || ""));
+      const bBreaking = b.importance >= 28 && /проиграл|поражени[ея]|уступил|сенсационн\w* поражени|разгромлен|неожиданн\w* проиграл|вылетел|вылет из|лишился очков|потерял очки|defeat|beaten|lost to|shock loss|eliminated|upset/i.test(String(b.item.title || "") + " " + String(b.item.description || ""));
       const aScore = a.importance + (aBreaking ? 2000 : 0) - (russianShareHigh && a.russian && !aBreaking ? 1000 : 0);
       const bScore = b.importance + (bBreaking ? 2000 : 0) - (russianShareHigh && b.russian && !bBreaking ? 1000 : 0);
       return bScore - aScore || b.importance - a.importance || b.item.publishedAt - a.item.publishedAt;
