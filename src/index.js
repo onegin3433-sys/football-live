@@ -1987,8 +1987,8 @@ async function publishFootballNews(env) {
     .sort((a, b) => {
       const aBreaking = a.importance >= 28 && /проиграл|поражени[ея]|уступил|сенсационн\w* поражени|разгромлен|defeat|beaten|lost to|shock loss/i.test(String(a.item.title || "") + " " + String(a.item.description || ""));
       const bBreaking = b.importance >= 28 && /проиграл|поражени[ея]|уступил|сенсационн\w* поражени|разгромлен|defeat|beaten|lost to|shock loss/i.test(String(b.item.title || "") + " " + String(b.item.description || ""));
-      const aScore = a.importance + (aBreaking ? 100 : 0) - (russianShareHigh && a.russian ? 1000 : 0);
-      const bScore = b.importance + (bBreaking ? 100 : 0) - (russianShareHigh && b.russian ? 1000 : 0);
+      const aScore = a.importance + (aBreaking ? 2000 : 0) - (russianShareHigh && a.russian && !aBreaking ? 1000 : 0);
+      const bScore = b.importance + (bBreaking ? 2000 : 0) - (russianShareHigh && b.russian && !bBreaking ? 1000 : 0);
       return bScore - aScore || b.importance - a.importance || b.item.publishedAt - a.item.publishedAt;
     })
     .map(entry => entry.item);
