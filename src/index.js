@@ -1555,7 +1555,7 @@ async function settlePredictionResults(env){
   for(const g of groups.values()){let board;try{board=await getJson(ESPN+"/"+g.leagueId+"/scoreboard?dates="+g.date+"&limit=100");}catch(e){console.warn("Prediction settlement fetch failed",e.message);continue;}
     for(const x of g.items){const ev=(board.events||[]).find(e=>String(e.id)===String(x.m.id));if(!ev||ev.status?.type?.state!=="post")continue;
       const ts=ev.competitions?.[0]?.competitors||[],h=ts.find(t=>t.homeAway==="home")||ts[0],a=ts.find(t=>t.homeAway==="away")||ts[1];if(!h||!a)continue;
-      const hs=Number(scoreOf(h)),as=Number(scoreOf(a));if(!Number.isFinite(hs)||!Number.isFinite(as))continue;
+      const hsRaw=scoreOf(h),asRaw=scoreOf(a);if(hsRaw===""||asRaw==="")continue;const hs=Number(hsRaw),as=Number(asRaw);if(!Number.isFinite(hs)||!Number.isFinite(as))continue;
       let result=null;const p=x.p;
       if(p.market==="totals"){const t=hs+as,n=Number(p.point);if(!Number.isFinite(n))continue;result=t===n?"push":((p.outcome==="Over"?t>n:t<n)?"won":"lost");}
       else if(p.market==="h2h"){const o=String(p.outcome||"").toLowerCase();if(["draw","tie","ничья"].includes(o))result=hs===as?"won":"lost";else if(normalizePredictionTeamName(o)===normalizePredictionTeamName(x.m.home))result=hs>as?"won":"lost";else if(normalizePredictionTeamName(o)===normalizePredictionTeamName(x.m.away))result=as>hs?"won":"lost";}
