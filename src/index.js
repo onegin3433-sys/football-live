@@ -1780,9 +1780,17 @@ function buildSinglePostCaption(title, articleText, hashtags) {
       // If the feed omits the final outer guillemet, keep the full sentence
       // rather than truncating at the last nested quote.
       if (end < 0 && depth > 0) {
-        const tail = cleanBody.slice(start);
-        const sentenceEnd = tail.search(/[.!?](?=\s|$)/);
-        end = sentenceEnd >= 0 ? start + sentenceEnd + 1 : cleanBody.length;
+        // Some publishers omit the closing outer guillemet around direct speech
+        // containing nested quoted names. Prefer the explicit speaker attribution.
+        if (attribution && attribution.index > start) {
+          end = attribution.index;
+          while (end > start && /[\\s,;:—–-]/.test(cleanBody[end - 1])) end--;
+          if (end > start && /[.!?]/.test(cleanBody[end - 1])) end--;
+        } else {
+          const tail = cleanBody.slice(start);
+          const sentenceEnd = tail.search(/[.!?](?=\\s|$)/);
+          end = sentenceEnd >= 0 ? start + sentenceEnd + 1 : cleanBody.length;
+        }
       }
       if (end > start) {
         const quote = cleanBody.slice(start, end).trim();
