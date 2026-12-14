@@ -1005,6 +1005,7 @@ async function applyProFootballWatermark(sourceBytes, label = "t.me/ProFbNews") 
   const resizedLogo = logo.resize(badgeSize, badgeSize);
   const margin = Math.max(18, Math.round(photo.width * 0.025));
   const gap = Math.max(8, Math.round(badgeSize * 0.06));
+  // MAX one-time republish is triggered by the deploy workflow after this typography change.
   // The old 17px regular-weight label looked blurred after JPEG encoding.
   // Use a larger bold Roboto label and render the overlay at 2x before downsampling.
   const fontSize = Math.max(21, Math.round(badgeSize * 0.19));
