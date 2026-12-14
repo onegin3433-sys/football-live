@@ -1005,27 +1005,31 @@ async function applyProFootballWatermark(sourceBytes, label = "t.me/ProFbNews") 
   const resizedLogo = logo.resize(badgeSize, badgeSize);
   const margin = Math.max(18, Math.round(photo.width * 0.025));
   const gap = Math.max(8, Math.round(badgeSize * 0.06));
-  const fontSize = Math.max(17, Math.round(badgeSize * 0.15));
-  const padX = Math.max(14, Math.round(fontSize * 0.7));
-  const padY = Math.max(9, Math.round(fontSize * 0.45));
-  const plateWidth = Math.max(badgeSize, Math.round(label.length * fontSize * 0.62) + padX * 2);
+  // The old 17px regular-weight label looked blurred after JPEG encoding.
+  // Use a larger bold Roboto label and render the overlay at 2x before downsampling.
+  const fontSize = Math.max(21, Math.round(badgeSize * 0.19));
+  const padX = Math.max(16, Math.round(fontSize * 0.72));
+  const padY = Math.max(10, Math.round(fontSize * 0.48));
+  const plateWidth = Math.max(badgeSize, Math.round(label.length * fontSize * 0.61) + padX * 2);
   const plateHeight = fontSize + padY * 2;
   const overlayWidth = Math.max(badgeSize, plateWidth);
   const overlayHeight = badgeSize + gap + plateHeight;
   const plateX = Math.round((overlayWidth - plateWidth) / 2);
   const textCenterX = Math.round(overlayWidth / 2);
   const textCenterY = badgeSize + gap + Math.round(plateHeight / 2);
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + overlayWidth + '" height="' + overlayHeight + '" viewBox="0 0 ' + overlayWidth + ' ' + overlayHeight + '">' +
-    '<rect x="' + plateX + '" y="' + (badgeSize + gap) + '" width="' + plateWidth + '" height="' + plateHeight + '" rx="8" fill="#101010" fill-opacity="0.86" stroke="#d71920" stroke-opacity="0.95" stroke-width="2"/>' +
-    '<text x="' + textCenterX + '" y="' + textCenterY + '" text-anchor="middle" dominant-baseline="central" font-family="Montserrat" font-size="' + fontSize + '" font-weight="600" letter-spacing="0.15" fill="#ffffff">' + label + '</text>' +
+  const renderScale = 2;
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + (overlayWidth * renderScale) + '" height="' + (overlayHeight * renderScale) + '" viewBox="0 0 ' + overlayWidth + ' ' + overlayHeight + '">' +
+    '<rect x="' + plateX + '" y="' + (badgeSize + gap) + '" width="' + plateWidth + '" height="' + plateHeight + '" rx="8" fill="#101010" fill-opacity="0.94" stroke="#d71920" stroke-opacity="1" stroke-width="2"/>' +
+    '<text x="' + textCenterX + '" y="' + textCenterY + '" text-anchor="middle" dominant-baseline="central" font-family="Roboto" font-size="' + fontSize + '" font-weight="700" letter-spacing="0.1" fill="#ffffff">' + label + '</text>' +
     '</svg>';
-  // Pass the actual TTF to ImageScript: no system-font assumption and no bitmap fallback.
-  const overlay = await Image.renderSVG(svg, { fonts: [montserratFont] });
+  // Pass the actual Roboto TTF to ImageScript, then downsample the 2x render for sharper edges.
+  const highResolutionOverlay = await Image.renderSVG(svg, { fonts: [montserratFont] });
+  const overlay = highResolutionOverlay.resize(overlayWidth, overlayHeight);
   const x = photo.width - overlay.width - margin;
   const y = photo.height - overlay.height - margin;
   photo.composite(resizedLogo, { x: x + Math.round((overlay.width - badgeSize)/2), y, opacity: 1 });
-  photo.composite(overlay, { x, y, opacity: 0.92 });
-  return await photo.encodeJPEG({ quality: 92 });
+  photo.composite(overlay, { x, y, opacity: 1 });
+  return await photo.encodeJPEG({ quality: 95 });
 }
 async function publishMaxPhotoFromSource(env, caption, kind, photoUrl) {
   const response = await fetch(photoUrl, { headers: { "User-Agent": "Mozilla/5.0 (compatible; FootballLive/1.0)", "Accept": "image/*,*/*;q=0.8" }, redirect: "follow", signal: AbortSignal.timeout(12000) });
