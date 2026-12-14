@@ -1692,7 +1692,7 @@ async function diagnoseFootballNews(env) {
   }
   return {
     checkedAt: new Date().toISOString(),
-    policy: { dailyLimit: null, requirePhoto: true, requireFullArticle: true, maxAgeHours: 12, minimumIntervalMinutes: 15 },
+    policy: { dailyLimit: null, requirePhoto: true, requireFullArticle: true, maxAgeHours: 12, minimumIntervalMinutes: 20 },
     feeds, db, selection
   };
 }
@@ -1859,7 +1859,7 @@ async function publishFootballNews(env) {
   }
 
   const latest = await env.DB.prepare("SELECT published_at FROM news_posts ORDER BY published_at DESC LIMIT 1").first();
-  const cooldownActive = !!(latest && Date.now() - Date.parse(latest.published_at) < 15 * 60 * 1000);
+  const cooldownActive = !!(latest && Date.now() - Date.parse(latest.published_at) < 20 * 60 * 1000);
   const today = newsDayKey();
 
   const feedResults = await Promise.allSettled(NEWS_FEEDS.map(async url => {
@@ -1890,7 +1890,7 @@ async function publishFootballNews(env) {
       return true;
     });
 
-  // Every post respects the agreed 15-minute minimum interval to avoid bursts.
+  // Every post respects the agreed 20-minute minimum interval to avoid bursts.
   if (cooldownActive) {
     return { published: 0, reason: "minimum_news_interval", importanceChecked: candidates.length };
   }
@@ -1907,7 +1907,7 @@ async function publishFootballNews(env) {
     if (samples.length < 8) samples.push({ reason, title: item && item.title || "", detail: detail || "" });
   };
   for (const item of orderedCandidates) {
-    if (published >= 1) break; // One news item per polling window; 15-minute minimum between posts.
+    if (published >= 1) break; // One news item per polling window; 20-minute minimum between posts.
     const exists = await env.DB.prepare("SELECT news_key FROM news_posts WHERE news_key = ?").bind(item.guid).first();
     if (exists) { skips.duplicate++; continue; }
     // Match previews, kick-off time guides and where-to-watch listings are service content,
