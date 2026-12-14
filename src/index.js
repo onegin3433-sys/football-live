@@ -754,6 +754,21 @@ function summarizeArticleText(value) {
   if (text.length < 160 || useful.length < 2) return "";
   return text;
 }
+
+// Reject irrecoverably corrupted encodings and scraped widget garbage at the
+// publication boundary. Never send replacement diamonds/question marks to readers.
+function hasCorruptedNewsText(value) {
+  const text = String(value || "");
+  if (!text.trim()) return true;
+  if (/[\uFFFD\u25C6\u25C7]\s*[?\uFFFD]/u.test(text) || /\uFFFD/.test(text)) return true;
+  const replacementMarks = (text.match(/[�]/g) || []).length;
+  const letters = (text.match(/[\p{L}\p{N}]/gu) || []).length;
+  const symbols = (text.match(/[^\p{L}\p{N}\s.,!?;:()«»"'—–%+-]/gu) || []).length;
+  if (replacementMarks > 0) return true;
+  if (text.length > 180 && symbols / text.length > 0.12) return true;
+  if (letters < 90 || letters / Math.max(1, text.length) < 0.45) return true;
+  return false;
+}
 // [publish-news-test] Keep RSS editorial text available when publisher pages block extraction.
 function summarizeRssFallback(value, title) {
   const text = String(value || "").replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
@@ -1897,6 +1912,12 @@ async function publishFootballNews(env) {
     }
     if (!summary) {
       skips.articleUnavailable++; note("article_text_unavailable", item, "rssChars=" + (item.description || "").length + "; extractedChars=" + String(article.summary || "").length); console.log("Skipping incomplete article; full text could not be extracted", JSON.stringify({ guid: item.guid, title: item.title, rssChars: (item.description || "").length, publishedAt: item.publishedAt }));
+      continue;
+    }
+    if (hasCorruptedNewsText(item.title + " " + summary)) {
+      skips.articleUnavailable++;
+      note("corrupted_text_encoding", item, "Replacement characters or non-editorial scrape detected");
+      console.warn("Skipping corrupted football news text; nothing will be published", { guid: item.guid, title: item.title });
       continue;
     }
     const similarStory = await findRecentSimilarNews(env, item, summary);
