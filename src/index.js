@@ -1964,12 +1964,15 @@ async function publishFootballNews(env) {
       return true;
     });
 
-  // Breaking results/sensational defeats of major clubs may bypass the 20-minute
-  // cooldown; routine stories still respect the spacing rule.
-  const hasBreakingResult = candidates.some(item =>
-    footballNewsImportance(item) >= 28 &&
-    /проиграл|поражени[ея]|уступил|сенсационн\w* поражени|разгромлен|неожиданн\w* проиграл|вылетел|вылет из|лишился очков|потерял очки|defeat|beaten|lost to|shock loss|eliminated|upset/i.test(String(item.title || "") + " " + String(item.description || ""))
-  );
+  // Only an explicitly sensational result may bypass the strict 20-minute interval.
+  // A routine defeat, even by a major club, never qualifies on its own.
+  const isSensation = item => {
+    const text = String(item && item.title || "") + " " + String(item && item.description || "");
+    const explicitSensation = /сенсац|шоков\w* поражени|неожиданн\w* поражени|невероятн\w* камбэк|историческ\w* разгром|крупн\w* сенсац|giant.?killing|shock (?:win|loss)|major upset|stunning upset|historic upset|dramatic comeback/i.test(text);
+    const decisiveResult = /проиграл|поражени[ея]|уступил|разгромлен|вылетел|вылет из|defeat|beaten|lost to|eliminated|upset|победил|обыграл|разгромил|won against/i.test(text);
+    return explicitSensation && decisiveResult && footballNewsImportance(item) >= 28;
+  };
+  const hasBreakingResult = candidates.some(isSensation);
   if (cooldownActive && !hasBreakingResult) {
     return { published: 0, reason: "minimum_news_interval", importanceChecked: candidates.length };
   }
@@ -1989,8 +1992,8 @@ async function publishFootballNews(env) {
       russian: isRussianFootballNews(item)
     }))
     .sort((a, b) => {
-      const aBreaking = a.importance >= 28 && /проиграл|поражени[ея]|уступил|сенсационн\w* поражени|разгромлен|неожиданн\w* проиграл|вылетел|вылет из|лишился очков|потерял очки|defeat|beaten|lost to|shock loss|eliminated|upset/i.test(String(a.item.title || "") + " " + String(a.item.description || ""));
-      const bBreaking = b.importance >= 28 && /проиграл|поражени[ея]|уступил|сенсационн\w* поражени|разгромлен|неожиданн\w* проиграл|вылетел|вылет из|лишился очков|потерял очки|defeat|beaten|lost to|shock loss|eliminated|upset/i.test(String(b.item.title || "") + " " + String(b.item.description || ""));
+      const aBreaking = isSensation(a.item);
+      const bBreaking = isSensation(b.item);
       const aScore = a.importance + (aBreaking ? 2000 : 0) - (russianShareHigh && a.russian && !aBreaking ? 1000 : 0);
       const bScore = b.importance + (bBreaking ? 2000 : 0) - (russianShareHigh && b.russian && !bBreaking ? 1000 : 0);
       return bScore - aScore || b.importance - a.importance || b.item.publishedAt - a.item.publishedAt;
