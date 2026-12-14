@@ -776,7 +776,7 @@ function hasCorruptedNewsText(value) {
 }
 // RSS descriptions are leads/teasers, never substitutes for the full article body.
 function summarizeRssFallback(value, title) {
-  const text = sanitizeArticleText(String(value || "").replace(/https?:\\/\\/\\S+/g, " "));
+  const text = sanitizeArticleText(String(value || "").replace(/https?:\/\/\S+/g, " "));
   if (text.length < 300 || text.toLowerCase() === String(title || "").toLowerCase()) return "";
   const sentences = text.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || [];
   const useful = sentences.map(x => x.trim()).filter(x => x.length >= 35);
@@ -3137,6 +3137,37 @@ export default {
         const started = await stub.fetch("https://news-poller/start", { method: "POST" });
         console.log("News poller watchdog re-armed", await started.json());
       }
+      const latest = await env.DB.prepare("SELECT published_at FROM news_posts ORDER BY published_at DESC LIMIT 1").first();
+      const lastPublishedAt = latest?.published_at ? Date.parse(latest.published_at) : 0;
+      const noNewsForMs = lastPublishedAt ? Date.now() - lastPublishedAt : Number.MAX_SAFE_INTEGER;
+      if (noNewsForMs >= 60 * 60 * 1000) {
+        const recovered = await stub.fetch("https://news-poller/hourly-recovery", { method: "POST" });
+        const recoveryStatus = await recovered.json();
+        if (recoveryStatus.runDeepCheck) {
+          const diagnostics = await diagnoseFootballNews(env);
+          const freshFootball = diagnostics.selection?.football || 0;
+          const freshUnpublished = diagnostics.selection?.notPublished || 0;
+          const healthyFeeds = diagnostics.feeds.filter(feed => feed.ok).length;
+          await stub.fetch("https://news-poller/record-deep-check", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              checkedAt: new Date().toISOString(),
+              noNewsForMinutes: Math.floor(noNewsForMs / 60000),
+              healthyFeeds, totalFeeds: diagnostics.feeds.length,
+              recentFootballCandidates: freshFootball,
+              unpublishedCandidates: freshUnpublished,
+              latestPublishedAt: latest?.published_at || null,
+              action: freshFootball > 0 && freshUnpublished > 0 ? "immediate_repoll" : "monitoring_no_eligible_candidates"
+            })
+          });
+          console.log("Hourly football news deep diagnosis", {
+            noNewsForMinutes: Math.floor(noNewsForMs / 60000),
+            healthyFeeds, totalFeeds: diagnostics.feeds.length,
+            recentFootballCandidates: freshFootball, unpublishedCandidates: freshUnpublished
+          });
+        }
+      }
     })().catch(error => console.error("News poller watchdog failed", error)));
   },
   async fetch(request, env) {
@@ -3470,6 +3501,21 @@ export class Poller {
       await this.ctx.storage.deleteAlarm();
       return json({ ok: true, running: false });
     }
+    if (path === "/hourly-recovery" && request.method === "POST") {
+      const now = Date.now();
+      const lastDeepCheck = await this.ctx.storage.get("last-hourly-deep-check") || 0;
+      if (now - lastDeepCheck < 60 * 60 * 1000) return json({ ok: true, runDeepCheck: false, reason: "hourly_check_already_done" });
+      await this.ctx.storage.put("last-hourly-deep-check", now);
+      const started = await this.ctx.storage.get("news-alarm-started-at") || 0;
+      if (started && now - started > 5 * 60 * 1000) await this.ctx.storage.delete("news-alarm-started-at");
+      await this.ctx.storage.setAlarm(now + 1000);
+      return json({ ok: true, runDeepCheck: true, immediatePollScheduled: true });
+    }
+    if (path === "/record-deep-check" && request.method === "POST") {
+      const report = await request.json();
+      await this.ctx.storage.put("last-hourly-deep-diagnosis", report);
+      return json({ ok: true, recorded: true });
+    }
     if (path === "/publish-schedule" && request.method === "POST") {
       try {
         const parts = new Intl.DateTimeFormat("en-GB", {
@@ -3651,7 +3697,8 @@ export class NewsPoller {
       const lastResult = await this.ctx.storage.get("last-news-result") || null;
       const started = await this.ctx.storage.get("news-alarm-started-at") || null;
       const busy = !!(started && Date.now() - started < 5 * 60 * 1000);
-      return json({ running: alarm !== null || busy, busy, nextRun: alarm ? new Date(alarm).toISOString() : null, intervalSeconds: 60, lastNewsCheck: lastCheck ? new Date(lastCheck).toISOString() : null, lastNewsResult: lastResult });
+      const lastDeepDiagnosis = await this.ctx.storage.get("last-hourly-deep-diagnosis") || null;
+      return json({ running: alarm !== null || busy, busy, nextRun: alarm ? new Date(alarm).toISOString() : null, intervalSeconds: 60, lastNewsCheck: lastCheck ? new Date(lastCheck).toISOString() : null, lastNewsResult: lastResult, lastDeepDiagnosis });
     }
     return json({ error: "Not found" }, 404);
   }
