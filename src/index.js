@@ -775,7 +775,16 @@ function hasCorruptedNewsText(value) {
   return false;
 }
 // RSS descriptions are leads/teasers, never substitutes for the full article body.
-function summarizeRssFallback() { return ""; }
+function summarizeRssFallback(value, title) {
+  const text = sanitizeArticleText(String(value || "").replace(/https?:\\/\\/\\S+/g, " "));
+  if (text.length < 300 || text.toLowerCase() === String(title || "").toLowerCase()) return "";
+  const sentences = text.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || [];
+  const useful = sentences.map(x => x.trim()).filter(x => x.length >= 35);
+  // A long, multi-sentence RSS body may be the publisher's complete editorial
+  // text. Short RSS leads/teasers are never accepted as a full news article.
+  if (useful.length < 3 || useful.join(" ").length < 300) return "";
+  return useful.join(" ").trim();
+}
 async function extractNewsArticle(item) {
   // When a feed has no article URL, still use its editorial description and
   // image candidates; every image is independently validated before publishing.
@@ -890,7 +899,7 @@ async function extractNewsArticle(item) {
     }
     telegramImages.sort((a, b) => b.score - a.score);
     return {
-      summary: summarizeArticleText(articleBodyFromHtml(html)),
+      summary: summarizeArticleText(articleBodyFromHtml(html)) || summarizeRssFallback(item.description, item.title),
       imageUrls: [...new Set(telegramImages.map(x => x.url))].slice(0, 10),
       editorialImageUrls: photoImageUrls
     };
