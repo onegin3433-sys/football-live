@@ -1980,9 +1980,25 @@ async function publishFootballNews(env) {
     return ((topClub && defeat) || (explicitSensation && (defeat || otherDecisiveResult))) &&
       footballNewsImportance(item) >= 28;
   };
-  const hasBreakingResult = candidates.some(isSensation);
-  if (cooldownActive && !hasBreakingResult) {
-    return { published: 0, reason: "minimum_news_interval", importanceChecked: candidates.length };
+  // A sensation can bypass the interval only if it is genuinely newer than
+  // the last published post and has not already been published under this RSS key.
+  // Otherwise a stale top-club defeat sitting in a 12-hour feed would disable
+  // the cooldown on every one-minute poll.
+  let hasBreakingResult = false;
+  if (cooldownActive) {
+    const lastPublishedAt = Date.parse(latest.published_at);
+    for (const item of candidates) {
+      if (!isSensation(item) || !(item.publishedAt > lastPublishedAt)) continue;
+      const alreadyPublished = await env.DB.prepare(
+        "SELECT news_key FROM news_posts WHERE news_key = ?"
+      ).bind(item.guid).first();
+      if (alreadyPublished) continue;
+      hasBreakingResult = true;
+      break;
+    }
+    if (!hasBreakingResult) {
+      return { published: 0, reason: "minimum_news_interval", importanceChecked: candidates.length };
+    }
   }
   // Keep Russian domestic football to roughly one post in four.
   // If the recent mix is already at/above that share, prefer equally eligible
