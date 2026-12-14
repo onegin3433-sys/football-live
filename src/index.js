@@ -293,6 +293,10 @@ function footballNewsImportance(item, articleText = "") {
   score += Math.max(0, 8 - ageHours / 6);
   return Math.round(score);
 }
+function isRussianFootballNews(item, articleText = "") {
+  const text = (String(item && item.title || "") + " " + String(item && item.description || "") + " " + String(articleText || "")).toLowerCase();
+  return /рпл|российск\w* премьер-лиг|чемпионат россии|кубок россии|суперкубок россии|первая лига россии|вторая лига россии|российск\w* футбол|сборн\w* россии|\bроссия\b|\bзенит\b|\bспартак\b|\bцска\b|\bлокомотив\b|\bдинамо москв|\bкраснодар\b|\bростов\b|\bруб\b|\bруб\b|\bурал\b|\bахмат\b|\bбалтика\b|\bторпедо\b|\bсочи\b|\bфакел\b|\bоренбург\b|\bкрылья советов\b|\bпари нн\b|\bакрон\b/i.test(text);
+}
 function footballNewsPriority(item) {
   return footballNewsImportance(item) >= 10 ? 0 : 1;
 }
@@ -1895,10 +1899,28 @@ async function publishFootballNews(env) {
   if (cooldownActive) {
     return { published: 0, reason: "minimum_news_interval", importanceChecked: candidates.length };
   }
+  // Keep Russian domestic football to roughly one post in four.
+  // If the recent mix is already at/above that share, prefer equally eligible
+  // international stories; Russian stories remain eligible when no alternative exists.
+  const recentPosts = await env.DB.prepare(
+    "SELECT title FROM news_posts ORDER BY published_at DESC LIMIT 4"
+  ).all();
+  const recentTitles = recentPosts.results || [];
+  const recentRussian = recentTitles.filter(row => isRussianFootballNews({ title: row.title })).length;
+  const russianShareHigh = recentTitles.length >= 3 && recentRussian >= 1;
   const orderedCandidates = candidates
-    .map(item => ({ item, importance: footballNewsImportance(item) }))
-    .sort((a, b) => b.importance - a.importance || b.item.publishedAt - a.item.publishedAt)
+    .map(item => ({
+      item,
+      importance: footballNewsImportance(item),
+      russian: isRussianFootballNews(item)
+    }))
+    .sort((a, b) => {
+      const aScore = a.importance - (russianShareHigh && a.russian ? 1000 : 0);
+      const bScore = b.importance - (russianShareHigh && b.russian ? 1000 : 0);
+      return bScore - aScore || b.importance - a.importance || b.item.publishedAt - a.item.publishedAt;
+    })
     .map(entry => entry.item);
+  console.log("Editorial mix policy", { targetRussianShare: 0.25, recentPosts: recentTitles.length, recentRussian, russianShareHigh });
   console.log("Football news ranked by editorial importance", orderedCandidates.slice(0, 5).map(item => ({ title: item.title, score: footballNewsImportance(item) })));
 
   let published = 0;
