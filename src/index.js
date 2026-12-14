@@ -1266,7 +1266,7 @@ async function getPredictionMatchContext(league, selected) {
   }
 }
 
-async function buildPredictionAnalysis(env) {
+async function buildPredictionAnalysis(env, storage = null) {
   if (!env.AI || !env.ODDS_API_KEY) throw new Error("Workers AI or ODDS_API_KEY is not configured");
   const sports = await oddsApiJson(env, "/sports/?all=true");
   const active = new Map((sports || []).map(s => [s.key, s]));
@@ -1282,9 +1282,20 @@ async function buildPredictionAnalysis(env) {
     }
   }));
   const now = Date.now();
+  const scheduledFixtures = storage ? await storage.get("daily-schedule-fixtures") || [] : [];
+  const scheduleDate = storage ? await storage.get("daily-schedule-date") : null;
   const candidates = oddsResponses.flatMap(x => x.events).filter(e => {
     const kickoff = Date.parse(e.commence_time);
-    return Number.isFinite(kickoff) && kickoff > now + 30 * 60 * 1000 && kickoff < now + 30 * 60 * 60 * 1000 && predictionMarketOptions(e).length >= 3;
+    if (!Number.isFinite(kickoff) || kickoff <= now + 30*60*1000 || kickoff >= now + 30*60*60*1000 || predictionMarketOptions(e).length < 3) return false;
+    if (scheduledFixtures.length) {
+      const h=normalizePredictionTeamName(e.home_team), a=normalizePredictionTeamName(e.away_team);
+      const f=scheduledFixtures.find(x=>normalizePredictionTeamName(x.home||x.home_team)===h && normalizePredictionTeamName(x.away||x.away_team)===a);
+      if(!f) return false;
+      const fd=String(f.kickoff||"").slice(0,10).replace(/-/g,"");
+      const ed=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(e.commence_time)).replace(/-/g,"");
+      if(fd && fd!==ed) return false;
+    } else if(scheduleDate) return false;
+    return true;
   });
   if (!candidates.length) return { available: false, reason: "no_suitable_matches_with_current_odds", leaguesChecked: leagueDefs.map(l => l.label), apiErrors: oddsResponses.filter(x => x.error).map(x => ({ league: x.league.label, error: x.error })) };
 
@@ -1427,7 +1438,7 @@ async function buildPredictionAnalysis(env) {
   }
   return {
     available: true,
-    selectedMatch: { id: selected.id, league: selected.leagueLabel, home: selected.home_team, away: selected.away_team, kickoff: selected.commence_time, selectionReason: matchChoice.reason },
+    selectedMatch: { id: selected.id, leagueId: selectedLeague?.id || ODDS_LEAGUE_ALIASES.find(l=>l.label===selected.leagueLabel)?.id || null, league: selected.leagueLabel, home: selected.home_team, away: selected.away_team, kickoff: selected.commence_time, selectionReason: matchChoice.reason },
     prediction: { market: best.market, outcome: best.outcome, point: best.point, odds: best.price, checkedAt: best.updatedAt, confidence: Math.round(100 * (best.market === "totals" ? historicalSupport.combinedRate : historicalSupport.empirical)), explanation: verifiedExplanation, caveat: best.market === "totals" ? (best.outcome === "Under" ? "Главный риск для ТМ — ранний гол, который заставит команды раскрыться." : "Главный риск для ТБ — низкая реализация моментов и осторожный темп игры.") : pick.caveat },
     teamLogos: matchContext.teamLogos,
     source: "The Odds API", bookmakersCompared: alternatives.length,
@@ -1517,11 +1528,48 @@ async function buildPredictionPoster(analysis) {
   canvas.composite(brand, Math.round((960-brand.width)/2), 504);
   return await canvas.encodeJPEG({ quality: 90 });
 }
-function buildPredictionCaption(analysis) {
+async function getPredictionStats(env) {
+  const q=await env.DB.prepare("SELECT status, COUNT(*) AS n FROM prediction_posts WHERE status IN ('won','lost','push') GROUP BY status").all();
+  const s={won:0,lost:0,push:0}; for(const x of q.results||[]) s[x.status]=Number(x.n)||0;
+  const rows=await env.DB.prepare("SELECT prediction FROM prediction_posts WHERE status IN ('won','lost','push')").all();
+  let profit=0; for(const x of rows.results||[]){try{const p=JSON.parse(x.prediction||"{}");if(p.result==="won")profit+=Number(p.odds)-1;else if(p.result==="lost")profit-=1;}catch{}}
+  const decided=s.won+s.lost; return {...s,total:decided+s.push,rate:decided?s.won/decided*100:0,profit};
+}
+function predictionStatsText(s){
+  if(!s.total)return "📊 <b>Статистика PRO Футбол:</b> пока нет рассчитанных прогнозов.";
+  return "📊 <b>Статистика PRO Футбол:</b> "+s.won+" побед · "+s.lost+" поражений · "+s.push+" возвратов\nПроходимость: "+s.rate.toFixed(1).replace(".",",")+"% · Прибыль: "+(s.profit>0?"+":"")+s.profit.toFixed(2)+" ед. (ставка 1 ед.)";
+}
+async function recordPrediction(env,dayKey,analysis,messageId){
+  await env.DB.prepare("INSERT INTO prediction_posts (day_key,selected_match,prediction,message_id,status,created_at) VALUES (?,?,?,?, 'published',?) ON CONFLICT(day_key) DO UPDATE SET selected_match=excluded.selected_match,prediction=excluded.prediction,message_id=excluded.message_id,status='published',created_at=excluded.created_at")
+    .bind(dayKey,JSON.stringify(analysis.selectedMatch),JSON.stringify({...analysis.prediction,result:"pending"}),messageId,new Date().toISOString()).run();
+}
+async function settlePredictionResults(env){
+  const q=await env.DB.prepare("SELECT day_key,selected_match,prediction FROM prediction_posts WHERE status='published'").all();
+  const groups=new Map();
+  for(const row of q.results||[]){try{const m=JSON.parse(row.selected_match||"{}");if(!m.leagueId||!m.id||!m.kickoff)continue;
+    const d=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(m.kickoff)).replace(/-/g,"");
+    const k=m.leagueId+"|"+d;if(!groups.has(k))groups.set(k,{leagueId:m.leagueId,date:d,items:[]});
+    groups.get(k).items.push({row,m,p:JSON.parse(row.prediction||"{}")});
+  }catch(e){console.warn("Invalid prediction row",e.message);}}
+  let settled=0;
+  for(const g of groups.values()){let board;try{board=await getJson(ESPN+"/"+g.leagueId+"/scoreboard?dates="+g.date+"&limit=100");}catch(e){console.warn("Prediction settlement fetch failed",e.message);continue;}
+    for(const x of g.items){const ev=(board.events||[]).find(e=>String(e.id)===String(x.m.id));if(!ev||ev.status?.type?.state!=="post")continue;
+      const ts=ev.competitions?.[0]?.competitors||[],h=ts.find(t=>t.homeAway==="home")||ts[0],a=ts.find(t=>t.homeAway==="away")||ts[1];if(!h||!a)continue;
+      const hs=Number(scoreOf(h)),as=Number(scoreOf(a));if(!Number.isFinite(hs)||!Number.isFinite(as))continue;
+      let result=null;const p=x.p;
+      if(p.market==="totals"){const t=hs+as,n=Number(p.point);if(!Number.isFinite(n))continue;result=t===n?"push":((p.outcome==="Over"?t>n:t<n)?"won":"lost");}
+      else if(p.market==="h2h"){const o=String(p.outcome||"").toLowerCase();if(["draw","tie","ничья"].includes(o))result=hs===as?"won":"lost";else if(normalizePredictionTeamName(o)===normalizePredictionTeamName(x.m.home))result=hs>as?"won":"lost";else if(normalizePredictionTeamName(o)===normalizePredictionTeamName(x.m.away))result=as>hs?"won":"lost";}
+      if(!result)continue;
+      await env.DB.prepare("UPDATE prediction_posts SET status=?,prediction=? WHERE day_key=? AND status='published'").bind(result,JSON.stringify({...p,result,finalScore:hs+":"+as,settledAt:new Date().toISOString()}),x.row.day_key).run();settled++;
+    }
+  }return {checked:(q.results||[]).length,settled};
+}
+async function buildPredictionCaption(analysis,env){
   const match = analysis.selectedMatch;
   const p = analysis.prediction;
   const kickoff = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(match.kickoff));
   const market = predictionMarketLabel(p);
+  const statsText = predictionStatsText(await getPredictionStats(env));
   const lines = [
     "⚽ <b>ПРОГНОЗ ДНЯ</b>",
     "",
@@ -1540,6 +1588,8 @@ function buildPredictionCaption(analysis) {
     "",
     "Коэффициент может измениться до начала матча.",
     "",
+    statsText,
+    "",
     "#ПрогнозДня #Футбол",
     "",
     '<i><a href="https://t.me/ProFbNews">PRO Футбол</a></i>'
@@ -1549,15 +1599,15 @@ function buildPredictionCaption(analysis) {
   return caption;
 }
 async function publishDailyPrediction(env, storage) {
-  const analysis = await buildPredictionAnalysis(env);
+  const analysis = await buildPredictionAnalysis(env, storage);
   if (!analysis.available) return { published: false, reason: analysis.reason, selectedMatch: analysis.selectedMatch || null };
   const image = await buildPredictionPoster(analysis);
-  const caption = buildPredictionCaption(analysis);
+  const caption = await buildPredictionCaption(analysis,env);
   const messageId = await telegramPhotoBytes(env, image, caption);
+  const dp=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+  const dayKey=dp.find(x=>x.type==="year").value+dp.find(x=>x.type==="month").value+dp.find(x=>x.type==="day").value;
+  await recordPrediction(env,dayKey,analysis,messageId);
   try { await publishMaxText(env, caption, "prediction"); } catch (e) { console.error("MAX prediction dispatch failed; Telegram remains published", e.message); }
-  const dayParts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
-  const get = type => dayParts.find(part => part.type === type).value;
-  const dayKey = get("year") + get("month") + get("day");
   await storage.put("daily-prediction-day", dayKey);
   await storage.put("daily-prediction-result", { published: true, messageId, selectedMatch: analysis.selectedMatch, prediction: analysis.prediction, players: analysis.players, publishedAt: new Date().toISOString() });
   return { published: true, messageId, selectedMatch: analysis.selectedMatch, prediction: analysis.prediction };
@@ -3217,9 +3267,9 @@ export default {
           return json({ ok: true, published: false, reason: analysis.reason, selectedMatch: analysis.selectedMatch || null, context: analysis.context || null });
         }
         const posterBytes = await buildPredictionPoster(analysis);
-        const caption = buildPredictionCaption(analysis);
+        const caption = await buildPredictionCaption(analysis,env);
         const messageId = await telegramPhotoBytes(env, posterBytes, caption);
-        await env.DB.prepare("UPDATE prediction_posts SET selected_match=?, prediction=?, message_id=?, status='published' WHERE day_key=?").bind(JSON.stringify(analysis.selectedMatch), JSON.stringify(analysis.prediction), messageId, dayKey).run();
+        await recordPrediction(env,dayKey,analysis,messageId);
         return json({ ok: true, published: true, messageId, selectedMatch: analysis.selectedMatch, prediction: analysis.prediction });
       } catch (error) {
         console.error("Prediction publication failed safely", error);
@@ -3675,6 +3725,7 @@ export class Poller {
         }
       }
       // Check saved fixtures before today's schedule can replace them.
+      try { const settled=await settlePredictionResults(this.env); if(settled.settled) console.log("Prediction results settled",settled); } catch(e) { console.error("Prediction settlement failed",e); }
       const resultsPost = await publishDailyResultsIfReady(this.env, this.ctx.storage);
       await this.ctx.storage.put("last-results-check", Date.now());
       await this.ctx.storage.put("last-results-result", { ...resultsPost, checkedAt: new Date().toISOString() });
