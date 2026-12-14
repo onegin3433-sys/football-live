@@ -240,6 +240,11 @@ function isFootballNews(item, articleText = "") {
   const rss = String(item && item.description || "").toLowerCase();
   const article = String(articleText || "").toLowerCase();
   const headlineAndFeed = title + " " + rss;
+  const fullStoryText = headlineAndFeed + " " + article;
+
+  // Roundups/digests combine several unrelated stories in one page. PRO Football
+  // publishes one verified story per post, never a morning digest as a single item.
+  if (/главное\\s+(?:к\\s+утру|за\\s+утро|за\\s+день|за\\s+неделю)|дайджест|обзор\\s+новостей|главные\\s+новости\\s+(?:дня|утра)|что\\s+произошло\\s+(?:сегодня|за\\s+день)/i.test(title)) return false;
 
   // Conservative editorial gate: if the title/feed do not clearly identify
   // football, do not publish. Generic words like "match", "club", "team",
@@ -249,7 +254,7 @@ function isFootballNews(item, articleText = "") {
 
   // Explicitly exclude other sports, even if an article also mentions football.
   const nonFootballSports = /хокке\w*|кхл|вхл|мхл|нхл|\bnhl\b|\bkhl\b|шайб\w*|буллит\w*|фигурн\w* катан\w*|фигурист\w*|конькобеж\w*|конькобежц\w*|гран[- ]при по льду|ледов\w* шоу|керлинг\w*|сноуборд\w*|фристайл\w*|прыжк\w* на лыж\w*|лыжн\w* гонк\w*|биатлон\w*|баскетбол\w*|нба\b|\bnba\b|волейбол\w*|теннис\w*|формул\s*1|\bf1\b|бокс\w*|мма\b|ufc\b|гандбол\w*|регби\w*/i;
-  if (nonFootballSports.test(headlineAndFeed)) return false;
+  if (nonFootballSports.test(fullStoryText)) return false;
 
   // Strong signals only: explicit football terminology, football competitions,
   // positions, match actions or transfer language. Generic sports vocabulary
