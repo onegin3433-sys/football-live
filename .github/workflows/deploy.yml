@@ -213,6 +213,20 @@ jobs:
           WORKER_URL: https://football-live.onegin343.workers.dev
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
 
+      # [republish-schedule-max] Send the saved daily match poster to MAX only; never duplicate Telegram.
+      - name: Republish saved daily match card to MAX [republish-schedule-max]
+        if: contains(github.event.head_commit.message, '[republish-schedule-max]')
+        run: |
+          RESPONSE=$(curl --max-time 120 --silent --show-error -w '\\nHTTP_STATUS:%{http_code}' -X POST "$WORKER_URL/republish-schedule-max" -H "Authorization: Bearer $ADMIN_KEY") || { echo "$RESPONSE"; exit 1; }
+          echo "$RESPONSE"
+          BODY="$(printf '%s' "$RESPONSE" | sed '/HTTP_STATUS:/d')"
+          STATUS="$(printf '%s' "$RESPONSE" | sed -n 's/^HTTP_STATUS://p')"
+          test "$STATUS" = "200" || { echo "MAX schedule recovery returned HTTP $STATUS"; exit 1; }
+          node -e 'const r=JSON.parse(process.argv[1]); if (r.ok !== true || r.published !== true) { console.error("MAX schedule card was not queued:", r); process.exit(1); } console.log("MAX schedule card queued:", r.matches, "matches; date:", r.scheduleDate, "pages:", r.pages);' "$BODY"
+        env:
+          WORKER_URL: https://football-live.onegin343.workers.dev
+          ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
+
       # [publish-results-manual] One-time recovery when Durable Object lost the saved schedule snapshot
       - name: Publish reconstructed results for December 11
         if: contains(github.event.head_commit.message, '[publish-results-manual]')
