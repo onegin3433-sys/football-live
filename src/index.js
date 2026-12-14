@@ -1022,7 +1022,7 @@ async function applyProFootballWatermark(sourceBytes, label = "t.me/ProFbNews") 
   // The old 17px regular-weight label looked blurred after JPEG encoding.
   // Use a larger bold Roboto label and render the overlay at 2x before downsampling.
   const fontSize = Math.max(21, Math.round(badgeSize * 0.19));
-  const padX = Math.max(16, Math.round(fontSize * 0.72));
+  const padX = Math.max(5, Math.round(fontSize * 0.2));
   const padY = Math.max(10, Math.round(fontSize * 0.48));
   const plateWidth = Math.max(badgeSize, Math.round(label.length * fontSize * 0.61) + padX * 2);
   const plateHeight = fontSize + padY * 2;
