@@ -21,7 +21,10 @@ const NEWS_FEEDS = [
   "https://www.euro-football.ru/feed",
   // Additional football-focused sources plus RIA Sport, whose RSS carries editorial images.
   "https://ria.ru/export/sport/rss2/index.xml?page_type=google_newsstand",
-  "https://www.sports.ru/rss/rubric.xml?s=208"
+  "https://www.sports.ru/rss/rubric.xml?s=208",
+  // Additional football-only editorial feeds with article pages and match photography.
+  "https://www.sport.ru/rssfeeds/football.rss",
+  "https://www.soccer.ru/rss.xml"
 ];
 function decodeXml(value) {
   const namedEntities = {
