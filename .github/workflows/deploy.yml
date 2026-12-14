@@ -292,6 +292,13 @@ jobs:
           RESPONSE=$(curl --max-time 10 --fail-with-body --silent --show-error "https://football-live.onegin343.workers.dev/news-poller-status")
           echo "$RESPONSE"
           node -e 'const d=JSON.parse(process.argv[1]); if (!d.running) { console.error("Independent news poller is not running"); process.exit(1); } console.log("News poller running; last result:", JSON.stringify(d.lastNewsResult));' "$RESPONSE"
+      - name: Diagnose why football news is not publishing
+        run: |
+          echo "=== RSS sources, recent articles, photo availability, duplicate filtering and last publish result ==="
+          curl --max-time 45 --fail-with-body --silent --show-error "$WORKER_URL/news-diagnostics"
+        env:
+          WORKER_URL: https://football-live.onegin343.workers.dev
+
 
 # Trigger a non-publishing prediction preview after prediction pipeline changes.
 
