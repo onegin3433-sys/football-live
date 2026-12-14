@@ -204,7 +204,7 @@ jobs:
       - name: Mirror already published daily results to MAX [republish-results-max]
         if: contains(github.event.head_commit.message, '[republish-results-max]')
         run: |
-          RESPONSE=$(curl --max-time 120 --silent --show-error -w '\\nHTTP_STATUS:%{http_code}' -X POST "$WORKER_URL/republish-results-max" -H "Authorization: Bearer $ADMIN_KEY") || { echo "$RESPONSE"; exit 1; }
+          RESPONSE=$(curl --max-time 120 --silent --show-error -w '\nHTTP_STATUS:%{http_code}' -X POST "$WORKER_URL/republish-results-max" -H "Authorization: Bearer $ADMIN_KEY") || { echo "$RESPONSE"; exit 1; }
           echo "$RESPONSE"
           BODY="$(printf '%s' "$RESPONSE" | sed '/HTTP_STATUS:/d')"
           STATUS="$(printf '%s' "$RESPONSE" | sed -n 's/^HTTP_STATUS://p')"
