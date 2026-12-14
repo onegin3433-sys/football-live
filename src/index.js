@@ -248,14 +248,14 @@ function isFootballNews(item, articleText = "") {
   if (offTopic.test(headlineAndFeed)) return false;
 
   // Explicitly exclude other sports, even if an article also mentions football.
-  const nonFootballSports = /хокке\w*|кхл|вхл|мхл|нхл|\bnhl\b|\bkhl\b|шайб\w*|буллит\w*|баскетбол\w*|нба\b|\bnba\b|волейбол\w*|теннис\w*|формул\s*1|\bf1\b|биатлон\w*|лыжн\w* гонк\w*|бокс\w*|мма\b|ufc\b|гандбол\w*|регби\w*/i;
+  const nonFootballSports = /хокке\w*|кхл|вхл|мхл|нхл|\bnhl\b|\bkhl\b|шайб\w*|буллит\w*|фигурн\w* катан\w*|фигурист\w*|конькобеж\w*|конькобежц\w*|гран[- ]при по льду|ледов\w* шоу|керлинг\w*|сноуборд\w*|фристайл\w*|прыжк\w* на лыж\w*|лыжн\w* гонк\w*|биатлон\w*|баскетбол\w*|нба\b|\bnba\b|волейбол\w*|теннис\w*|формул\s*1|\bf1\b|бокс\w*|мма\b|ufc\b|гандбол\w*|регби\w*/i;
   if (nonFootballSports.test(headlineAndFeed)) return false;
 
   // Strong signals only: explicit football terminology, football competitions,
   // positions, match actions or transfer language. Generic sports vocabulary
   // cannot qualify a story. Article body is used only after feed metadata has
   // already supplied a clear football signal.
-  const strongFootballSignal = /футбол\w*|футбольн\w*|soccer|\bfootball\b|\bфк\b|\bfc\b|(?:^|[^а-яё])гол(?:а|ов|у|ом|е)?(?:$|[^а-яё])|сборн\w*|чемпионат\w*|премьер-лиг\w*|лига чемпионов|лига европ\w*|лига наций|кубок\s+(?:мира|россии|англии|испан|итал|герман|франц|турц)|трансфер\w*|нападающ\w*|защитник\w*|полузащитник\w*|вратар\w*|пенальти\w*|еврокуб\w*|ла\s*лиг\w*|бундеслиг\w*|серия\s*а|апл\b|рпл\b|премьер\s*лига/i;
+  const strongFootballSignal = /футбол\w*|футбольн\w*|soccer|\bfootball\b|\bфк\b|\bfc\b|(?:^|[^а-яё])гол(?:а|ов|у|ом|е)?(?:$|[^а-яё])|сборн\w* по футболу|чемпионат\s+(?:мира|европы|россии|англии|испании|германии|италии|франции) по футболу|премьер-лиг\w*|лига чемпионов|лига европ\w*|лига наций|кубок\s+(?:мира|россии|англии|испан|итал|герман|франц|турц)|трансфер\w*|нападающ\w*|защитник\w*|полузащитник\w*|вратар\w*|пенальти\w*|еврокуб\w*|ла\s*лиг\w*|бундеслиг\w*|серия\s*а|апл\b|рпл\b|премьер\s*лига/i;
   // Validate using the extracted article too: football headlines often name
   // only the club/player, while the article body identifies the sport clearly.
   // Generic words such as "match", "club", "team" and "player" remain insufficient.
