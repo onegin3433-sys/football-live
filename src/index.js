@@ -19,6 +19,10 @@ const NEWS_FEEDS = [
   "https://www.championat.com/rss/news/football/",
   "https://www.sport-express.ru/services/materials/news/football/se/",
   "https://www.euro-football.ru/feed",
+  // Mixed-sport feed; the editorial football filter rejects hockey and other sports.
+  "https://www.sports.ru/rss/topnews.xml",
+  // Dedicated Juventus feed improves coverage of major club stories.
+  "https://www.euro-football.ru/team/yuventus/rss",
   // Additional football-focused sources plus RIA Sport, whose RSS carries editorial images.
   "https://ria.ru/export/sport/rss2/index.xml?page_type=google_newsstand",
   // Soccer.ru is retained as a fallback; broken Sports.ru and low-quality Sport.ru RSS
@@ -282,6 +286,9 @@ function footballNewsImportance(item, articleText = "") {
   hit(/травм|операци|пропустит сезон|выбыл на несколько месяцев|крестоообразн|перелом|injury|ruled out/i, 20, 12);
   hit(/скандал|дисквалификац|лиш[её]н очков|санкци|расследован|судебн|арест|договорн\w* матч|допинг/i, 22, 12);
   hit(/финал|полуфинал|решающий матч|чемпионство|завоевал титул|вылет из турнира|выход в финал|победитель турнира/i, 18, 12);
+  // Fresh defeats and unexpected results of major clubs are breaking editorial news.
+  hit(/проиграл|поражени[ея]|уступил|сенсационн\w* поражени|разгромлен|defeat|beaten|lost to|shock loss/i, 22, 18);
+  hit(/ювентус|juventus|реал мадрид|real madrid|барселон|barcelona|ливерпул|liverpool|манчестер юнайтед|manchester united|манчестер сити|manchester city|бавари|bayern|псж|paris saint-germain|интер\b|милан\b/i, 7, 5);
   hit(/сенсац|разгром|камбэк|отыгрался|рекорд|историческ|первый в истории|победн\w* серия/i, 14, 10);
   hit(/месси|роналду|мбаппе|холанд|салах|ямаль|беллингем|винисиус|палмер|де бр[её]йн/i, 7, 4);
   hit(/лига чемпионов|champions league|чемпионат мира|кубок мира|евро-?20\d{2}|лига европы/i, 6, 3);
@@ -1953,8 +1960,13 @@ async function publishFootballNews(env) {
       return true;
     });
 
-  // Every post respects the agreed 20-minute minimum interval to avoid bursts.
-  if (cooldownActive) {
+  // Breaking results/sensational defeats of major clubs may bypass the 20-minute
+  // cooldown; routine stories still respect the spacing rule.
+  const hasBreakingResult = candidates.some(item =>
+    footballNewsImportance(item) >= 28 &&
+    /проиграл|поражени[ея]|уступил|сенсационн\w* поражени|разгромлен|defeat|beaten|lost to|shock loss/i.test(String(item.title || "") + " " + String(item.description || ""))
+  );
+  if (cooldownActive && !hasBreakingResult) {
     return { published: 0, reason: "minimum_news_interval", importanceChecked: candidates.length };
   }
   // Keep Russian domestic football to roughly one post in four.
@@ -1973,8 +1985,10 @@ async function publishFootballNews(env) {
       russian: isRussianFootballNews(item)
     }))
     .sort((a, b) => {
-      const aScore = a.importance - (russianShareHigh && a.russian ? 1000 : 0);
-      const bScore = b.importance - (russianShareHigh && b.russian ? 1000 : 0);
+      const aBreaking = a.importance >= 28 && /проиграл|поражени[ея]|уступил|сенсационн\w* поражени|разгромлен|defeat|beaten|lost to|shock loss/i.test(String(a.item.title || "") + " " + String(a.item.description || ""));
+      const bBreaking = b.importance >= 28 && /проиграл|поражени[ея]|уступил|сенсационн\w* поражени|разгромлен|defeat|beaten|lost to|shock loss/i.test(String(b.item.title || "") + " " + String(b.item.description || ""));
+      const aScore = a.importance + (aBreaking ? 100 : 0) - (russianShareHigh && a.russian ? 1000 : 0);
+      const bScore = b.importance + (bBreaking ? 100 : 0) - (russianShareHigh && b.russian ? 1000 : 0);
       return bScore - aScore || b.importance - a.importance || b.item.publishedAt - a.item.publishedAt;
     })
     .map(entry => entry.item);
