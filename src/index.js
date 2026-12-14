@@ -1041,7 +1041,7 @@ async function applyProFootballWatermark(sourceBytes, label = "t.me/ProFbNews") 
   const overlay = highResolutionOverlay.resize(overlayWidth, overlayHeight);
   const x = photo.width - overlay.width - margin;
   const y = photo.height - overlay.height - margin;
-  photo.composite(resizedLogo, { x: x + Math.round((overlay.width - badgeSize)/2), y, opacity: 0.8 });
+  photo.composite(resizedLogo, { x: x + Math.round((overlay.width - badgeSize)/2), y, opacity: 0.35 });
   photo.composite(overlay, { x, y, opacity: 0.8 });
   return await photo.encodeJPEG({ quality: 95 });
 }
