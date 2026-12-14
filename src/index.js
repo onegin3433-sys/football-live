@@ -2494,6 +2494,7 @@ async function publishMaxPosterAlbumBytes(env, images, caption) {
       chat_id: String(status.chatId),
       text: maxTextFromTelegram(caption),
       kind: "post",
+      pin_post: true,
       ...(photoUrls.length === 1 ? { photo_url: photoUrls[0] } : { photo_urls: photoUrls })
     });
   } catch (error) {
@@ -2705,7 +2706,7 @@ async function publishSchedule(env, storage = null) {
   const fixtures = await fixturesForDate(todayKey);
   // No fixtures today means no Telegram post at all; never substitute a future matchday.
   if (!fixtures.length) {
-    const previousIds = storage ? await storage.get("daily-schedule-message-ids") || [] : [];
+    const previousIds = storage ? await storage.get("daily-card-message-ids") || await storage.get("daily-schedule-message-ids") || [] : [];
     for (const previousId of previousIds) {
       try { await telegramUnpin(env, previousId); }
       catch (error) { console.warn("Could not unpin previous daily schedule", previousId, error.message); }
@@ -2754,6 +2755,7 @@ async function publishSchedule(env, storage = null) {
   if (postMessageId) await telegramPin(env, postMessageId);
   if (storage) {
     await storage.put("daily-schedule-message-ids", postMessageId ? [postMessageId] : []);
+    await storage.put("daily-card-message-ids", postMessageId ? [postMessageId] : []);
     await storage.put("daily-schedule-date", scheduleDateKey);
     await storage.put("daily-schedule-fixtures", fixtures.map(match => ({ ...match, kickoff: new Date(match.kickoff).toISOString() })));
     await storage.delete("daily-results-published");
@@ -2892,6 +2894,14 @@ async function publishDailyResultsIfReady(env, storage) {
     if (id) messageIds = [id];
   }
   if (!messageIds.length) throw new Error("Telegram did not confirm results poster publication");
+  const previousCardIds = await storage.get("daily-card-message-ids") || await storage.get("daily-schedule-message-ids") || [];
+  for (const previousId of previousCardIds) {
+    try { await telegramUnpin(env, previousId); }
+    catch (error) { console.warn("Could not unpin previous daily card post", previousId, error.message); }
+  }
+  const resultsPostId = messageIds[0];
+  if (resultsPostId) await telegramPin(env, resultsPostId);
+  await storage.put("daily-card-message-ids", resultsPostId ? [resultsPostId] : []);
   const maxResults = [await publishMaxPosterAlbumBytes(env, maxImages, caption)];
   await storage.put("daily-results-published", scheduleDate);
   return { published: true, matches: completed.length, messages: messageIds.length, scheduleDate, messageIds, maxQueued: maxResults.filter(x => x && x.queued).length, maxResults };
