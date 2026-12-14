@@ -808,6 +808,38 @@ async function extractNewsArticle(item) {
       if (excluded || !editorialContainer) continue;
       for (let i = 0; i < candidates.length; i++) add(candidates[i], 150 - i);
     }
+    // Many publishers expose the real lead photograph in JSON-LD rather than
+    // an <img> inside <article>. Treat structured article images as editorial
+    // candidates, but still validate the downloaded file and its dimensions.
+    const collectStructuredImages = value => {
+      if (!value || typeof value !== "object") return;
+      if (Array.isArray(value)) { value.forEach(collectStructuredImages); return; }
+      const imageValues = [value.image, value.thumbnailUrl, value.thumbnail, value.primaryImageOfPage]
+        .flatMap(entry => Array.isArray(entry) ? entry : [entry]);
+      for (const entry of imageValues) {
+        const imageUrl = typeof entry === "string" ? entry :
+          entry && typeof entry === "object" ? (entry.url || entry.contentUrl || entry["@id"]) : "";
+        if (imageUrl && !/(?:logo|avatar|icon|sprite|advert|promo|social.?card|title.?card|preview.?card|placeholder|default.?image)/i.test(String(imageUrl))) add(imageUrl, 115);
+      }
+      if (value["@graph"]) collectStructuredImages(value["@graph"]);
+      if (value.mainEntity) collectStructuredImages(value.mainEntity);
+      if (value.mainEntityOfPage) collectStructuredImages(value.mainEntityOfPage);
+      if (value.hasPart) collectStructuredImages(value.hasPart);
+      if (value.associatedMedia) collectStructuredImages(value.associatedMedia);
+    };
+    for (const script of html.match(/<script\\b[^>]*type=["']application\\/ld\\+json["'][^>]*>[\\s\\S]*?<\\/script>/gi) || []) {
+      const rawJson = script.replace(/^<script\\b[^>]*>/i, "").replace(/<\\/script>$/i, "");
+      try { collectStructuredImages(JSON.parse(rawJson)); } catch (_) {}
+    }
+    // Open Graph lead photos are a secondary fallback, never generic cards.
+    for (const tag of html.match(/<meta\\b[^>]*>/gi) || []) {
+      const key = tag.match(/\\b(?:property|name)\\s*=\\s*["']([^"']+)["']/i);
+      const value = tag.match(/\\bcontent\\s*=\\s*["']([^"']+)["']/i);
+      if (key && value && /^(?:og:image|og:image:url|twitter:image(?::src)?)$/i.test(key[1]) &&
+          !/(?:logo|avatar|icon|sprite|social.?card|title.?card|preview.?card|placeholder|default.?image)/i.test(value[1])) {
+        add(value[1], 75);
+      }
+    }
     // Article-body images are preferred. RSS media/enclosure images are a
     // fallback when the publisher's page hides its photo behind scripts or blocks
     // automated readers. They still pass telegramPhoto's real-image, size and
