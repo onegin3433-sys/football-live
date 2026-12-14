@@ -215,6 +215,7 @@ jobs:
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
 
       # [republish-schedule-max] Send the saved daily match poster to MAX only; never duplicate Telegram.
+      # One-time recovery after the watermark typography update.
       - name: Republish saved daily match card to MAX [republish-schedule-max]
         if: contains(github.event.head_commit.message, '[republish-schedule-max]')
         run: |
