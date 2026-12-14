@@ -1941,13 +1941,14 @@ async function publishFootballNews(env) {
   const cooldownActive = !!(latest && Date.now() - Date.parse(latest.published_at) < 20 * 60 * 1000);
   const today = newsDayKey();
 
-  const feedResults = await Promise.allSettled(NEWS_FEEDS.map(async url => {
+  const feedResults = await Promise.allSettled(NEWS_FEEDS.map(async (url, index) => {
     const response = await fetch(url, {
       headers: { "User-Agent": "FootballLive/0.1", "Accept": "application/rss+xml, application/xml, text/xml" },
       signal: AbortSignal.timeout(6000)
     });
     if (!response.ok) throw new Error("RSS HTTP " + response.status);
-    return parseNewsFeed(await response.text());
+    const items = parseNewsFeed(await response.text());
+    return items.map(item => ({ ...item, sourceUrl: url, sourcePriority: url === "https://www.euro-football.ru/feed" ? 1.6 : 1 }));
   }));
   const collected = [];
   for (let i = 0; i < feedResults.length; i++) {
@@ -2015,13 +2016,14 @@ async function publishFootballNews(env) {
     .map(item => ({
       item,
       importance: footballNewsImportance(item),
+      sourcePriority: item.sourcePriority || 1,
       russian: isRussianFootballNews(item)
     }))
     .sort((a, b) => {
       const aBreaking = isSensation(a.item);
       const bBreaking = isSensation(b.item);
-      const aScore = a.importance + (aBreaking ? 2000 : 0) - (russianShareHigh && a.russian && !aBreaking ? 1000 : 0);
-      const bScore = b.importance + (bBreaking ? 2000 : 0) - (russianShareHigh && b.russian && !bBreaking ? 1000 : 0);
+      const aScore = a.importance * a.sourcePriority + (aBreaking ? 2000 : 0) - (russianShareHigh && a.russian && !aBreaking ? 1000 : 0);
+      const bScore = b.importance * b.sourcePriority + (bBreaking ? 2000 : 0) - (russianShareHigh && b.russian && !bBreaking ? 1000 : 0);
       return bScore - aScore || b.importance - a.importance || b.item.publishedAt - a.item.publishedAt;
     })
     .map(entry => entry.item);
