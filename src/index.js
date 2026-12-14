@@ -2468,14 +2468,14 @@ async function publishMaxPosterBytes(env, bytes, caption) {
     const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
     const status = await (await stub.fetch("https://poller/max/status")).json();
     if (!status.chatId) return { queued: false, reason: "MAX channel is not linked" };
-    // MAX posters are rendered with the MAX-specific footer before upload.
-    // Do not overlay the generic watermark: it duplicates the logo and obscures the footer.
-    if (!(bytes instanceof Uint8Array) || bytes.byteLength < 8000 || bytes.byteLength > 10 * 1024 * 1024) {
-      throw new Error("MAX poster size is invalid");
+    // MAX posters omit the Telegram footer and receive the original logo badge with the MAX URL.
+    const brandedBytes = await applyProFootballWatermark(bytes, "max.ru/channel_PFN");
+    if (!(brandedBytes instanceof Uint8Array) || brandedBytes.byteLength < 8000 || brandedBytes.byteLength > 10 * 1024 * 1024) {
+      throw new Error("MAX watermarked poster size is invalid");
     }
     const key = crypto.randomUUID();
     const stored = await stub.fetch("https://poller/max/store-image/" + key, {
-      method: "POST", headers: { "content-type": "image/jpeg" }, body: bytes
+      method: "POST", headers: { "content-type": "image/jpeg" }, body: brandedBytes
     });
     if (!stored.ok) throw new Error("Could not stage MAX results poster: HTTP " + stored.status);
     return dispatchMaxAction(env, "send_message", {
@@ -2644,9 +2644,11 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
     const centerText = await boldText(centerLabel, displayMode === "results" ? 31 : 29, 0xffffe18aff);
     canvas.composite(centerText, Math.round((width-centerText.width)/2), y+27);
   }
-  // Channel-specific footer: Telegram keeps its own link; MAX gets its own URL.
-  const footerText = await boldText("PRO ФУТБОЛ  ·  " + watermarkLabel, 21, 0xffffffff);
-  canvas.composite(footerText, 34, 1218);
+  // Telegram cards keep the lower-left signature. MAX cards use only the bottom-right logo badge.
+  if (watermarkLabel) {
+    const footerText = await boldText("PRO ФУТБОЛ  ·  " + watermarkLabel, 21, 0xffffffff);
+    canvas.composite(footerText, 34, 1218);
+  }
   return await canvas.encodeJPEG({ quality: 93 });
 }
 async function publishSchedule(env, storage = null) {
@@ -2763,7 +2765,7 @@ async function republishDailyScheduleToMax(env, storage) {
   const crestBudget = { remaining: fixtures.length * 2 };
   const images = [];
   for (let page = 0; page < pages.length; page++) {
-    images.push(await renderSchedulePosterPage(pages[page], scheduleDate, page, pages.length, crestBudget, storage, "schedule", "max.ru/channel_PFN"));
+    images.push(await renderSchedulePosterPage(pages[page], scheduleDate, page, pages.length, crestBudget, storage, "schedule", ""));
   }
   const date = new Intl.DateTimeFormat("ru-RU", {
     timeZone: "Europe/Moscow", weekday: "long", day: "numeric", month: "long"
@@ -2812,7 +2814,7 @@ async function republishDailyResultsToMax(env, storage) {
   const images = [];
   const crestBudget = { remaining: completed.length * 2 };
   for (let page = 0; page < pages.length; page++) {
-    images.push(await renderSchedulePosterPage(pages[page], scheduleDate, page, pages.length, crestBudget, storage, "results", "max.ru/channel_PFN"));
+    images.push(await renderSchedulePosterPage(pages[page], scheduleDate, page, pages.length, crestBudget, storage, "results", ""));
   }
   const dateLabel = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", day: "numeric", month: "long", year: "numeric" })
     .format(new Date(Date.UTC(Number(scheduleDate.slice(0,4)), Number(scheduleDate.slice(4,6))-1, Number(scheduleDate.slice(6,8)), 12)));
