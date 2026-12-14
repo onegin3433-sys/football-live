@@ -15,17 +15,17 @@ const ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer";
 // Russian football news feeds. Links are retained only for internal deduplication;
 // Telegram posts intentionally contain no source URL.
 const NEWS_FEEDS = [
-  // Established Russian football news feeds.
+  // Russian football news feeds with article pages and editorial image extraction.
   "https://www.championat.com/rss/news/football/",
-  "https://www.sport-express.ru/services/materials/news/football/se/",
   "https://www.euro-football.ru/feed",
-  // Mixed-sport feed; the editorial football filter rejects hockey and other sports.
-  "https://www.sports.ru/rss/topnews.xml",
-  // Additional football-focused sources plus RIA Sport, whose RSS carries editorial images.
   "https://ria.ru/export/sport/rss2/index.xml?page_type=google_newsstand",
-  // Soccer.ru is retained as a fallback; broken Sports.ru and low-quality Sport.ru RSS
-  // are intentionally excluded until their feeds provide usable football articles.
-  "https://www.soccer.ru/rss.xml"
+  // Additional Russian newsrooms. TASS is a general feed; the football-only
+  // classifier rejects unrelated topics. Images are still required and validated.
+  "https://tass.ru/rss/v2.xml",
+  "https://www.sport.ru/rssfeeds/news.rss",
+  "https://static.feed.rbc.ru/rbc/logical/footer/sport_newsline.rss",
+  // Mixed-sport feed; the editorial football filter rejects hockey and other sports.
+  "https://www.sports.ru/rss/topnews.xml"
 ];
 function decodeXml(value) {
   const namedEntities = {
