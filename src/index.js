@@ -2418,6 +2418,7 @@ async function dispatchMaxAction(env, action, payload) {
 }
 function maxTextFromTelegram(caption) {
   return String(caption || "")
+    .replace(/\\n/g, "\n")
     .replace(/<a href="https:\/\/t\.me\/ProFbNews">PRO Футбол<\/a>/g, '<a href="https://max.ru/channel_PFN">PRO Футбол</a>')
     .split("\n").filter(line => !/^\s*#[\p{L}\p{N}_]+(?:\s+#[\p{L}\p{N}_]+)*\s*$/u.test(line)).join("\n")
     .replace(/\n{3,}/g, "\n\n");
@@ -2467,9 +2468,15 @@ async function publishMaxPosterBytes(env, bytes, caption) {
     const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
     const status = await (await stub.fetch("https://poller/max/status")).json();
     if (!status.chatId) return { queued: false, reason: "MAX channel is not linked" };
+    // MAX schedule/results posters must carry the original PRO Футбол logo
+    // and the MAX channel URL (never the Telegram URL).
+    const brandedBytes = await applyProFootballWatermark(bytes, "max.ru/channel_PFN");
+    if (!(brandedBytes instanceof Uint8Array) || brandedBytes.byteLength < 8000 || brandedBytes.byteLength > 10 * 1024 * 1024) {
+      throw new Error("MAX watermarked poster size is invalid");
+    }
     const key = crypto.randomUUID();
     const stored = await stub.fetch("https://poller/max/store-image/" + key, {
-      method: "POST", headers: { "content-type": "image/jpeg" }, body: bytes
+      method: "POST", headers: { "content-type": "image/jpeg" }, body: brandedBytes
     });
     if (!stored.ok) throw new Error("Could not stage MAX results poster: HTTP " + stored.status);
     return dispatchMaxAction(env, "send_message", {
