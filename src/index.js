@@ -3124,6 +3124,20 @@ async function poll(env) {
   return results;
 }
 export default {
+  // Watchdog: Cloudflare Cron re-arms the independent news Durable Object
+  // if its alarm was ever lost or stopped. No channel test messages are sent.
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil((async () => {
+      if (!env.NEWS_POLLER) throw new Error("NEWS_POLLER binding is missing");
+      const stub = env.NEWS_POLLER.get(env.NEWS_POLLER.idFromName("football-live-news"));
+      const statusResponse = await stub.fetch("https://news-poller/status");
+      const status = await statusResponse.json();
+      if (!status.running) {
+        const started = await stub.fetch("https://news-poller/start", { method: "POST" });
+        console.log("News poller watchdog re-armed", await started.json());
+      }
+    })().catch(error => console.error("News poller watchdog failed", error)));
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
     if ((url.pathname === "/publish-prediction-now" || url.pathname === "/republish-prediction-now") && request.method === "POST") {
