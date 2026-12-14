@@ -756,7 +756,7 @@ function summarizeArticleText(value) {
   const text = sanitizeArticleText(value);
   const sentences = text.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || [];
   const useful = sentences.map(x => x.trim()).filter(x => x.length > 25);
-  if (text.length < 350 || useful.length < 3) return "";
+  if (text.length < 220 || useful.length < 2) return "";
   return text;
 }
 
