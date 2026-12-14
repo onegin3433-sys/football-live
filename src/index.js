@@ -21,9 +21,8 @@ const NEWS_FEEDS = [
   "https://www.euro-football.ru/feed",
   // Additional football-focused sources plus RIA Sport, whose RSS carries editorial images.
   "https://ria.ru/export/sport/rss2/index.xml?page_type=google_newsstand",
-  "https://www.sports.ru/rss/rubric.xml?s=208",
-  // Additional football-only editorial feeds with article pages and match photography.
-  "https://www.sport.ru/rssfeeds/football.rss",
+  // Soccer.ru is retained as a fallback; broken Sports.ru and low-quality Sport.ru RSS
+  // are intentionally excluded until their feeds provide usable football articles.
   "https://www.soccer.ru/rss.xml"
 ];
 function decodeXml(value) {
@@ -1684,7 +1683,7 @@ async function diagnoseFootballNews(env) {
   }
   return {
     checkedAt: new Date().toISOString(),
-    policy: { dailyLimit: null, requirePhoto: true, requireFullArticle: true, maxAgeHours: 12, minimumIntervalMinutes: 20 },
+    policy: { dailyLimit: null, requirePhoto: true, requireFullArticle: true, maxAgeHours: 12, minimumIntervalMinutes: 15 },
     feeds, db, selection
   };
 }
@@ -2760,7 +2759,7 @@ async function publishSchedule(env, storage = null) {
     await storage.put("daily-schedule-fixtures", fixtures.map(match => ({ ...match, kickoff: new Date(match.kickoff).toISOString() })));
     await storage.delete("daily-results-published");
   }
-  return { messageId: messageIds[0] || null, messageIds, pinned: postMessageId ? 1 : 0, messages: messageIds.length, matches: fixtures.length, scheduleDate: scheduleDateKey, nextFootballDay, leaguesWithErrors: failures.length, failures };
+  return { messageId: messageIds[0] || null, messageIds, pinned: postMessageId ? 1 : 0, messages: messageIds.length, matches: fixtures.length, scheduleDate: scheduleDateKey, leaguesWithErrors: failures.length, failures };
 }
 async function republishDailyScheduleToMax(env, storage) {
   const fixtures = await storage.get("daily-schedule-fixtures") || [];
