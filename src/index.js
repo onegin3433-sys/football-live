@@ -827,14 +827,14 @@ async function extractNewsArticle(item) {
       if (value.hasPart) collectStructuredImages(value.hasPart);
       if (value.associatedMedia) collectStructuredImages(value.associatedMedia);
     };
-    for (const script of html.match(/<script\\b[^>]*type=["']application\\/ld\\+json["'][^>]*>[\\s\\S]*?<\\/script>/gi) || []) {
-      const rawJson = script.replace(/^<script\\b[^>]*>/i, "").replace(/<\\/script>$/i, "");
+    for (const script of html.match(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi) || []) {
+      const rawJson = script.replace(/^<script\b[^>]*>/i, "").replace(/<\/script>$/i, "");
       try { collectStructuredImages(JSON.parse(rawJson)); } catch (_) {}
     }
     // Open Graph lead photos are a secondary fallback, never generic cards.
-    for (const tag of html.match(/<meta\\b[^>]*>/gi) || []) {
-      const key = tag.match(/\\b(?:property|name)\\s*=\\s*["']([^"']+)["']/i);
-      const value = tag.match(/\\bcontent\\s*=\\s*["']([^"']+)["']/i);
+    for (const tag of html.match(/<meta\b[^>]*>/gi) || []) {
+      const key = tag.match(/\b(?:property|name)\s*=\s*["']([^"']+)["']/i);
+      const value = tag.match(/\bcontent\s*=\s*["']([^"']+)["']/i);
       if (key && value && /^(?:og:image|og:image:url|twitter:image(?::src)?)$/i.test(key[1]) &&
           !/(?:logo|avatar|icon|sprite|social.?card|title.?card|preview.?card|placeholder|default.?image)/i.test(value[1])) {
         add(value[1], 75);
