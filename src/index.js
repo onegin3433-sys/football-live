@@ -751,11 +751,12 @@ function articleBodyFromHtml(html) {
 }
 function summarizeArticleText(value) {
   // Sanitize again at the final publishing boundary, including structured articleBody.
-  // Short interview/news items can be complete in two substantial paragraphs.
+  // A short RSS teaser is not a complete article. Require a substantive body
+  // with enough detail to distinguish it from a headline plus one-sentence lead.
   const text = sanitizeArticleText(value);
   const sentences = text.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || [];
   const useful = sentences.map(x => x.trim()).filter(x => x.length > 25);
-  if (text.length < 160 || useful.length < 2) return "";
+  if (text.length < 350 || useful.length < 3) return "";
   return text;
 }
 
@@ -773,17 +774,8 @@ function hasCorruptedNewsText(value) {
   if (letters < 90 || letters / Math.max(1, text.length) < 0.45) return true;
   return false;
 }
-// [publish-news-test] Keep RSS editorial text available when publisher pages block extraction.
-function summarizeRssFallback(value, title) {
-  const text = String(value || "").replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
-  if (text.length < 90 || text.toLowerCase() === String(title || "").toLowerCase()) return "";
-  const sentences = (text.match(/[^.!?]+[.!?]+(?:["»”)]*)/g) || [])
-    .map(x => x.trim()).filter(x => x.length >= 35);
-  // RSS feeds often provide concise editorial teasers instead of full article text.
-  // Publish a sufficiently informative teaser rather than dropping every fresh item.
-  const summary = (sentences.length ? sentences.slice(0, 3).join(" ") : text).slice(0, 420).trim();
-  return summary.length >= 90 ? summary : "";
-}
+// RSS descriptions are leads/teasers, never substitutes for the full article body.
+function summarizeRssFallback() { return ""; }
 async function extractNewsArticle(item) {
   // When a feed has no article URL, still use its editorial description and
   // image candidates; every image is independently validated before publishing.
@@ -898,7 +890,7 @@ async function extractNewsArticle(item) {
     }
     telegramImages.sort((a, b) => b.score - a.score);
     return {
-      summary: summarizeArticleText(articleBodyFromHtml(html)) || summarizeRssFallback(item.description, item.title),
+      summary: summarizeArticleText(articleBodyFromHtml(html)),
       imageUrls: [...new Set(telegramImages.map(x => x.url))].slice(0, 10),
       editorialImageUrls: photoImageUrls
     };
@@ -1921,8 +1913,8 @@ async function publishFootballNews(env) {
     let article;
     try { article = await extractNewsArticle(item); }
     catch (error) { skips.errors++; note("article_extraction_error", item, error.message); continue; }
-    // Use the full article when available; otherwise accept only a substantial
-    // multi-sentence RSS body validated by extractNewsArticle.
+    // Never publish RSS teasers or short leads. Only a substantive extracted
+    // article body may pass the completeness gate; otherwise try another source.
     const summary = article.summary;
     if (!isFootballNews(item, summary)) {
       skips.nonFootball++; note("non_football", item); console.log("Skipping non-football news item", item.guid);
