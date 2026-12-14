@@ -851,10 +851,39 @@ async function extractNewsArticle(item) {
 }
 
 function getImageDimensions(bytes) {
-  const u=new Uint8Array(bytes);
-  if(u.length>=24&&u[0]===137&&u[1]===80&&u[2]===78&&u[3]===71){const v=new DataView(bytes);return {width:v.getUint32(16),height:v.getUint32(20)};}
-  if(u.length>4&&u[0]===255&&u[1]===216){let i=2;while(i+9<u.length){if(u[i]!==255){i++;continue;}const m=u[i+1],n=(u[i+2]<<8)|u[i+3];if([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(m))return {height:(u[i+5]<<8)|u[i+6],width:(u[i+7]<<8)|u[i+8]};if(n<2)break;i+=2+n;}}
-  if(u.length>=30&&String.fromCharCode(...u.slice(0,4))==="RIFF"&&String.fromCharCode(...u.slice(8,12))==="WEBP"){const t=String.fromCharCode(...u.slice(12,16));if(t==="VP8X")return {width:1+u[24]+(u[25]<<8)+(u[26]<<16),height:1+u[27]+(u[28]<<8)+(u[29]<<16)};}
+  const u = new Uint8Array(bytes);
+  if (u.length >= 24 && u[0] === 137 && u[1] === 80 && u[2] === 78 && u[3] === 71) {
+    const v = new DataView(bytes);
+    return { width: v.getUint32(16), height: v.getUint32(20) };
+  }
+  if (u.length > 4 && u[0] === 255 && u[1] === 216) {
+    let i = 2;
+    while (i + 9 < u.length) {
+      if (u[i] !== 255) { i++; continue; }
+      const marker = u[i + 1], size = (u[i + 2] << 8) | u[i + 3];
+      if ([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(marker)) {
+        return { height: (u[i + 5] << 8) | u[i + 6], width: (u[i + 7] << 8) | u[i + 8] };
+      }
+      if (size < 2) break;
+      i += 2 + size;
+    }
+  }
+  if (u.length >= 30 && String.fromCharCode(...u.slice(0, 4)) === "RIFF" &&
+      String.fromCharCode(...u.slice(8, 12)) === "WEBP") {
+    const chunk = String.fromCharCode(...u.slice(12, 16));
+    if (chunk === "VP8X") {
+      return { width: 1 + u[24] + (u[25] << 8) + (u[26] << 16), height: 1 + u[27] + (u[28] << 8) + (u[29] << 16) };
+    }
+    if (chunk === "VP8 " && u.length >= 30 && u[23] === 0x9d && u[24] === 0x01 && u[25] === 0x2a) {
+      return { width: ((u[26] | (u[27] << 8)) & 0x3fff), height: ((u[28] | (u[29] << 8)) & 0x3fff) };
+    }
+    if (chunk === "VP8L" && u.length >= 25 && u[20] === 0x2f) {
+      return {
+        width: 1 + u[21] + ((u[22] & 0x3f) << 8),
+        height: 1 + ((u[22] >> 6) & 0x03) + (u[23] << 2) + ((u[24] & 0x0f) << 10)
+      };
+    }
+  }
   return null;
 }
 const PRO_FUTBOL_LOGO_URL = "https://github.com/user-attachments/assets/6548055f-1a08-41b7-9ad5-fdda4b98337d";
@@ -966,7 +995,7 @@ async function publishMaxPhotoFromSource(env, caption, kind, photoUrl) {
 }
 async function telegramPhoto(env,photoUrl,caption) {
   if(!env.TG_BOT_TOKEN||!env.TG_CHANNEL_ID)throw new Error("Missing TG_BOT_TOKEN or TG_CHANNEL_ID");
-  const response=await fetch(photoUrl,{headers:{"User-Agent":"Mozilla/5.0 (compatible; FootballLive/1.0)","Accept":"image/avif,image/webp,image/apng,image/*,*/*;q=0.8"},redirect:"follow",signal:AbortSignal.timeout(10000)});
+  const response=await fetch(photoUrl,{headers:{"User-Agent":"Mozilla/5.0 (compatible; FootballLive/1.0)","Accept":"image/jpeg,image/png,image/webp,image/*;q=0.8,*/*;q=0.5"},redirect:"follow",signal:AbortSignal.timeout(10000)});
   if(!response.ok)throw new Error("Image HTTP "+response.status);
   const type=(response.headers.get("content-type")||"").split(";")[0].toLowerCase();
   if(!type.startsWith("image/")||type==="image/svg+xml"||type==="image/avif")throw new Error("Unsupported image type: "+type);
