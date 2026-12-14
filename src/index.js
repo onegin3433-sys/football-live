@@ -1042,7 +1042,7 @@ async function applyProFootballWatermark(sourceBytes, label = "t.me/ProFbNews") 
   const x = photo.width - overlay.width - margin;
   const y = photo.height - overlay.height - margin;
   photo.composite(resizedLogo, { x: x + Math.round((overlay.width - badgeSize)/2), y, opacity: 0.6 });
-  photo.composite(overlay, { x, y, opacity: 0.8 });
+  photo.composite(overlay, { x, y, opacity: 0.65 });
   return await photo.encodeJPEG({ quality: 95 });
 }
 async function publishMaxPhotoFromSource(env, caption, kind, photoUrl) {
