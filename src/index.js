@@ -3353,7 +3353,7 @@ export default {
     if (url.pathname === "/republish-schedule-max" && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
       const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
-      return stub.fetch("https://poller/republish-schedule-max", { method: "POST" });
+      return stub.fetch("https://poller/status?task=republish-schedule-max", { method: "POST" });
     }
     if (url.pathname === "/republish-results-max" && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
@@ -3494,6 +3494,15 @@ export class Poller {
         lastAttemptAt: await this.ctx.storage.get("last-prediction-attempt-at") || null,
         lastResult: await this.ctx.storage.get("daily-prediction-result") || await this.ctx.storage.get("last-prediction-result") || null
       });
+    }
+    if (path === "/status" && request.method === "POST" && new URL(request.url).searchParams.get("task") === "republish-schedule-max") {
+      try {
+        const result = await republishDailyScheduleToMax(this.env, this.ctx.storage);
+        return json({ ok: true, ...result });
+      } catch (error) {
+        console.error("MAX daily schedule recovery failed", error);
+        return json({ ok: false, published: false, error: error.message }, 502);
+      }
     }
     if (path === "/status") {
       const alarm = await this.ctx.storage.getAlarm();
