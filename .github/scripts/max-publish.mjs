@@ -41,9 +41,11 @@ if (action === "subscribe") {
 } else if (action === "send_message") {
   if (!payload.chat_id || !payload.text) throw new Error("chat_id and text are required");
   path = "/messages?chat_id=" + encodeURIComponent(payload.chat_id);
-  let imageAttachment = null;
-  if (payload.photo_url) {
-    const source = await fetch(payload.photo_url, { headers: { "User-Agent": "PRO-Futbol-MAX-Publisher/1.0", "Accept": "image/jpeg,image/png,image/webp,image/*;q=0.8" }, signal: AbortSignal.timeout(20000) });
+  const photoUrls = Array.isArray(payload.photo_urls) ? payload.photo_urls : (payload.photo_url ? [payload.photo_url] : []);
+  if (photoUrls.length > 10) throw new Error("MAX supports at most 10 images in one post");
+  const attachments = [];
+  for (const photoUrl of photoUrls) {
+    const source = await fetch(photoUrl, { headers: { "User-Agent": "PRO-Futbol-MAX-Publisher/1.0", "Accept": "image/jpeg,image/png,image/webp,image/*;q=0.8" }, signal: AbortSignal.timeout(20000) });
     if (!source.ok) throw new Error("Could not fetch branded MAX image: HTTP " + source.status);
     const contentType = (source.headers.get("content-type") || "").split(";")[0].toLowerCase();
     if (!["image/jpeg", "image/png", "image/webp"].includes(contentType)) throw new Error("Unsupported branded MAX image content type: " + contentType);
@@ -62,9 +64,9 @@ if (action === "subscribe") {
     try { uploadedData = JSON.parse(uploadedRaw); } catch { uploadedData = {}; }
     const imageToken = uploadedData.token || uploadedData.photos?.["0"]?.token || uploadedData.photos?.[0]?.token;
     if (!uploaded.ok || !imageToken) throw new Error("MAX image binary upload failed: HTTP " + uploaded.status + " " + uploadedRaw.slice(0, 400));
-    imageAttachment = { type: "image", payload: { token: imageToken } };
+    attachments.push({ type: "image", payload: { token: imageToken } });
   }
-  body = { text: payload.text, format: "html", notify: true, ...(imageAttachment ? { attachments: [imageAttachment] } : {}) };
+  body = { text: payload.text, format: "html", notify: true, ...(attachments.length ? { attachments } : {}) };
 } else {
   throw new Error("Unsupported MAX action: " + action);
 }
@@ -82,6 +84,19 @@ if (!response.ok || result.success === false) {
   process.exit(1);
 }
 console.log("MAX API request accepted", JSON.stringify({ action, status: response.status, result }));
+if (action === "send_message" && payload.pin_post === true) {
+  const messageId = result.message?.body?.mid || result.message?.mid || result.message_id || result.mid;
+  if (!messageId) throw new Error("MAX accepted the post but returned no message ID; cannot pin it safely");
+  const chatId = encodeURIComponent(payload.chat_id);
+  const pinned = await fetch("https://platform-api2.max.ru/chats/" + chatId + "/pin", {
+    method: "PUT", headers: { "Authorization": token, "content-type": "application/json" },
+    body: JSON.stringify({ message_id: String(messageId), notify: false }), signal: AbortSignal.timeout(20000)
+  });
+  const pinnedRaw = await pinned.text();
+  let pinnedData; try { pinnedData = JSON.parse(pinnedRaw); } catch { pinnedData = {}; }
+  if (!pinned.ok || pinnedData.success === false) throw new Error("MAX post sent but pinning failed: HTTP " + pinned.status + " " + pinnedRaw.slice(0, 400));
+  console.log("MAX card post pinned", JSON.stringify({ chatId: payload.chat_id, messageId }));
+}
 if (action === "subscribe") {
   const check = await fetch("https://platform-api2.max.ru/subscriptions", {
     method: "GET", headers: { "Authorization": token }, signal: AbortSignal.timeout(20000)
