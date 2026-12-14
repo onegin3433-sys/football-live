@@ -840,13 +840,16 @@ async function extractNewsArticle(item) {
       const alt = (tag.match(/\balt\s*=\s*["']([^"']+)["']/i) || [,""])[1];
       const imageClass = (tag.match(/\bclass\s*=\s*["']([^"']+)["']/i) || [,""])[1];
       const candidateText = tag + " " + context.slice(0, 500) + " " + context.slice(-500);
-      const excluded = /(?:logo|avatar|icon|sprite|advert|promo|social|share|placeholder|default.?image|title.?card|social.?card|preview.?card|text.?card|infographic|poster)/i.test(candidateText);
-      // Sport-Express lazy-loads lead photos in wrappers that may sit outside
-      // the short article/figure window. Accept descriptive photo elements only.
+      const excluded = /(?:logo|avatar|icon|sprite|advert|promo|social|share|placeholder|default.?image|title.?card|social.?card|preview.?card|text.?card|infographic|poster|score.?card|result.?card|match.?card|match.?graphic)/i.test(candidateText);
+      // Sport-Express uses branded score/result graphics as article leads.
+      // These are not editorial photographs: reject them and only accept a
+      // descriptive photo element, never a match-result/fixture/score graphic.
+      const sportExpressGraphic = isSportExpress &&
+        /(?:сч[её]т\s*(?:и|матча)|результат\s+матча|матча?\s*\d+[- ]?го?\s+тура|итог(?:и)?\s+матча|match\s+result|score(?:board)?|fixture|sport.?express)/i.test(alt + " " + imageClass + " " + tag);
       const descriptiveSportExpressImage = isSportExpress &&
         (alt.trim().length >= 8 || /(?:photo|image|picture|media|lead|main|article)/i.test(imageClass)) &&
-        !/(?:логотип|обложка|анонс|карточк|инфографик)/i.test(alt + " " + imageClass);
-      if (excluded || (!editorialContainer && !descriptiveSportExpressImage)) continue;
+        !/(?:логотип|обложка|анонс|карточк|инфографик|сч[её]т|результат\s+матча|табло)/i.test(alt + " " + imageClass);
+      if (excluded || sportExpressGraphic || (!editorialContainer && !descriptiveSportExpressImage)) continue;
       for (let i = 0; i < candidates.length; i++) add(candidates[i], descriptiveSportExpressImage ? 145 - i : 150 - i);
     }
     // Many publishers expose the real lead photograph in JSON-LD rather than
