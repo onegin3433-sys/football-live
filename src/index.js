@@ -870,21 +870,26 @@ async function extractNewsArticle(item) {
       const rawJson = script.replace(/^<script\b[^>]*>/i, "").replace(/<\/script>$/i, "");
       try { collectStructuredImages(JSON.parse(rawJson)); } catch (_) {}
     }
-    // Open Graph lead photos are a secondary fallback, never generic cards.
-    for (const tag of html.match(/<meta\b[^>]*>/gi) || []) {
-      const key = tag.match(/\b(?:property|name)\s*=\s*["']([^"']+)["']/i);
-      const value = tag.match(/\bcontent\s*=\s*["']([^"']+)["']/i);
-      if (key && value && /^(?:og:image|og:image:url|twitter:image(?::src)?)$/i.test(key[1]) &&
-          !/(?:logo|avatar|icon|sprite|social.?card|title.?card|preview.?card|placeholder|default.?image)/i.test(value[1])) {
-        add(value[1], 75);
+    // Open Graph images are often generic stadium banners. Never treat them as
+    // editorial photographs for Sportbox stories; they remain Telegram-only fallback.
+    const isSportboxArticle = /(?:^|\.)sportbox\.ru$/i.test(new URL(response.url || item.link).hostname);
+    if (!isSportboxArticle) {
+      for (const tag of html.match(/<meta\b[^>]*>/gi) || []) {
+        const key = tag.match(/\b(?:property|name)\s*=\s*["']([^"']+)["']/i);
+        const value = tag.match(/\bcontent\s*=\s*["']([^"']+)["']/i);
+        if (key && value && /^(?:og:image|og:image:url|twitter:image(?::src)?)$/i.test(key[1]) &&
+            !/(?:logo|avatar|icon|sprite|social.?card|title.?card|preview.?card|placeholder|default.?image)/i.test(value[1])) {
+          add(value[1], 75);
+        }
       }
     }
     // Article-body images are preferred. RSS media/enclosure images are a
     // fallback when the publisher's page hides its photo behind scripts or blocks
     // automated readers. They still pass telegramPhoto's real-image, size and
     // resolution checks before anything is published.
-    const rssEditorialImages = (item.imageUrls || (item.imageUrl ? [item.imageUrl] : []))
-      .filter(value => !/(?:title.?card|social.?card|og.?image|preview.?card|poster|banner|logo|avatar|placeholder|default.?image)/i.test(String(value || "")));
+    const rssEditorialImages = isSportboxArticle ? [] :
+      (item.imageUrls || (item.imageUrl ? [item.imageUrl] : []))
+        .filter(value => !/(?:title.?card|social.?card|og.?image|preview.?card|poster|banner|logo|avatar|placeholder|default.?image)/i.test(String(value || "")));
     const editorialImageUrls = [...new Map([
       ...page.sort((a, b) => b.score - a.score),
       ...rssEditorialImages.map((url, index) => ({ url, score: 40 - index + imageUrlQuality(url) }))
