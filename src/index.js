@@ -2747,6 +2747,32 @@ async function publishSchedule(env, storage = null) {
   }
   return { messageId: messageIds[0] || null, messageIds, pinned: postMessageId ? 1 : 0, messages: messageIds.length, matches: fixtures.length, scheduleDate: scheduleDateKey, nextFootballDay, leaguesWithErrors: failures.length, failures };
 }
+async function republishDailyScheduleToMax(env, storage) {
+  const fixtures = await storage.get("daily-schedule-fixtures") || [];
+  const scheduleDate = await storage.get("daily-schedule-date");
+  if (!fixtures.length || !scheduleDate) return { published: false, reason: "no_saved_schedule" };
+  const pages = [];
+  const pageSize = 12;
+  for (let i = 0; i < fixtures.length; i += pageSize) pages.push(fixtures.slice(i, i + pageSize));
+  const crestBudget = { remaining: fixtures.length * 2 };
+  const images = [];
+  for (let page = 0; page < pages.length; page++) {
+    images.push(await renderSchedulePosterPage(pages[page], scheduleDate, page, pages.length, crestBudget, storage));
+  }
+  const date = new Intl.DateTimeFormat("ru-RU", {
+    timeZone: "Europe/Moscow", weekday: "long", day: "numeric", month: "long"
+  }).format(new Date(Date.UTC(Number(scheduleDate.slice(0,4)), Number(scheduleDate.slice(4,6))-1, Number(scheduleDate.slice(6,8)), 12)));
+  const baseCaption = ["⚽ <b>ГЛАВНЫЕ МАТЧИ ДНЯ</b>", "<b>" + date + " · МСК</b>", "", '<i><a href="https://max.ru/channel_PFN">PRO Футбол</a></i>'].join("\\n");
+  const maxResults = [];
+  for (let page = 0; page < images.length; page++) {
+    const caption = images.length > 1
+      ? baseCaption.replace("</b>\\n\\n", "</b>\\nСтраница " + (page + 1) + " из " + images.length + "\\n\\n")
+      : baseCaption;
+    maxResults.push(await publishMaxPosterBytes(env, images[page], caption));
+  }
+  const queued = maxResults.filter(item => item && item.queued).length;
+  return { published: queued === images.length, queued, pages: images.length, matches: fixtures.length, scheduleDate, maxResults };
+}
 async function republishDailyResultsToMax(env, storage) {
   const fixtures = await storage.get("daily-schedule-fixtures") || [];
   const scheduleDate = await storage.get("daily-schedule-date");
@@ -3324,6 +3350,11 @@ export default {
       const response = await stub.fetch("https://poller/publish-results", { method: "POST" });
       return response;
     }
+    if (url.pathname === "/republish-schedule-max" && request.method === "POST") {
+      if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
+      const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+      return stub.fetch("https://poller/republish-schedule-max", { method: "POST" });
+    }
     if (url.pathname === "/republish-results-max" && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
       const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
@@ -3419,6 +3450,15 @@ export class Poller {
       } catch (error) {
         console.error("Manual daily results check failed", error);
         return json({ ok: false, error: error.message }, 502);
+      }
+    }
+    if (path === "/republish-schedule-max" && request.method === "POST") {
+      try {
+        const result = await republishDailyScheduleToMax(this.env, this.ctx.storage);
+        return json({ ok: true, ...result });
+      } catch (error) {
+        console.error("MAX daily schedule recovery failed", error);
+        return json({ ok: false, published: false, error: error.message }, 502);
       }
     }
     if (path === "/republish-results-max" && request.method === "POST") {
