@@ -1,5 +1,5 @@
 name: Deploy Football Live
-# [republish-schedule-max] Recovery path for the current day's saved fixture poster. Redeploy after routing fix.
+# [republish-schedule-max] Recovery path for the current day's saved fixture poster. Updated after caption formatting fix. Redeploy after routing fix.
 
 on:
   push:
