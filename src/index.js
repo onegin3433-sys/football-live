@@ -2762,11 +2762,11 @@ async function republishDailyScheduleToMax(env, storage) {
   const date = new Intl.DateTimeFormat("ru-RU", {
     timeZone: "Europe/Moscow", weekday: "long", day: "numeric", month: "long"
   }).format(new Date(Date.UTC(Number(scheduleDate.slice(0,4)), Number(scheduleDate.slice(4,6))-1, Number(scheduleDate.slice(6,8)), 12)));
-  const baseCaption = ["⚽ <b>ГЛАВНЫЕ МАТЧИ ДНЯ</b>", "<b>" + date + " · МСК</b>", "", '<i><a href="https://max.ru/channel_PFN">PRO Футбол</a></i>'].join("\\n");
+  const baseCaption = ["⚽ <b>ГЛАВНЫЕ МАТЧИ ДНЯ</b>", "<b>" + date + " · МСК</b>", "", '<i><a href="https://max.ru/channel_PFN">PRO Футбол</a></i>'].join("\n");
   const maxResults = [];
   for (let page = 0; page < images.length; page++) {
     const caption = images.length > 1
-      ? baseCaption.replace("</b>\\n\\n", "</b>\\nСтраница " + (page + 1) + " из " + images.length + "\\n\\n")
+      ? baseCaption.replace("</b>\n\n", "</b>\nСтраница " + (page + 1) + " из " + images.length + "\n\n")
       : baseCaption;
     maxResults.push(await publishMaxPosterBytes(env, images[page], caption));
   }
