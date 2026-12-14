@@ -1972,11 +1972,13 @@ async function publishFootballNews(env) {
   // A defeat of a recognized top club is itself treated as a sensational result.
   // Other results bypass the interval only when the story explicitly describes a sensation.
   const isSensation = item => {
-    const text = String(item && item.title || "") + " " + String(item && item.description || "");
-    const explicitSensation = /сенсац|шоков\w* поражени|неожиданн\w* поражени|невероятн\w* камбэк|историческ\w* разгром|крупн\w* сенсац|giant.?killing|shock (?:win|loss)|major upset|stunning upset|historic upset|dramatic comeback/i.test(text);
-    const topClub = /реал мадрид|real madrid|барселон\w*|barcelona|атлетико мадрид|atletico madrid|манчестер сити|manchester city|манчестер юнайтед|manchester united|ливерпул\w*|liverpool|арсенал|arsenal|челси|chelsea|тоттенхэм|tottenham|бавари\w*|bayern munich|борусси\w* дортмунд|borussia dortmund|пари сен-жермен|пари сен жермен|псж|paris saint.?germain|интер\b|inter milan|милан\b|ac milan|ювентус|juventus|наполи|napoli|рома\b|roma|порт\w*|porto|бенфик\w*|benfica|аякс|ajax/i.test(text);
-    const defeat = /проиграл|поражени[ея]|уступил|разгромлен|defeat|beaten|lost to|shock loss/i.test(text);
-    const otherDecisiveResult = /вылетел|вылет из|победил|обыграл|разгромил|won against|eliminated|upset/i.test(text);
+    // Classify only from the headline. Descriptive body text often mentions
+    // unrelated past defeats and must never turn a routine story into a bypass.
+    const headline = String(item && item.title || "");
+    const explicitSensation = /сенсац|шоков\w* поражени|неожиданн\w* поражени|невероятн\w* камбэк|историческ\w* разгром|крупн\w* сенсац|giant.?killing|shock (?:win|loss)|major upset|stunning upset|historic upset|dramatic comeback/i.test(headline);
+    const topClub = /реал мадрид|real madrid|барселон\w*|barcelona|атлетико мадрид|atletico madrid|манчестер сити|manchester city|манчестер юнайтед|manchester united|ливерпул\w*|liverpool|арсенал|arsenal|челси|chelsea|тоттенхэм|tottenham|бавари\w*|bayern munich|борусси\w* дортмунд|borussia dortmund|пари сен-жермен|пари сен жермен|псж|paris saint.?germain|интер\b|inter milan|милан\b|ac milan|ювентус|juventus|наполи|napoli|рома\b|roma|порт\w*|porto|бенфик\w*|benfica|аякс|ajax/i.test(headline);
+    const defeat = /проиграл|поражени[ея]|уступил|разгромлен|defeat|beaten|lost to|shock loss/i.test(headline);
+    const otherDecisiveResult = /вылетел|вылет из|победил|обыграл|разгромил|won against|eliminated|upset/i.test(headline);
     return ((topClub && defeat) || (explicitSensation && (defeat || otherDecisiveResult))) &&
       footballNewsImportance(item) >= 28;
   };
