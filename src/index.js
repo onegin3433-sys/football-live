@@ -2468,15 +2468,14 @@ async function publishMaxPosterBytes(env, bytes, caption) {
     const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
     const status = await (await stub.fetch("https://poller/max/status")).json();
     if (!status.chatId) return { queued: false, reason: "MAX channel is not linked" };
-    // MAX schedule/results posters must carry the original PRO Футбол logo
-    // and the MAX channel URL (never the Telegram URL).
-    const brandedBytes = await applyProFootballWatermark(bytes, "max.ru/channel_PFN");
-    if (!(brandedBytes instanceof Uint8Array) || brandedBytes.byteLength < 8000 || brandedBytes.byteLength > 10 * 1024 * 1024) {
-      throw new Error("MAX watermarked poster size is invalid");
+    // MAX posters are rendered with the MAX-specific footer before upload.
+    // Do not overlay the generic watermark: it duplicates the logo and obscures the footer.
+    if (!(bytes instanceof Uint8Array) || bytes.byteLength < 8000 || bytes.byteLength > 10 * 1024 * 1024) {
+      throw new Error("MAX poster size is invalid");
     }
     const key = crypto.randomUUID();
     const stored = await stub.fetch("https://poller/max/store-image/" + key, {
-      method: "POST", headers: { "content-type": "image/jpeg" }, body: brandedBytes
+      method: "POST", headers: { "content-type": "image/jpeg" }, body: bytes
     });
     if (!stored.ok) throw new Error("Could not stage MAX results poster: HTTP " + stored.status);
     return dispatchMaxAction(env, "send_message", {
@@ -2532,7 +2531,7 @@ function scheduleLeagueShortName(id) {
     "uefa.europa.conf": "ЛИГА КОНФЕРЕНЦИЙ"
   })[id] || "ФУТБОЛ";
 }
-async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages, crestBudget, storage, displayMode = "schedule") {
+async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages, crestBudget, storage, displayMode = "schedule", watermarkLabel = "t.me/ProFbNews") {
   const font = await loadProFootballMontserratFont();
   const width = 1080, height = 1350;
   const canvas = new Image(width, height);
@@ -2645,8 +2644,8 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
     const centerText = await boldText(centerLabel, displayMode === "results" ? 31 : 29, 0xffffe18aff);
     canvas.composite(centerText, Math.round((width-centerText.width)/2), y+27);
   }
-  // Footer is kept in its own lower-left zone; the PRO badge is composited bottom-right.
-  const footerText = await boldText("PRO ФУТБОЛ  ·  t.me/ProFbNews", 21, 0xffffffff);
+  // Channel-specific footer: Telegram keeps its own link; MAX gets its own URL.
+  const footerText = await boldText("PRO ФУТБОЛ  ·  " + watermarkLabel, 21, 0xffffffff);
   canvas.composite(footerText, 34, 1218);
   return await canvas.encodeJPEG({ quality: 93 });
 }
@@ -2764,7 +2763,7 @@ async function republishDailyScheduleToMax(env, storage) {
   const crestBudget = { remaining: fixtures.length * 2 };
   const images = [];
   for (let page = 0; page < pages.length; page++) {
-    images.push(await renderSchedulePosterPage(pages[page], scheduleDate, page, pages.length, crestBudget, storage));
+    images.push(await renderSchedulePosterPage(pages[page], scheduleDate, page, pages.length, crestBudget, storage, "schedule", "max.ru/channel_PFN"));
   }
   const date = new Intl.DateTimeFormat("ru-RU", {
     timeZone: "Europe/Moscow", weekday: "long", day: "numeric", month: "long"
@@ -2813,7 +2812,7 @@ async function republishDailyResultsToMax(env, storage) {
   const images = [];
   const crestBudget = { remaining: completed.length * 2 };
   for (let page = 0; page < pages.length; page++) {
-    images.push(await renderSchedulePosterPage(pages[page], scheduleDate, page, pages.length, crestBudget, storage, "results"));
+    images.push(await renderSchedulePosterPage(pages[page], scheduleDate, page, pages.length, crestBudget, storage, "results", "max.ru/channel_PFN"));
   }
   const dateLabel = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", day: "numeric", month: "long", year: "numeric" })
     .format(new Date(Date.UTC(Number(scheduleDate.slice(0,4)), Number(scheduleDate.slice(4,6))-1, Number(scheduleDate.slice(6,8)), 12)));
