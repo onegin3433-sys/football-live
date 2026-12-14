@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "football-live",
+  "name": "football-live",\n  "triggers": { "crons": ["* * * * *"] },
   "main": "src/index.js",
   "compatibility_date": "2026-12-09",
   "durable_objects": {
