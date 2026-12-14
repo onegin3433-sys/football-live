@@ -2717,7 +2717,19 @@ async function publishSchedule(env, storage = null) {
     const caption = ["⚽ <b>" + title.toUpperCase() + "</b>", "<b>" + heading + " · МСК</b>", pages.length>1 ? "Все страницы расписания · альбом" : "", "", footer].filter(Boolean).join("\n");
     if (images.length > 1) messageIds.push(...await telegramPhotoAlbumBytes(env, images, caption));
     else if (images.length === 1) messageIds.push(await telegramSchedulePhotoBytes(env, images[0], caption));
-    try { await publishMaxText(env, caption, "schedule"); } catch (e) { console.error("MAX schedule dispatch failed; Telegram remains published", e.message); }
+    // MAX must receive the actual branded schedule poster, not a text-only caption.
+    // The MAX publisher uploads the image and attaches it to the channel post.
+    for (let page = 0; page < images.length; page++) {
+      const maxCaption = pages.length > 1
+        ? caption.replace("Все страницы расписания · альбом", "Страница " + (page + 1) + " из " + pages.length)
+        : caption;
+      const result = await publishMaxPosterBytes(env, images[page], maxCaption);
+      if (!result || !result.queued) {
+        console.error("MAX schedule card was not queued", { page: page + 1, result });
+      } else {
+        console.log("MAX schedule card queued", { page: page + 1, scheduleDate: scheduleDateKey });
+      }
+    }
   }
   const previousIds = storage ? await storage.get("daily-schedule-message-ids") || [] : [];
   for (const previousId of previousIds) {
