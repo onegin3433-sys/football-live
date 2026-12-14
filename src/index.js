@@ -823,9 +823,18 @@ async function extractNewsArticle(item) {
       const editorialContainer =
         /<(?:article|figure)\b/i.test(context) ||
         /class\s*=\s*["'][^"']*(?:article|story|news|gallery|material|content__image|photo)[^"']*["']/i.test(context);
-      const excluded = /(?:logo|avatar|icon|sprite|advert|promo|social|share|placeholder)/i.test(tag + " " + context);
-      if (excluded || !editorialContainer) continue;
-      for (let i = 0; i < candidates.length; i++) add(candidates[i], 150 - i);
+      const isSportExpress = /(?:^|\.)sport-express\.ru$/i.test(new URL(response.url || item.link).hostname);
+      const alt = (tag.match(/\balt\s*=\s*["']([^"']+)["']/i) || [,""])[1];
+      const imageClass = (tag.match(/\bclass\s*=\s*["']([^"']+)["']/i) || [,""])[1];
+      const candidateText = tag + " " + context.slice(0, 500) + " " + context.slice(-500);
+      const excluded = /(?:logo|avatar|icon|sprite|advert|promo|social|share|placeholder|default.?image|title.?card|social.?card|preview.?card|text.?card|infographic|poster)/i.test(candidateText);
+      // Sport-Express lazy-loads lead photos in wrappers that may sit outside
+      // the short article/figure window. Accept descriptive photo elements only.
+      const descriptiveSportExpressImage = isSportExpress &&
+        (alt.trim().length >= 8 || /(?:photo|image|picture|media|lead|main|article)/i.test(imageClass)) &&
+        !/(?:логотип|обложка|анонс|карточк|инфографик)/i.test(alt + " " + imageClass);
+      if (excluded || (!editorialContainer && !descriptiveSportExpressImage)) continue;
+      for (let i = 0; i < candidates.length; i++) add(candidates[i], descriptiveSportExpressImage ? 145 - i : 150 - i);
     }
     // Many publishers expose the real lead photograph in JSON-LD rather than
     // an <img> inside <article>. Treat structured article images as editorial
