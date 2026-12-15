@@ -303,7 +303,7 @@ jobs:
           WORKER_URL: https://football-live.onegin343.workers.dev
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
 
-      # Broad diagnostics are informative only; they must never block deployment or a targeted audit.
+      # Broad diagnostics are informative only; they must never block deployment or a targeted audit. [audit-news-718]
       - name: Diagnose why football news is not publishing
         continue-on-error: true
         run: |
