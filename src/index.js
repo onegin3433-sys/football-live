@@ -170,20 +170,28 @@ function newsTitleOverlap(a, b) {
 }
 async function findRecentSimilarNews(env, item, summary) {
   const title = String(item && item.title || "");
+  const currentText = title + " " + String(summary || "");
+  const currentPlayer = identifyNewsPlayer(item, summary);
   const rows = await env.DB.prepare(
     "SELECT title, summary, published_at FROM news_event_clusters WHERE event_type = 'story' AND published_at >= ? ORDER BY published_at DESC LIMIT 100"
   ).bind(new Date(Date.now() - 72 * 60 * 60 * 1000).toISOString()).all();
-  const currentTokens = newsStoryTokens(title);
+  const currentTokens = newsStoryTokens(currentText);
   if (currentTokens.size < 2) return null;
   for (const row of rows.results || []) {
-    const similarity = newsTitleSimilarity(title, row.title || "");
-    const overlap = newsTitleOverlap(title, row.title || "");
-    const currentText = title + " " + summary;
     const previousText = (row.title || "") + " " + (row.summary || "");
-    // Catch paraphrased cross-source headlines even when Jaccard is diluted
-    // by different wording. Require at least two specific shared topic tokens
-    // after removing club names and generic newsroom language.
-    const sameTopic = similarity >= 0.42 || (overlap.common >= 2 && overlap.overlap >= 0.60);
+    const previousItem = { title: row.title || "" };
+    const previousPlayer = identifyNewsPlayer(previousItem, row.summary || "");
+    const similarity = newsTitleSimilarity(currentText, previousText);
+    const overlap = newsTitleOverlap(currentText, previousText);
+    // Compare the full extracted article, not just RSS headlines: different
+    // outlets often paraphrase the same Messi/player story almost completely.
+    // When the same named player is central to both reports, require at least
+    // two additional shared topic words so unrelated stories about that player
+    // are not collapsed into one.
+    const sharedPlayerStory = !!currentPlayer && currentPlayer === previousPlayer &&
+      overlap.common >= 3 && overlap.overlap >= 0.35;
+    const sameTopic = similarity >= 0.30 ||
+      (overlap.common >= 3 && overlap.overlap >= 0.45) || sharedPlayerStory;
     if (sameTopic && !hasMeaningfulNewsUpdate(previousText, currentText)) {
       return { ...row, similarity: Math.max(similarity, overlap.overlap), sharedTopicTokens: overlap.common };
     }
