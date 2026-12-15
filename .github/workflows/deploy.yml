@@ -299,6 +299,17 @@ jobs:
         env:
           WORKER_URL: https://football-live.onegin343.workers.dev
 
+      # One-time read-only audit for a specific Telegram news post; no channel messages are sent.
+      - name: Audit source and selected photo for Telegram post 718
+        if: contains(github.event.head_commit.message, '[audit-news-718]')
+        run: |
+          curl --max-time 30 --fail-with-body --silent --show-error \
+            "$WORKER_URL/news-source-log?message_id=718" \
+            -H "Authorization: Bearer $ADMIN_KEY"
+        env:
+          WORKER_URL: https://football-live.onegin343.workers.dev
+          ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
+
 
 # Trigger a non-publishing prediction preview after prediction pipeline changes.
 
