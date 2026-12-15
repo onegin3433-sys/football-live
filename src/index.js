@@ -2103,6 +2103,7 @@ async function publishFootballNews(env) {
       continue;
     }
     let messageId;
+    let publishedImageUrl = null;
     // Prefer a usable article-body photo, with validated RSS media as fallback.
     // If neither source yields a real, sufficiently large image, try another outlet.
     const imageUrls = article.editorialImageUrls || [];
@@ -2120,7 +2121,8 @@ async function publishFootballNews(env) {
         try { await publishMaxPhotoFromSource(env, caption, "news", imageUrl); }
         catch (e) { console.error("MAX news dispatch failed; Telegram remains published", e.message); }
         photoSent = true;
-        console.log("Football news photo and full caption published", { guid: item.guid, imageHost: new URL(imageUrl).hostname, captionChars: caption.length });
+        publishedImageUrl = imageUrl;
+        console.log("Football news photo and full caption published", { guid: item.guid, sourceFeed: item.sourceUrl || null, articleUrl: item.link || null, imageUrl, imageHost: new URL(imageUrl).hostname, captionChars: caption.length });
         break;
       } catch (photoError) {
         const reason = String(photoError && photoError.message || photoError).slice(0, 240);
@@ -2134,9 +2136,13 @@ async function publishFootballNews(env) {
       console.warn("All editorial photo candidates failed; trying another outlet", { guid: item.guid, errors: photoErrors });
       continue;
     }
+    const newsPublishedAt = new Date().toISOString();
     await env.DB.prepare(
       "INSERT OR IGNORE INTO news_posts (news_key, title, day_key, message_id, published_at) VALUES (?, ?, ?, ?, ?)"
-    ).bind(item.guid, item.title, today, messageId, new Date().toISOString()).run();
+    ).bind(item.guid, item.title, today, messageId, newsPublishedAt).run();
+    await env.DB.prepare(
+      "INSERT OR REPLACE INTO news_source_audit (message_id, news_key, title, source_feed_url, article_url, image_url, published_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+    ).bind(messageId, item.guid, item.title, item.sourceUrl || null, item.link || null, publishedImageUrl, newsPublishedAt).run();
     if (eventSignature) {
       await env.DB.prepare(
         "INSERT INTO news_event_clusters (event_key, player_key, event_type, team_key, detail_key, title, summary, published_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(event_key) DO UPDATE SET title=excluded.title, summary=excluded.summary, published_at=excluded.published_at"
@@ -3416,6 +3422,19 @@ export default {
       if (!newsStub) return json({ running: false, error: "NEWS_POLLER binding is missing" }, 503);
       const status = await newsStub.fetch("https://news-poller/status");
       return new Response(status.body, { status: status.status, headers: { "content-type": "application/json; charset=utf-8" } });
+    }
+    if (url.pathname === "/news-source-log") {
+      if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
+      const messageId = Number(url.searchParams.get("message_id") || 0);
+      const limit = Math.max(1, Math.min(100, Number(url.searchParams.get("limit") || 20)));
+      try {
+        const result = messageId
+          ? await env.DB.prepare("SELECT * FROM news_source_audit WHERE message_id = ?").bind(messageId).all()
+          : await env.DB.prepare("SELECT * FROM news_source_audit ORDER BY published_at DESC LIMIT ?").bind(limit).all();
+        return json({ ok: true, count: (result.results || []).length, posts: result.results || [] });
+      } catch (error) {
+        return json({ ok: false, error: error.message }, 500);
+      }
     }
     if (url.pathname === "/news-diagnostics") {
       try {
