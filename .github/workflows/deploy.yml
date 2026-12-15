@@ -335,3 +335,5 @@ jobs:
 # Re-verify MAX webhook subscription [setup-max]
 
 # Recover pending MAX channel events [setup-max]
+
+# [audit-news-718] Run the existing read-only audit for Telegram post 718.
