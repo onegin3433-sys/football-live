@@ -803,13 +803,6 @@ function summarizeRssFallback(value, title) {
   if (useful.length < 3 || useful.join(" ").length < 300) return "";
   return useful.join(" ").trim();
 }
-function isGenericStadiumImage(value) {
-  const text = String(value || "").toLowerCase().replace(/[_-]+/g, " ");
-  // Reject generic empty-stadium/ground photographs: they are not editorial
-  // match photos and must never be used just because they are large image files.
-  return /(?:\bstadium\b|\bstadion\b|\bestadio\b|\barena\b|\bfootball ground\b|\bsoccer ground\b|\bempty stands\b|\bstadium view\b|\bfootball pitch\b|\bsoccer pitch\b|\bfootball field\b|\bsoccer field\b|\btribunes?\b|\bstands?\b)/i.test(text);
-}
-
 async function extractNewsArticle(item) {
   const isSportboxLink = /(?:^|\.)sportbox\.ru$/i.test((() => { try { return new URL(item.link || "").hostname; } catch (_) { return ""; } })());
   // Sportbox RSS thumbnails are frequently generic stadium banners. Never
@@ -855,10 +848,7 @@ async function extractNewsArticle(item) {
       const alt = (tag.match(/\balt\s*=\s*["']([^"']+)["']/i) || [,""])[1];
       const imageClass = (tag.match(/\bclass\s*=\s*["']([^"']+)["']/i) || [,""])[1];
       const candidateText = tag + " " + context.slice(0, 500) + " " + context.slice(-500);
-      const nearbyCaption = (context.match(/<figcaption\\b[^>]*>[\\s\\S]{0,500}?<\\/figcaption>/i) || [""])[0].replace(/<[^>]+>/g, " ");
-      const genericStadiumPhoto = isGenericStadiumImage(src && src[1]) ||
-        isGenericStadiumImage(alt + " " + imageClass + " " + nearbyCaption);
-      const excluded = genericStadiumPhoto || /(?:logo|avatar|icon|sprite|advert|promo|social|share|placeholder|default.?image|title.?card|social.?card|preview.?card|text.?card|infographic|poster|score.?card|result.?card|match.?card|match.?graphic)/i.test(candidateText);
+      const excluded = /(?:logo|avatar|icon|sprite|advert|promo|social|share|placeholder|default.?image|title.?card|social.?card|preview.?card|text.?card|infographic|poster|score.?card|result.?card|match.?card|match.?graphic)/i.test(candidateText);
       // Sport-Express uses branded score/result graphics as article leads.
       // These are not editorial photographs: reject them and only accept a
       // descriptive photo element, never a match-result/fixture/score graphic.
@@ -912,8 +902,7 @@ async function extractNewsArticle(item) {
     // resolution checks before anything is published.
     const rssEditorialImages = isSportboxArticle ? [] :
       (item.imageUrls || (item.imageUrl ? [item.imageUrl] : []))
-        .filter(value => !isGenericStadiumImage(value) &&
-          !/(?:title.?card|social.?card|og.?image|preview.?card|poster|banner|logo|avatar|placeholder|default.?image)/i.test(String(value || "")));
+        .filter(value => !/(?:title.?card|social.?card|og.?image|preview.?card|poster|banner|logo|avatar|placeholder|default.?image)/i.test(String(value || "")));
     const editorialImageUrls = [...new Map([
       ...page.sort((a, b) => b.score - a.score),
       ...rssEditorialImages.map((url, index) => ({ url, score: 40 - index + imageUrlQuality(url) }))
