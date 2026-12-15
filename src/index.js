@@ -18,7 +18,6 @@ const NEWS_FEEDS = [
   // Russian football news feeds with article pages and editorial image extraction.
   "https://www.championat.com/rss/news/football/",
   "https://www.euro-football.ru/feed",
-  "https://ria.ru/export/sport/rss2/index.xml?page_type=google_newsstand",
   // Additional Russian newsrooms. TASS is a general feed; the football-only
   // classifier rejects unrelated topics. Images are still required and validated.
   "https://tass.ru/rss/v2.xml",
