@@ -19,3 +19,16 @@ CREATE TABLE IF NOT EXISTS news_event_clusters (
 );
 CREATE INDEX IF NOT EXISTS idx_news_event_clusters_lookup
 ON news_event_clusters(player_key, event_type, team_key, detail_key, published_at);
+
+-- Trace the exact RSS feed, article page and selected image for every news post.
+CREATE TABLE IF NOT EXISTS news_source_audit (
+  message_id INTEGER PRIMARY KEY,
+  news_key TEXT NOT NULL,
+  title TEXT NOT NULL,
+  source_feed_url TEXT,
+  article_url TEXT,
+  image_url TEXT,
+  published_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_news_source_audit_published
+ON news_source_audit(published_at);
