@@ -1906,11 +1906,11 @@ function buildSinglePostCaption(title, articleText, hashtags) {
   // Keep editorial/source attribution outside a quotation block even when an RSS
   // publisher accidentally places it before the closing guillemet.
   if (quoteParts) {
-    const trailingAttribution = /(?:[,;:]?\\s*)(?:[—–-]\\s*)?(?:(?:цитирует|цитировал(?:а|и)?|пишет|сообщает|передает|передаёт|отмечает|рассказывает|по словам|как сообщает|как пишет)\\s+[^.!?]{2,180})[.!?]?\\s*$/i;
+    const trailingAttribution = /(?:[,;:]?\s*)(?:[—–-]\s*)?(?:(?:цитирует|цитировал(?:а|и)?|пишет|сообщает|передает|передаёт|отмечает|рассказывает|по словам|как сообщает|как пишет)\s+[^.!?]{2,180})[.!?]?\s*$/i;
     const match = trailingAttribution.exec(quoteParts.quote);
     if (match) {
       let speech = quoteParts.quote.slice(0, match.index).trim().replace(/[,;:—–-]+$/, "").trim();
-      const credit = match[0].trim().replace(/^[,;:—–-]+\\s*/, "").replace(/[.!?]+$/, "").trim();
+      const credit = match[0].trim().replace(/^[,;:—–-]+\s*/, "").replace(/[.!?]+$/, "").trim();
       if (speech.length >= 40 && credit.length >= 5) {
         quoteParts.quote = speech;
         quoteParts.after = [quoteParts.after, "— " + credit].filter(Boolean).join(" ");
