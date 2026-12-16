@@ -291,6 +291,12 @@ function footballNewsImportance(item, articleText = "") {
   hit(/травм|операци|пропустит сезон|выбыл на несколько месяцев|крестоообразн|перелом|injury|ruled out/i, 20, 12);
   hit(/скандал|дисквалификац|лиш[её]н очков|санкци|расследован|судебн|арест|договорн\w* матч|допинг/i, 22, 12);
   hit(/финал|полуфинал|решающий матч|чемпионство|завоевал титул|вылет из турнира|выход в финал|победитель турнира/i, 18, 12);
+  // Editorial hierarchy: publish the actual outcome of a major final before
+  // later reaction pieces. A coach's quote remains eligible, but ranks below
+  // a factual headline that announces who won the trophy.
+  hit(/(?:выиграл|победил|обыграл|стал обладателем|завоевал|взял)\s+(?:межконтинентальн\w* кубок|клубн\w* чемпионат мира|кубок мира|лигу чемпионов|лигу европы|чемпионат мира|чемпионат европы|кубок конфедераций)|(?:межконтинентальн\w* кубок|клубн\w* чемпионат мира|лига чемпионов|лига европы|кубок мира)\s+(?:достался|уехал к|выиграл|завоевал)/i, 42, 30);
+  hit(/(?:выиграл|победил|обыграл|стал обладателем|завоевал|взял)\s+(?:финал|трофей|турнир|кубок|чемпионат)/i, 28, 22);
+  if (/(?:прокомментировал|высказался о|оценил|отреагировал на|поделился эмоциями после|рассказал о победе|заявление после финала)/i.test(title)) score -= 14;
   // Fresh defeats and unexpected results of major clubs are breaking editorial news.
   hit(/проиграл|поражени[ея]|уступил|сенсационн\w* поражени|разгромлен|неожиданн\w* проиграл|вылетел|вылет из|лишился очков|потерял очки|defeat|beaten|lost to|shock loss|eliminated|upset/i, 22, 18);
   // Competition context boosts unexpected results across all clubs, without a club whitelist.
