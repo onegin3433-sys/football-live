@@ -1910,6 +1910,8 @@ function buildSinglePostCaption(title, articleText, hashtags) {
     const match = trailingAttribution.exec(quoteParts.quote);
     if (match) {
       let speech = quoteParts.quote.slice(0, match.index).trim().replace(/[,;:—–-]+$/, "").trim();
+      if (speech.startsWith("«") && !speech.endsWith("»")) speech += "»";
+      if (speech.startsWith("“") && !speech.endsWith("”")) speech += "”";
       const credit = match[0].trim().replace(/^[,;:—–-]+\s*/, "").replace(/[.!?]+$/, "").trim();
       if (speech.length >= 40 && credit.length >= 5) {
         quoteParts.quote = speech;
