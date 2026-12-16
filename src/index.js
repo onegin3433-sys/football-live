@@ -2019,7 +2019,16 @@ async function publishFootballNews(env) {
   const recentTitles = recentPosts.results || [];
   const recentRussian = recentTitles.filter(row => isRussianFootballNews({ title: row.title })).length;
   const russianShareHigh = recentTitles.length >= 3 && recentRussian >= 1;
-  const orderedCandidates = candidates
+  // Hard cap: no routine Russian domestic story while at least one of the
+  // latest four published posts is already about Russian football. Sensations
+  // remain exempt; if no international alternative exists, publish nothing.
+  const mixEligibleCandidates = candidates.filter(item =>
+    !(russianShareHigh && isRussianFootballNews(item) && !isSensation(item))
+  );
+  if (!mixEligibleCandidates.length && russianShareHigh) {
+    return { published: 0, reason: "russian_news_frequency_limit", importanceChecked: candidates.length, recentRussian, recentPosts: recentTitles.length };
+  }
+  const orderedCandidates = mixEligibleCandidates
     .map(item => ({
       item,
       importance: footballNewsImportance(item),
