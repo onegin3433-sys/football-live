@@ -3467,7 +3467,14 @@ export default {
         const prior = await env.DB.prepare("SELECT status, message_id FROM prediction_posts WHERE day_key = ?").bind(dayKey).first();
         if (prior?.status === "published" && url.pathname !== "/republish-prediction-now") return json({ ok: true, published: false, alreadyPublished: true, messageId: prior.message_id, day: dayKey });
         await env.DB.prepare("INSERT INTO prediction_posts (day_key, selected_match, prediction, message_id, status, created_at) VALUES (?, '', '', NULL, 'processing', ?) ON CONFLICT(day_key) DO UPDATE SET status='processing', created_at=excluded.created_at").bind(dayKey, new Date().toISOString()).run();
-        const analysis = await buildPredictionAnalysis(env);
+        const poller = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+        const scheduleResponse = await poller.fetch("https://poller/prediction-context");
+        const scheduleContext = await scheduleResponse.json();
+        const predictionStorage = {
+          get: async key => key === "daily-schedule-date" ? scheduleContext.scheduleDate :
+            key === "daily-schedule-fixtures" ? scheduleContext.scheduledFixtures : null
+        };
+        const analysis = await buildPredictionAnalysis(env, predictionStorage);
         if (!analysis.available) {
           await env.DB.prepare("UPDATE prediction_posts SET status='skipped', selected_match=?, prediction=? WHERE day_key=?").bind(JSON.stringify(analysis.selectedMatch || {}), JSON.stringify({ reason: analysis.reason }), dayKey).run();
           return json({ ok: true, published: false, reason: analysis.reason, selectedMatch: analysis.selectedMatch || null, context: analysis.context || null });
@@ -3489,8 +3496,15 @@ export default {
     if (url.pathname === "/prediction-preview" && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
       try {
-        const analysis = await buildPredictionAnalysis(env);
-        if (!analysis.available) return json(analysis);
+        const poller = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+        const scheduleResponse = await poller.fetch("https://poller/prediction-context");
+        const scheduleContext = await scheduleResponse.json();
+        const predictionStorage = {
+          get: async key => key === "daily-schedule-date" ? scheduleContext.scheduleDate :
+            key === "daily-schedule-fixtures" ? scheduleContext.scheduledFixtures : null
+        };
+        const analysis = await buildPredictionAnalysis(env, predictionStorage);
+        if (!analysis.available) return json({ ...analysis, scheduleDate: scheduleContext.scheduleDate, scheduledMatches: scheduleContext.scheduledFixtures?.length || 0 });
         const posterBytes = await buildPredictionPoster(analysis);
         const brandedBytes = await applyProFootballWatermark(posterBytes);
         const dimensions = getImageDimensions(brandedBytes.buffer);
@@ -3873,6 +3887,12 @@ export class Poller {
         await this.ctx.storage.put("last-prediction-result", { published: false, error: error.message, checkedAt: new Date().toISOString() });
         return json({ ok: false, published: false, error: error.message }, 502);
       }
+    }
+    if (path === "/prediction-context") {
+      return json({
+        scheduleDate: await this.ctx.storage.get("daily-schedule-date") || null,
+        scheduledFixtures: await this.ctx.storage.get("daily-schedule-fixtures") || []
+      });
     }
     if (path === "/prediction-status") {
       return json({
