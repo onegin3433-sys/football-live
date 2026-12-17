@@ -1488,11 +1488,14 @@ async function buildPredictionAnalysis(env, storage = null) {
     }
     return true;
   });
+  const oddsSupplementDiagnostics = { attempted: false, mappedFreeFixtures: 0, scheduledMatchesWithFreeOdds: 0, addedCandidates: 0, error: null };
   // Supplement sparse primary coverage with the free demo feed, but only for fixtures
   // already present in today's saved PRO Football schedule.
   if (candidates.length < 3) {
+    oddsSupplementDiagnostics.attempted = true;
     try {
       const freeFixtures = await footballOddsApiFixtures();
+      oddsSupplementDiagnostics.mappedFreeFixtures = freeFixtures.length;
       const existing = new Set(candidates.map(e =>
         normalizePredictionTeamName(e.home_team) + "|" + normalizePredictionTeamName(e.away_team)
       ));
@@ -1504,6 +1507,7 @@ async function buildPredictionAnalysis(env, storage = null) {
           normalizePredictionTeamName(f.away || f.away_team) === normalizePredictionTeamName(event.away_team)
         );
         if (!fixture) continue;
+        oddsSupplementDiagnostics.scheduledMatchesWithFreeOdds++;
         const kickoff = Date.parse(event.commence_time);
         if (!Number.isFinite(kickoff) || kickoff <= now + 30 * 60 * 1000 || kickoff >= now + 30 * 60 * 60 * 1000) continue;
         const scheduledKickoff = fixture.kickoff ? Date.parse(fixture.kickoff) : NaN;
@@ -1515,6 +1519,7 @@ async function buildPredictionAnalysis(env, storage = null) {
         }
         if (predictionMarketOptions(event).length < 3) continue;
         candidates.push(event);
+        oddsSupplementDiagnostics.addedCandidates++;
         existing.add(key);
       }
       if (candidates.some(event => event.oddsProvider === "FootballOddsAPI")) {
@@ -1523,6 +1528,7 @@ async function buildPredictionAnalysis(env, storage = null) {
           : provider;
       }
     } catch (error) {
+      oddsSupplementDiagnostics.error = error.message;
       console.warn("Free odds supplement failed:", error.message);
     }
   }
@@ -1723,7 +1729,8 @@ async function buildPredictionAnalysis(env, storage = null) {
     available: false,
     reason: "no_defensible_pick_after_all_scheduled_candidates",
     candidatesChecked: orderedCandidates.length,
-    rejectedCandidates
+    rejectedCandidates,
+    diagnostics: { oddsSupplement: oddsSupplementDiagnostics, primaryOddsProvider: provider, savedScheduleMatches: scheduledFixtures.length }
   };
 }
 
