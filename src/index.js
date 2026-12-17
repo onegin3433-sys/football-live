@@ -1787,15 +1787,13 @@ async function buildConsensusPredictionAnalysis(env, storage, submitted) {
 async function buildConsensusPredictionCaption(analysis,env) {
   const m=analysis.selectedMatch,p=analysis.prediction;
   const kickoff=new Intl.DateTimeFormat("ru-RU",{timeZone:"Europe/Moscow",day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"}).format(new Date(m.kickoff));
-  const sourceNames=analysis.consensusSources.map(s=>escapeHtml(s.name)).join(" и ");
   const lines=[
     "⚽ <b>ПРОГНОЗ ДНЯ</b>",
     "<b>"+escapeHtml(m.league)+" · "+escapeHtml(kickoff)+" МСК</b>",
     "<b>"+escapeHtml(m.home)+" — "+escapeHtml(m.away)+"</b>",
     "🎯 <b>Прогноз: победа "+escapeHtml(p.outcome)+"</b>",
-    "📈 <b>Коэффициент: "+Number(p.odds).toFixed(2)+"</b> · <a href=\""+escapeHtml(p.oddsSourceUrl)+"\">источник котировки</a>",
-    "<b>Основание:</b> Два независимых аналитических источника выбрали один исход.",
-    "<b>Источники:</b> "+sourceNames,
+    "📈 <b>Коэффициент: "+Number(p.odds).toFixed(2)+"</b>",
+    "📝 <b>Прогноз от PRO Футбол</b>",
     "<b>Риск:</b> "+escapeHtml(p.caveat),
     predictionStatsText(await getPredictionStats(env)),
     '<i><a href="https://t.me/ProFbNews">PRO Футбол</a></i>'
