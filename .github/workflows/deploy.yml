@@ -361,3 +361,5 @@ jobs:
 # [prediction-preview] Inspect candidate rejection reasons without publishing any post.
 
 # [prediction-preview] Validate free odds supplementation and AI decision diagnostics.
+
+# [prediction-preview] Capture free odds coverage counts for today's saved fixtures.
