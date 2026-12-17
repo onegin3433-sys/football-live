@@ -353,3 +353,5 @@ jobs:
 # [prediction-preview] Recheck the current saved schedule and validate the forecast without publishing.
 
 # [prediction-preview] Revalidate guarded Conference League forecast fallback after rate-limit handling.
+
+# [prediction-preview] Validate Conference League odds fallback after correcting candidate ordering.
