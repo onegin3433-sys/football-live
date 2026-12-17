@@ -1,0 +1,1 @@
+User explicitly requested a fresh forecast post to inspect formatting. Deploy latest caption fixes and publish the verified Ajax–Getafe forecast to Telegram, then mirror the same forecast to MAX. This is an actual forecast post, not a dummy test. Do not publish or republish the daily schedule.
