@@ -1903,7 +1903,7 @@ function xmlText(value) {
 async function buildPredictionPoster(analysis, watermarkLabel = "t.me/ProFbNews") {
   const teamLogos = analysis.teamLogos;
   if (!teamLogos?.home || !teamLogos?.away) throw new Error("Verified club crests are required for the prediction poster");
-  const [homeBytes, awayBytes, font, logoBytes] = await Promise.all([
+  const [homeBytes, awayBytes, font, boldFont, logoBytes] = await Promise.all([
     fetchPosterPlayerImage({ headshot: teamLogos.home }),
     fetchPosterPlayerImage({ headshot: teamLogos.away }),
     (async () => {
@@ -1913,6 +1913,15 @@ async function buildPredictionPoster(analysis, watermarkLabel = "t.me/ProFbNews"
       if (!response.ok) throw new Error("Manrope font HTTP " + response.status);
       const bytes = await response.arrayBuffer();
       if (bytes.byteLength < 100000 || bytes.byteLength > 2000000) throw new Error("Manrope font size is invalid");
+      return bytes;
+    })(),
+    (async () => {
+      const response = await fetch("https://raw.githubusercontent.com/google/fonts/main/apache/roboto/Roboto-Bold.ttf", {
+        headers: { "User-Agent": "PRO-Futbol/1.0" }, signal: AbortSignal.timeout(15000)
+      });
+      if (!response.ok) throw new Error("Roboto Bold font HTTP " + response.status);
+      const bytes = await response.arrayBuffer();
+      if (bytes.byteLength < 50000 || bytes.byteLength > 1000000) throw new Error("Roboto Bold font size is invalid");
       return bytes;
     })(),
     loadProFootballLogo()
@@ -1927,7 +1936,7 @@ async function buildPredictionPoster(analysis, watermarkLabel = "t.me/ProFbNews"
   canvas.drawBox(0, 0, 960, 5, 0xd71920ff);
   canvas.drawBox(0, 535, 960, 5, 0xd71920ff);
 
-  const title = await Image.renderText(font, 25, "ПРОГНОЗ ДНЯ", 0xfff4f1eaff);
+  const title = await Image.renderText(boldFont, 27, "ПРОГНОЗ ДНЯ", 0xfff4f1eaff);
   canvas.composite(title, Math.round((960-title.width)/2), 20);
   const league = await Image.renderText(font, 16, analysis.selectedMatch.league.toUpperCase(), 0xe36a70ff);
   canvas.composite(league, Math.round((960-league.width)/2), 58);
@@ -1936,7 +1945,7 @@ async function buildPredictionPoster(analysis, watermarkLabel = "t.me/ProFbNews"
   canvas.composite(awayCrest, 719, 112);
   const fitLabel = async (value, maxWidth, initialSize) => {
     let size = initialSize;
-    let rendered = await Image.renderText(font, size, value, 0xfff8f5ff);
+    let rendered = await Image.renderText(boldFont, size + 1, value, 0xfff8f5ff);
     while (rendered.width > maxWidth && size > 20) {
       size -= 1;
       rendered = await Image.renderText(font, size, value, 0xfff8f5ff);
@@ -1948,7 +1957,7 @@ async function buildPredictionPoster(analysis, watermarkLabel = "t.me/ProFbNews"
   canvas.composite(homeLabel, Math.round(170-homeLabel.width/2), 265);
   canvas.composite(awayLabel, Math.round(790-awayLabel.width/2), 265);
 
-  const vs = await Image.renderText(font, 27, "VS", 0xe45b65ff);
+  const vs = await Image.renderText(boldFont, 28, "VS", 0xe45b65ff);
   canvas.composite(vs, Math.round((960-vs.width)/2), 169);
 
   const kickoff = new Date(analysis.selectedMatch.kickoff);
@@ -1961,7 +1970,7 @@ async function buildPredictionPoster(analysis, watermarkLabel = "t.me/ProFbNews"
   const dateText = part("day") + " " + part("month").toUpperCase();
   const timeText = part("hour") + ":" + part("minute");
   const date = await Image.renderText(font, 15, dateText, 0xaebdcbff);
-  const time = await Image.renderText(font, 31, timeText, 0xfff5f0ff);
+  const time = await Image.renderText(boldFont, 34, timeText, 0xfff5f0ff);
   const msk = await Image.renderText(font, 12, "МСК", 0x9aaabaff);
   canvas.composite(date, Math.round((960-date.width)/2), 216);
   canvas.composite(time, Math.round((960-time.width)/2), 239);
@@ -1971,7 +1980,7 @@ async function buildPredictionPoster(analysis, watermarkLabel = "t.me/ProFbNews"
     (Number.isFinite(Number(analysis.prediction.odds)) && analysis.prediction.odds !== null
       ? "   ·   КФ " + Number(analysis.prediction.odds).toFixed(2) : "");
   canvas.drawBox(170, 342, 620, 1, 0x53647799);
-  const market = await Image.renderText(font, 27, marketText, 0xffffffff);
+  const market = await Image.renderText(boldFont, 29, marketText, 0xffffffff);
   canvas.composite(market, Math.round((960-market.width)/2), 369);
 
   const brand = await Image.renderText(font, 13, "PRO ФУТБОЛ", 0xc1ccd7ff);
