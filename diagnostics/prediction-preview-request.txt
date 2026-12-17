@@ -1,0 +1,1 @@
+Read-only forecast preview request. This file does not publish a schedule or a channel post.
