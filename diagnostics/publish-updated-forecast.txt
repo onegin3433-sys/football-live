@@ -1,0 +1,1 @@
+Publish the updated Ajax vs Getafe consensus forecast using the revised card layout, a verified market-average coefficient and reserved-footer watermark. Only publish if the saved fixture remains upcoming and Worker validations pass.
