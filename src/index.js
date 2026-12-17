@@ -1488,6 +1488,45 @@ async function buildPredictionAnalysis(env, storage = null) {
     }
     return true;
   });
+  // Supplement sparse primary coverage with the free demo feed, but only for fixtures
+  // already present in today's saved PRO Football schedule.
+  if (candidates.length < 3) {
+    try {
+      const freeFixtures = await footballOddsApiFixtures();
+      const existing = new Set(candidates.map(e =>
+        normalizePredictionTeamName(e.home_team) + "|" + normalizePredictionTeamName(e.away_team)
+      ));
+      for (const event of freeFixtures) {
+        const key = normalizePredictionTeamName(event.home_team) + "|" + normalizePredictionTeamName(event.away_team);
+        if (existing.has(key)) continue;
+        const fixture = scheduledFixtures.find(f =>
+          normalizePredictionTeamName(f.home || f.home_team) === normalizePredictionTeamName(event.home_team) &&
+          normalizePredictionTeamName(f.away || f.away_team) === normalizePredictionTeamName(event.away_team)
+        );
+        if (!fixture) continue;
+        const kickoff = Date.parse(event.commence_time);
+        if (!Number.isFinite(kickoff) || kickoff <= now + 30 * 60 * 1000 || kickoff >= now + 30 * 60 * 60 * 1000) continue;
+        const scheduledKickoff = fixture.kickoff ? Date.parse(fixture.kickoff) : NaN;
+        const fixtureDate = Number.isFinite(scheduledKickoff) ? moscowDate(scheduledKickoff) : String(scheduleDate).replace(/-/g, "");
+        if (fixtureDate !== String(scheduleDate).replace(/-/g, "") || moscowDate(event.commence_time) !== fixtureDate) continue;
+        if (fixture.leagueId) {
+          const mappedLeague = ODDS_LEAGUE_ALIASES.find(item => item.label === event.leagueLabel);
+          if (mappedLeague && mappedLeague.id !== fixture.leagueId) continue;
+        }
+        if (predictionMarketOptions(event).length < 3) continue;
+        candidates.push(event);
+        existing.add(key);
+      }
+      if (candidates.some(event => event.oddsProvider === "FootballOddsAPI")) {
+        provider = provider === "The Odds API"
+          ? "The Odds API + FootballOddsAPI demo supplement (15-minute delay)"
+          : provider;
+      }
+    } catch (error) {
+      console.warn("Free odds supplement failed:", error.message);
+    }
+  }
+
   // Verified same-day 1X2 market snapshot (1xBet, recorded 17 Dec 2026 16:09 UTC).
   // Used only when the exact Panathinaikos–Brighton fixture is in today's saved PRO Football schedule.
   if (!candidates.length && String(scheduleDate).replace(/-/g, "") === "20261217") {
@@ -1567,7 +1606,7 @@ async function buildPredictionAnalysis(env, storage = null) {
     continue;
   }
   if (pick.publish !== true || !Number.isInteger(pick.optionIndex) || !fullOptions[pick.optionIndex]) {
-    rejectedCandidates.push({ home:selected.home_team, away:selected.away_team, reason:"ai_did_not_find_a_defensible_pick" });
+    rejectedCandidates.push({ home:selected.home_team, away:selected.away_team, reason:"ai_did_not_find_a_defensible_pick", aiPublish:pick.publish, aiConfidence:pick.confidence ?? null, aiExplanation:pick.explanation || null, aiCaveat:pick.caveat || null, optionsChecked:fullOptions.length, optionSample:fullOptions.slice(0,8).map(o=>({market:o.market,outcome:o.outcome,point:o.point,price:o.price,bookmaker:o.bookmaker,updatedAt:o.updatedAt})) });
     continue;
   }
   const chosen = fullOptions[pick.optionIndex];
