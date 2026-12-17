@@ -1742,13 +1742,73 @@ async function buildPredictionAnalysis(env, storage = null) {
 }
 
 
+async function fetchConsensusSourceArticle(source, home, away) {
+  const response = await fetch(source.url, {
+    headers: { "user-agent": "Mozilla/5.0 (compatible; PROFootballBot/1.0)", "accept": "text/html,application/xhtml+xml" },
+    signal: AbortSignal.timeout(12000)
+  });
+  if (!response.ok) throw new Error("Prediction source " + source.domain + " returned HTTP " + response.status);
+  const html = await response.text();
+  if (html.length < 1500) throw new Error("Prediction source " + source.domain + " returned an empty article");
+  const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  const articleMatch = html.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i);
+  const mainMatch = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i);
+  const body = (articleMatch?.[1] || mainMatch?.[1] || html)
+    .replace(/<(script|style|noscript|svg|nav|header|footer|form|iframe)[^>]*>[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<!--([\s\S]*?)-->/g, " ");
+  const text = cleanNewsText(body).slice(0, 14000);
+  const title = cleanNewsText(titleMatch?.[1] || source.name).slice(0, 250);
+  if (text.length < 500) throw new Error("Prediction source " + source.domain + " has no readable article text");
+  const normalized = normalizePredictionTeamName(title + " " + text);
+  if (!normalized.includes(normalizePredictionTeamName(home)) || !normalized.includes(normalizePredictionTeamName(away))) {
+    throw new Error("Prediction source " + source.domain + " does not clearly contain both teams from the selected fixture");
+  }
+  return { ...source, articleTitle: title, articleText: text };
+}
+
+async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
+  if (!env.AI) throw new Error("Cloudflare AI is unavailable; source-based explanation cannot be verified");
+  const articles = await Promise.all(sources.map(source => fetchConsensusSourceArticle(source, home, away)));
+  const payload = articles.map((source, index) => ({
+    source: index + 1, domain: source.domain, title: source.articleTitle, text: source.articleText
+  }));
+  const result = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
+    messages: [
+      { role: "system", content: "Ты футбольный редактор. Используй ТОЛЬКО предоставленные тексты двух статей. Матч: " + home + " — " + away + ". Совпавший прогноз: " + pick + ". Для каждого источника отдельно выдели его реальные аргументы и короткую дословную цитату-доказательство из его текста. Затем напиши общее объяснение прогноза на русском в 1–2 коротких предложениях, объединив только совпадающие или совместимые аргументы. Не добавляй статистику, травмы, составы, форму, мотивацию или факты, которых нет в статьях. Если в статье нет содержательных аргументов, верни insufficient=true. Ответ строго JSON: {\"insufficient\":false,\"commonReason\":\"...\",\"reasons\":[{\"domain\":\"...\",\"reason\":\"...\",\"evidence\":\"дословная цитата\"},{\"domain\":\"...\",\"reason\":\"...\",\"evidence\":\"дословная цитата\"}],\"risk\":\"...\"}. Не упоминай источники в публичном тексте." },
+      { role: "user", content: JSON.stringify(payload) }
+    ],
+    temperature: 0.1, max_tokens: 650, response_format: { type: "json_object" }
+  });
+  const parsed = parsePredictionModelOutput(result);
+  if (parsed.insufficient || !String(parsed.commonReason || "").trim() || !Array.isArray(parsed.reasons) || parsed.reasons.length !== 2) {
+    throw new Error("The two articles do not contain enough verifiable reasoning for a forecast");
+  }
+  for (let i = 0; i < articles.length; i++) {
+    const reason = parsed.reasons.find(item => String(item.domain || "").toLowerCase() === articles[i].domain);
+    if (!reason || !String(reason.reason || "").trim() || !String(reason.evidence || "").trim()) {
+      throw new Error("A source-specific explanation or evidence quote is missing for " + articles[i].domain);
+    }
+    const normalize = value => String(value || "").toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
+    if (!normalize(articles[i].articleTitle + " " + articles[i].articleText).includes(normalize(reason.evidence))) {
+      throw new Error("The quoted evidence from " + articles[i].domain + " is not present in the article");
+    }
+    articles[i].reason = String(reason.reason).slice(0, 260);
+    articles[i].evidence = String(reason.evidence).slice(0, 180);
+  }
+  return {
+    explanation: String(parsed.commonReason).replace(/\s+/g, " ").slice(0, 360),
+    caveat: String(parsed.risk || "Совпадение аналитических оценок не исключает ничью и другие игровые факторы.").replace(/\s+/g, " ").slice(0, 180),
+    sources: articles.map(({ name, domain, url, pick, articleTitle, reason, evidence }) => ({ name, domain, url, pick, articleTitle, reason, evidence }))
+  };
+}
+
 async function buildConsensusPredictionAnalysis(env, storage, submitted) {
   const sources = Array.isArray(submitted?.sources) ? submitted.sources : [];
   if (sources.length < 2) throw new Error("At least two independent prediction sources are required");
   const cleanSources = sources.map(s => {
     const url = new URL(String(s.url || ""));
     if (!["http:", "https:"].includes(url.protocol)) throw new Error("Invalid source URL");
-    return { name: String(s.name || url.hostname).slice(0,100), domain: url.hostname.toLowerCase().replace(/^www\\./,""), url: url.toString(), pick: String(s.pick || "").trim() };
+    return { name: String(s.name || url.hostname).slice(0,100), domain: url.hostname.toLowerCase().replace(/^www\./,""), url: url.toString(), pick: String(s.pick || "").trim() };
   });
   if (new Set(cleanSources.map(s=>s.domain)).size < 2) throw new Error("Prediction sources must have different domains");
   const normalizedPicks = new Set(cleanSources.map(s=>normalizePredictionTeamName(s.pick)));
@@ -1777,11 +1837,13 @@ async function buildConsensusPredictionAnalysis(env, storage, submitted) {
   const pickKey=normalizePredictionTeamName(picked);
   const isHome=pickKey===normalizePredictionTeamName(selected.home_team) || pickKey==="ajax";
   if (!isHome && pickKey!==normalizePredictionTeamName(selected.away_team)) throw new Error("Consensus pick does not match either team in the saved fixture");
+  const homeRu=String(submitted.homeRu||"Аякс"), awayRu=String(submitted.awayRu||"Хетафе");
+  const sourceAnalysis=await buildConsensusSourceExplanation(env,cleanSources,selected.home_team,selected.away_team,picked);
   return {
     available:true,
-    selectedMatch:{id:fixture.id,leagueId:fixture.leagueId||selectedLeague.id,league:fixture.league||selectedLeague.label,home:submitted.homeRu||"Аякс",away:submitted.awayRu||"Хетафе",kickoff:new Date(kickoff).toISOString(),selectionReason:"two-independent-source-consensus"},
-    prediction:{market:"h2h",outcome:isHome?(submitted.homeRu||"Аякс"):(submitted.awayRu||"Хетафе"),odds,oddsSourceUrl,confidence:null,explanation:"Два независимых аналитических источника выбрали один и тот же исход. Это совпадение мнений экспертов, а не гарантия результата.",caveat:"Ничья остаётся основным риском; составы и игровые обстоятельства могут изменить картину."},
-    teamLogos:matchContext.teamLogos,source:"Two independent editorial prediction sources",consensusSources:cleanSources
+    selectedMatch:{id:fixture.id,leagueId:fixture.leagueId||selectedLeague.id,league:fixture.league||selectedLeague.label,home:homeRu,away:awayRu,kickoff:new Date(kickoff).toISOString(),selectionReason:"two-independent-source-consensus"},
+    prediction:{market:"h2h",outcome:isHome?homeRu:awayRu,odds,oddsSourceUrl,confidence:null,explanation:sourceAnalysis.explanation,caveat:sourceAnalysis.caveat},
+    teamLogos:matchContext.teamLogos,source:"Two independent editorial prediction sources",consensusSources:sourceAnalysis.sources
   };
 }
 async function buildConsensusPredictionCaption(analysis,env) {
@@ -1794,6 +1856,8 @@ async function buildConsensusPredictionCaption(analysis,env) {
     "🎯 <b>Прогноз: победа "+escapeHtml(p.outcome)+"</b>",
     "📈 <b>Коэффициент: "+Number(p.odds).toFixed(2)+"</b>",
     "📝 <b>Прогноз от PRO Футбол</b>",
+    "🔍 <b>Почему такой прогноз?</b>",
+    escapeHtml(p.explanation),
     "<b>Риск:</b> "+escapeHtml(p.caveat),
     predictionStatsText(await getPredictionStats(env)),
     '<i><a href="https://t.me/ProFbNews">PRO Футбол</a></i>'
