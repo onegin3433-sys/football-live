@@ -337,3 +337,5 @@ jobs:
 # Recover pending MAX channel events [setup-max]
 
 # [audit-news-718] Run the existing read-only audit for Telegram post 718.
+
+# [prediction-preview] Run a read-only forecast check; no channel publication.
