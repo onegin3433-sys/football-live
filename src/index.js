@@ -1594,6 +1594,7 @@ async function buildPredictionAnalysis(env, storage = null) {
   // Avoid quarter-goal totals; only conventional 2.5/3.5 totals are eligible.
   const fullOptions = predictionMarketOptions(detailed).filter(o =>
     Date.now() - Date.parse(o.updatedAt || "") < 6 * 60 * 60 * 1000 &&
+    ["h2h", "totals"].includes(o.market) &&
     (o.market !== "totals" || [2.5, 3.5].includes(Number(o.point)))
   );
   const selectedLeague = leagueDefs.find(item => item.label === selected.leagueLabel) || ODDS_LEAGUE_ALIASES.find(item => item.label === selected.leagueLabel);
@@ -1630,7 +1631,7 @@ async function buildPredictionAnalysis(env, storage = null) {
   const threshold = Number(chosen.point);
   let historicalSupport = null;
   let supportReason = "";
-  if (chosen.market === "totals" && homeTotals.length >= 5 && awayTotals.length >= 5 && [2.5,3.5].includes(threshold)) {
+  if (chosen.market === "totals" && homeTotals.length >= 3 && awayTotals.length >= 3 && [2.5,3.5].includes(threshold)) {
     const isUnder = chosen.outcome === "Under";
     const qualifies = total => isUnder ? total < threshold : total > threshold;
     const homeRate = homeTotals.filter(qualifies).length / homeTotals.length;
@@ -1638,9 +1639,9 @@ async function buildPredictionAnalysis(env, storage = null) {
     const combinedRate = (homeTotals.filter(qualifies).length + awayTotals.filter(qualifies).length) / (homeTotals.length + awayTotals.length);
     const combinedAverage = (homeTotals.reduce((a,b)=>a+b,0)+awayTotals.reduce((a,b)=>a+b,0))/(homeTotals.length+awayTotals.length);
     historicalSupport = { homeRate, awayRate, combinedRate, combinedAverage };
-    const rateFloor = isUnder ? 0.70 : 0.70;
+    const rateFloor = 0.67;
     const averagePass = isUnder ? combinedAverage <= threshold - 0.35 : combinedAverage >= threshold + 0.35;
-    if (homeRate < rateFloor || awayRate < rateFloor || combinedRate < 0.70 || !averagePass) {
+    if (homeRate < rateFloor || awayRate < rateFloor || combinedRate < 0.67 || !averagePass) {
       supportReason = "recent_form_does_not_support_selected_total";
     }
   } else if (chosen.market === "totals") {
