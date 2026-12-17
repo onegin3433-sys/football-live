@@ -1627,6 +1627,7 @@ async function buildPredictionCaption(analysis,env){
   if (caption.length > 1024) throw new Error("Prediction caption exceeds Telegram photo caption limit");
   return caption;
 }
+// Daily prediction retry guard: only a confirmed no-match day closes retries.
 async function publishDailyPrediction(env, storage) {
   const analysis = await buildPredictionAnalysis(env, storage);
   if (!analysis.available) return { published: false, reason: analysis.reason, selectedMatch: analysis.selectedMatch || null };
