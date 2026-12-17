@@ -359,3 +359,5 @@ jobs:
 # Explicit user-requested forecast publication trigger.
 
 # [prediction-preview] Inspect candidate rejection reasons without publishing any post.
+
+# [prediction-preview] Validate free odds supplementation and AI decision diagnostics.
