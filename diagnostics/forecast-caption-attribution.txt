@@ -1,0 +1,1 @@
+Deploy caption cleanup: remove odds-source link and external forecast-source names; add explicit PRO Футбол attribution. Deploy only; do not publish, republish, or send test messages.
