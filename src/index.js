@@ -1984,6 +1984,20 @@ async function telegramPhotoBytes(env, bytes, caption, applyWatermark = true) {
   if (!sent.ok || !data.ok || !data.result?.message_id) throw new Error("Telegram photo error: " + (data.description || sent.status));
   return data.result.message_id;
 }
+async function telegramEditPhotoBytes(env, messageId, bytes, caption) {
+  if (!env.TG_BOT_TOKEN || !env.TG_CHANNEL_ID) throw new Error("Missing Telegram configuration");
+  if (!Number.isInteger(Number(messageId)) || Number(messageId) <= 0) throw new Error("Existing Telegram message ID is invalid");
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 8000 || bytes.byteLength > 10 * 1024 * 1024) throw new Error("Replacement prediction image size is invalid");
+  const form = new FormData();
+  form.append("chat_id", env.TG_CHANNEL_ID);
+  form.append("message_id", String(messageId));
+  form.append("media", JSON.stringify({ type: "photo", media: "attach://photo", caption, parse_mode: "HTML" }));
+  form.append("photo", new Blob([bytes], { type: "image/jpeg" }), "pro-futbol-prediction-updated.jpg");
+  const response = await fetch("https://api.telegram.org/bot" + env.TG_BOT_TOKEN + "/editMessageMedia", { method: "POST", body: form, signal: AbortSignal.timeout(20000) });
+  const data = await response.json();
+  if (!response.ok || !data.ok || !data.result?.message_id) throw new Error("Telegram media replacement failed: " + (data.description || response.status));
+  return data.result.message_id;
+}
 async function telegramSchedulePhotoBytes(env, bytes, caption) {
   if (!env.TG_BOT_TOKEN || !env.TG_CHANNEL_ID) throw new Error("Missing Telegram configuration");
   if (!(bytes instanceof Uint8Array) || bytes.byteLength < 8000 || bytes.byteLength > 10 * 1024 * 1024) throw new Error("Schedule poster image size is invalid");
@@ -3678,7 +3692,7 @@ export default {
         const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
         const part=t=>parts.find(x=>x.type===t).value, dayKey=part("year")+part("month")+part("day");
         const prior=await env.DB.prepare("SELECT status,message_id FROM prediction_posts WHERE day_key=?").bind(dayKey).first();
-        if(prior?.status==="published") return json({ok:true,published:false,alreadyPublished:true,messageId:prior.message_id,day:dayKey});
+        const replacingMessageId=prior?.message_id ? Number(prior.message_id) : null;
         const body=await request.json();
         await env.DB.prepare("INSERT INTO prediction_posts (day_key,selected_match,prediction,message_id,status,created_at) VALUES (?, '', '', NULL, 'processing', ?) ON CONFLICT(day_key) DO UPDATE SET status='processing',created_at=excluded.created_at").bind(dayKey,new Date().toISOString()).run();
         const poller=env.POLLER.get(env.POLLER.idFromName("football-live-main"));
@@ -3688,11 +3702,13 @@ export default {
         const analysis=await buildConsensusPredictionAnalysis(env,storage,body);
         const poster=await buildPredictionPoster(analysis,"t.me/ProFbNews");
         const caption=await buildConsensusPredictionCaption(analysis,env);
-        const messageId=await telegramPhotoBytes(env,poster,caption,false);
+        const messageId=replacingMessageId
+          ? await telegramEditPhotoBytes(env,replacingMessageId,poster,caption)
+          : await telegramPhotoBytes(env,poster,caption,false);
         await recordPrediction(env,dayKey,analysis,messageId);
         let maxResult={queued:false,reason:"MAX mirror not attempted"};
         try { const maxPoster=await buildPredictionPoster(analysis,"max.ru/channel_PFN"); maxResult=await publishMaxPosterBytes(env,maxPoster,caption,false); } catch(error) { console.error("MAX consensus forecast mirror failed",error.message); maxResult={queued:false,error:error.message}; }
-        return json({ok:true,published:true,messageId,max:maxResult,selectedMatch:analysis.selectedMatch,prediction:analysis.prediction,sources:analysis.consensusSources});
+        return json({ok:true,published:true,replaced:!!replacingMessageId,messageId,max:maxResult,selectedMatch:analysis.selectedMatch,prediction:analysis.prediction,sources:analysis.consensusSources});
       } catch(error) {
         console.error("Consensus forecast publication failed safely",error);
         return json({ok:false,published:false,error:error.message},502);
