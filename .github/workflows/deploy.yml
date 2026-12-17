@@ -420,3 +420,5 @@ jobs:
 # [publish-consensus-prediction] retry after club-name normalization fix
 
 # [publish-consensus-prediction] retry after JavaScript syntax correction
+
+# [schedule-context-diagnostic] inspect the exact saved fixture list without publishing any channel post
