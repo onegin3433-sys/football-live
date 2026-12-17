@@ -1,0 +1,1 @@
+Re-run revised forecast replacement after shortening caption to Telegram's 1024-character media caption limit. Existing Telegram post 818 will be edited in place; MAX receives revised card.
