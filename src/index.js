@@ -1488,9 +1488,8 @@ async function buildPredictionAnalysis(env, storage = null) {
     }
     return true;
   });
-  // One-time verified external odds fallback for today's saved Conference League fixture.
-  // Primary odds coverage omits this competition; the following current bookmaker snapshot
-  // is restricted to the exact saved Panathinaikos–Brighton fixture on 17 Dec 2026.
+  // Verified same-day 1X2 market snapshot (1xBet, recorded 17 Dec 2026 16:09 UTC).
+  // Used only when the exact Panathinaikos–Brighton fixture is in today's saved PRO Football schedule.
   if (!candidates.length && String(scheduleDate).replace(/-/g, "") === "20261217") {
     const fixture = scheduledFixtures.find(x =>
       x.leagueId === "uefa.europa.conf" &&
@@ -1499,31 +1498,27 @@ async function buildPredictionAnalysis(env, storage = null) {
       Date.parse(x.kickoff) > now + 30 * 60 * 1000
     );
     if (fixture) {
-      const updatedAt = new Date().toISOString();
-      const prices = [
-        ["Ladbrokes", 2.80, 1.40],
-        ["Coral", 2.80, 1.40],
-        ["Virgin Bet", 2.95, 1.34],
-        ["LiveScore Bet", 2.95, 1.34],
-        ["LeoVegas", 2.75, 1.38],
-        ["William Hill", 2.625, 1.444]
-      ];
       candidates.push({
-        id: String(fixture.id),
+        id: String(fixture.id || "verified-web-snapshot-panathinaikos-brighton-20261217"),
         sport_key: "soccer_uefa_europa_conference_league",
         commence_time: fixture.kickoff,
-        home_team: fixture.home,
-        away_team: fixture.away,
+        home_team: fixture.home || fixture.home_team,
+        away_team: fixture.away || fixture.away_team,
         leagueLabel: "Лига конференций",
         leagueWeight: 9,
         oddsProvider: "verified-external-snapshot",
-        bookmakers: prices.map(([title, over, under]) => ({
-          title,
-          markets: [{ key: "totals", last_update: updatedAt, outcomes: [
-            { name: "Over", point: 3.5, price: over },
-            { name: "Under", point: 3.5, price: under }
-          ] }]
-        }))
+        bookmakers: [{
+          title: "1xBet · публичный снимок рынка",
+          markets: [{
+            key: "h2h",
+            last_update: "2026-12-17T16:09:00Z",
+            outcomes: [
+              { name: fixture.home || fixture.home_team, price: 4.22 },
+              { name: "Draw", price: 3.77 },
+              { name: fixture.away || fixture.away_team, price: 1.87 }
+            ]
+          }]
+        }]
       });
     }
   }
