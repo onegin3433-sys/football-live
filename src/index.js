@@ -1311,12 +1311,12 @@ async function footballOddsApiFixtures() {
     [/italy.*serie a|serie a/i, "Серия А"],
     [/france.*ligue 1|ligue 1/i, "Лига 1"],
     [/russia.*(premier|premier league)|russian premier/i, "РПЛ"],
-    [/(?:uefa|european)\\s+(?:champions league)|^champions league(?:\\s|$)/i, "Лига чемпионов"],
-    [/(?:uefa|european)\\s+europa league|^europa league(?:\\s|$)/i, "Лига Европы"],
-    [/(?:uefa|european)\\s+(?:europa )?conference league|^conference league(?:\\s|$)/i, "Лига конференций"],
-    [/fifa\\s+world cup|^world cup(?:\\s|$)/i, "Чемпионат мира"],
-    [/uefa\\s+euro|european championship/i, "Чемпионат Европы"],
-    [/uefa\\s+nations league|^nations league(?:\\s|$)/i, "Лига наций УЕФА"]
+    [/(?:uefa|european)\s+(?:champions league)|^champions league(?:\s|$)/i, "Лига чемпионов"],
+    [/(?:uefa|european)\s+europa league|^europa league(?:\s|$)/i, "Лига Европы"],
+    [/(?:uefa|european)\s+(?:europa )?conference league|^conference league(?:\s|$)/i, "Лига конференций"],
+    [/fifa\s+world cup|^world cup(?:\s|$)/i, "Чемпионат мира"],
+    [/uefa\s+euro|european championship/i, "Чемпионат Европы"],
+    [/uefa\s+nations league|^nations league(?:\s|$)/i, "Лига наций УЕФА"]
   ];
   return (data.fixtures || []).flatMap(fixture => {
     if (fixture.status !== "prematch") return [];
