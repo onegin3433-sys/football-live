@@ -406,3 +406,5 @@ jobs:
 # [publish-consensus-prediction] silent schedule sync and verified consensus publication
 
 # [publish-consensus-prediction] retry after moving silent sync route into Poller
+
+# [publish-consensus-prediction] retry after club-name normalization fix
