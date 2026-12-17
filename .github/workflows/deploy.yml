@@ -365,3 +365,5 @@ jobs:
 # [prediction-preview] Capture free odds coverage counts for today's saved fixtures.
 
 # [prediction-preview] Run against the latest forecast coverage diagnostics; read-only, no channel posts.
+
+# [prediction-preview] Validate single-fetch cache for the free odds demo API; read-only.
