@@ -422,3 +422,5 @@ jobs:
 # [publish-consensus-prediction] retry after JavaScript syntax correction
 
 # [schedule-context-diagnostic] inspect the exact saved fixture list without publishing any channel post
+
+# [publish-consensus-prediction] retry only after confirming the exact saved fixture exists
