@@ -357,3 +357,5 @@ jobs:
 # [prediction-preview] Validate Conference League odds fallback after correcting candidate ordering.
 
 # Explicit user-requested forecast publication trigger.
+
+# [prediction-preview] Inspect candidate rejection reasons without publishing any post.
