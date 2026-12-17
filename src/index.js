@@ -1181,7 +1181,7 @@ function normalizePredictionTeamName(value) {
     inter: "internazionale", atletico: "atleticomadrid",
     atletidemadrid: "atleticomadrid", bayernmunich: "bayernmunchen",
     bayerleverkusen: "bayer04leverkusen", sportingcp: "sportinglisbon",
-    sportinglisbon: "sportinglisbon"
+    sportinglisbon: "sportinglisbon", ajaxamsterdam: "ajax"
   };
   return aliases[name] || name.replace(/^(fc|afc|cf)/, "").replace(/(fc|afc|cf)$/, "");
 }
@@ -1278,6 +1278,7 @@ async function getPredictionMatchContext(league, selected) {
     const awayLogo = away.team?.logo || away.team?.logos?.[0]?.href || "";
     if (homeForm.length < 3 || awayForm.length < 3) return {
       available: false, reason: "Insufficient verified recent form",
+      teamLogos: { home: homeLogo, away: awayLogo },
       eventId: match.id, homeFormCount: homeForm.length, awayFormCount: awayForm.length,
       homeForm, awayForm, homeTeamId: home.id, awayTeamId: away.id
     };
