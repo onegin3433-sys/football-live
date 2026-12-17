@@ -1295,21 +1295,116 @@ async function getPredictionMatchContext(league, selected) {
   }
 }
 
-async function buildPredictionAnalysis(env, storage = null) {
-  if (!env.AI || !env.ODDS_API_KEY) throw new Error("Workers AI or ODDS_API_KEY is not configured");
-  const sports = await oddsApiJson(env, "/sports/?all=true");
-  const active = new Map((sports || []).map(s => [s.key, s]));
-  const leagueDefs = ODDS_LEAGUE_ALIASES.filter(l => l.keys.some(k => active.has(k)));
-  const oddsResponses = await Promise.all(leagueDefs.map(async league => {
-    const key = league.keys.find(k => active.has(k));
-    try {
-      const events = await oddsApiJson(env, "/sports/" + encodeURIComponent(key) + "/odds/?regions=eu&markets=h2h,totals&oddsFormat=decimal");
-      return { league, events: (events || []).map(e => ({ ...e, leagueLabel: league.label, leagueWeight: league.weight })) };
-    } catch (error) {
-      console.error("Prediction odds league failed", key, error.message);
-      return { league, events: [], error: error.message };
+async function footballOddsApiFixtures() {
+  const response = await fetch("https://footballoddsapi.com/v1/odds?status=prematch", {
+    headers: { "X-Api-Key": "demo", "Accept": "application/json" },
+    signal: AbortSignal.timeout(20000)
+  });
+  const body = await response.text();
+  if (!response.ok) throw new Error("FootballOddsAPI HTTP " + response.status + ": " + body.slice(0, 300));
+  const data = JSON.parse(body);
+  const leagueMap = [
+    [/england.*premier|premier league/i, "АПЛ"],
+    [/spain.*(la liga|primera)|la liga/i, "Ла Лига"],
+    [/germany.*(bundesliga|1 bundesliga)|bundesliga/i, "Бундеслига"],
+    [/italy.*serie a|serie a/i, "Серия А"],
+    [/france.*ligue 1|ligue 1/i, "Лига 1"],
+    [/russia.*(premier|premier league)|russian premier/i, "РПЛ"],
+    [/champions league/i, "Лига чемпионов"],
+    [/europa league/i, "Лига Европы"],
+    [/world cup/i, "Чемпионат мира"],
+    [/euro(\s|$)|european championship/i, "Чемпионат Европы"],
+    [/nations league/i, "Лига наций УЕФА"]
+  ];
+  return (data.fixtures || []).flatMap(fixture => {
+    if (fixture.status !== "prematch") return [];
+    const league = ODDS_LEAGUE_ALIASES.find(def =>
+      leagueMap.some(([pattern, label]) => label === def.label && pattern.test(String(fixture.league || "")))
+    );
+    if (!league) return [];
+    const bookmakers = [];
+    for (const [feed, prices] of Object.entries(fixture.odds || {})) {
+      const markets = [];
+      const updated = Number(prices.updated);
+      const lastUpdate = Number.isFinite(updated) ? new Date(updated).toISOString() : null;
+      const oneXtwo = prices["1x2"];
+      if (Array.isArray(oneXtwo) && oneXtwo.length >= 3) {
+        const outcomes = [
+          { name: fixture.home, price: oneXtwo[0] },
+          { name: "Draw", price: oneXtwo[1] },
+          { name: fixture.away, price: oneXtwo[2] }
+        ].filter(x => Number.isFinite(Number(x.price)));
+        if (outcomes.length === 3) markets.push({ key: "h2h", last_update: lastUpdate, outcomes });
+      }
+      const totals = prices.ou;
+      if (totals && Array.isArray(totals.lines)) {
+        const outcomes = [];
+        totals.lines.forEach((line, i) => {
+          if (Number.isFinite(Number(totals.over?.[i]))) outcomes.push({ name: "Over", point: line, price: totals.over[i] });
+          if (Number.isFinite(Number(totals.under?.[i]))) outcomes.push({ name: "Under", point: line, price: totals.under[i] });
+        });
+        if (outcomes.length) markets.push({ key: "totals", last_update: lastUpdate, outcomes });
+      }
+      const handicap = prices.ah;
+      if (handicap && Array.isArray(handicap.lines)) {
+        const outcomes = [];
+        handicap.lines.forEach((line, i) => {
+          if (Number.isFinite(Number(handicap.home?.[i]))) outcomes.push({ name: fixture.home, point: line, price: handicap.home[i] });
+          if (Number.isFinite(Number(handicap.away?.[i]))) outcomes.push({ name: fixture.away, point: -Number(line), price: handicap.away[i] });
+        });
+        if (outcomes.length) markets.push({ key: "spreads", last_update: lastUpdate, outcomes });
+      }
+      if (markets.length) bookmakers.push({ title: feed, markets });
     }
-  }));
+    const kickoff = Number(fixture.kickoff);
+    if (!Number.isFinite(kickoff) || !bookmakers.length) return [];
+    return [{
+      id: String(fixture.fixture_id), sport_key: league.keys[0],
+      commence_time: new Date(kickoff).toISOString(),
+      home_team: fixture.home, away_team: fixture.away,
+      leagueLabel: league.label, leagueWeight: league.weight,
+      bookmakers, oddsProvider: "FootballOddsAPI"
+    }];
+  });
+}
+
+async function buildPredictionAnalysis(env, storage = null) {
+  if (!env.AI) throw new Error("Workers AI is not configured");
+  let oddsResponses = [];
+  let provider = "The Odds API";
+  let primaryError = null;
+  if (env.ODDS_API_KEY) {
+    try {
+      const sports = await oddsApiJson(env, "/sports/?all=true");
+      const active = new Map((sports || []).map(s => [s.key, s]));
+      const leagueDefs = ODDS_LEAGUE_ALIASES.filter(l => l.keys.some(k => active.has(k)));
+      oddsResponses = await Promise.all(leagueDefs.map(async league => {
+        const key = league.keys.find(k => active.has(k));
+        try {
+          const events = await oddsApiJson(env, "/sports/" + encodeURIComponent(key) + "/odds/?regions=eu&markets=h2h,totals&oddsFormat=decimal");
+          return { league, events: (events || []).map(e => ({ ...e, leagueLabel: league.label, leagueWeight: league.weight })) };
+        } catch (error) {
+          console.error("Prediction odds league failed", key, error.message);
+          return { league, events: [], error: error.message };
+        }
+      }));
+      if (!oddsResponses.some(x => x.events.length)) primaryError = oddsResponses.find(x => x.error)?.error || "No odds returned";
+    } catch (error) {
+      primaryError = error.message;
+    }
+  } else {
+    primaryError = "ODDS_API_KEY is not configured";
+  }
+  if (primaryError && (!oddsResponses.length || !oddsResponses.some(x => x.events.length))) {
+    console.warn("The Odds API unavailable; switching to free FootballOddsAPI demo:", primaryError);
+    provider = "FootballOddsAPI demo (15-minute delay)";
+    const fixtures = await footballOddsApiFixtures();
+    oddsResponses = ODDS_LEAGUE_ALIASES.map(league => ({
+      league,
+      events: fixtures.filter(event => event.leagueLabel === league.label)
+    }));
+  }
+  const leagueDefs = oddsResponses.map(x => x.league);
   const now = Date.now();
   const scheduledFixtures = storage ? await storage.get("daily-schedule-fixtures") || [] : [];
   const scheduleDate = storage ? await storage.get("daily-schedule-date") : null;
@@ -1344,8 +1439,10 @@ async function buildPredictionAnalysis(env, storage = null) {
   const selected = candidates.find(e => e.id === matchChoice.eventId);
   if (!selected) throw new Error("AI returned an unknown match id; prediction safely aborted");
 
-  const detailed = await oddsApiJson(env, "/sports/" + encodeURIComponent(selected.sport_key) + "/events/" + encodeURIComponent(selected.id) + "/odds/?regions=eu&markets=h2h,totals&oddsFormat=decimal");
-  // Avoid quarter-goal Asian totals such as 3.25. Only conventional 2.5/3.5 totals are eligible.
+  const detailed = selected.oddsProvider === "FootballOddsAPI"
+    ? selected
+    : await oddsApiJson(env, "/sports/" + encodeURIComponent(selected.sport_key) + "/events/" + encodeURIComponent(selected.id) + "/odds/?regions=eu&markets=h2h,totals&oddsFormat=decimal");
+  // Avoid quarter-goal totals; only conventional 2.5/3.5 totals are eligible.
   const fullOptions = predictionMarketOptions(detailed).filter(o =>
     Date.now() - Date.parse(o.updatedAt || "") < 6 * 60 * 60 * 1000 &&
     (o.market !== "totals" || [2.5, 3.5].includes(Number(o.point)))
@@ -1470,7 +1567,7 @@ async function buildPredictionAnalysis(env, storage = null) {
     selectedMatch: { id: selected.id, leagueId: selectedLeague?.id || ODDS_LEAGUE_ALIASES.find(l=>l.label===selected.leagueLabel)?.id || null, league: selected.leagueLabel, home: selected.home_team, away: selected.away_team, kickoff: selected.commence_time, selectionReason: matchChoice.reason },
     prediction: { market: best.market, outcome: best.outcome, point: best.point, odds: best.price, checkedAt: best.updatedAt, confidence: Math.round(100 * (best.market === "totals" ? historicalSupport.combinedRate : historicalSupport.empirical)), explanation: verifiedExplanation, caveat: best.market === "totals" ? (best.outcome === "Under" ? "Главный риск для ТМ — ранний гол, который заставит команды раскрыться." : "Главный риск для ТБ — низкая реализация моментов и осторожный темп игры.") : pick.caveat },
     teamLogos: matchContext.teamLogos,
-    source: "The Odds API", bookmakersCompared: alternatives.length,
+    source: provider, bookmakersCompared: alternatives.length,
     note: "AI analysis is based on available market prices only; no unsupported form or head-to-head statistics are asserted."
   };
 }
