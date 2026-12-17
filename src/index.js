@@ -3579,7 +3579,7 @@ export default {
         const analysis = await buildPredictionAnalysis(env, predictionStorage);
         if (!analysis.available) {
           await env.DB.prepare("UPDATE prediction_posts SET status='skipped', selected_match=?, prediction=? WHERE day_key=?").bind(JSON.stringify(analysis.selectedMatch || {}), JSON.stringify({ reason: analysis.reason }), dayKey).run();
-          return json({ ok: true, published: false, reason: analysis.reason, selectedMatch: analysis.selectedMatch || null, context: analysis.context || null });
+          return json({ ok: true, published: false, reason: analysis.reason, selectedMatch: analysis.selectedMatch || null, context: analysis.context || null, candidatesChecked: analysis.candidatesChecked || 0, rejectedCandidates: analysis.rejectedCandidates || [], diagnostics: analysis.diagnostics || null });
         }
         const posterBytes = await buildPredictionPoster(analysis);
         const caption = await buildPredictionCaption(analysis,env);
