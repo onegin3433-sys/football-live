@@ -1787,10 +1787,21 @@ async function buildConsensusPredictionAnalysis(env, storage, submitted) {
 async function buildConsensusPredictionCaption(analysis,env) {
   const m=analysis.selectedMatch,p=analysis.prediction;
   const kickoff=new Intl.DateTimeFormat("ru-RU",{timeZone:"Europe/Moscow",day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"}).format(new Date(m.kickoff));
-  const sources=analysis.consensusSources.map(s=>"• <a href=\""+escapeHtml(s.url)+"\">"+escapeHtml(s.name)+"</a> — "+escapeHtml(s.pick)).join("\\n");
-  const lines=["⚽ <b>ПРОГНОЗ ДНЯ</b>","", "<b>"+escapeHtml(m.league)+" · "+escapeHtml(kickoff)+" МСК</b>","<b>"+escapeHtml(m.home)+" — "+escapeHtml(m.away)+"</b>","","🎯 <b>Прогноз: победа "+escapeHtml(p.outcome)+"</b>","📈 <b>Коэффициент: "+Number(p.odds).toFixed(2)+"</b> · <a href=\""+escapeHtml(p.oddsSourceUrl)+"\">источник</a>","", "<b>Почему выбран этот вариант?</b>",escapeHtml(p.explanation),"","<b>Совпадение источников:</b>",sources,"","<b>Что может помешать:</b> "+escapeHtml(p.caveat),"",predictionStatsText(await getPredictionStats(env)),"",' <i><a href="https://t.me/ProFbNews">PRO Футбол</a></i>'];
-  const caption=lines.join("\\n").replace(/\\n/g,"\n");
-  if(caption.length>1024) throw new Error("Consensus prediction caption exceeds Telegram photo caption limit");
+  const sourceNames=analysis.consensusSources.map(s=>escapeHtml(s.name)).join(" и ");
+  const lines=[
+    "⚽ <b>ПРОГНОЗ ДНЯ</b>",
+    "<b>"+escapeHtml(m.league)+" · "+escapeHtml(kickoff)+" МСК</b>",
+    "<b>"+escapeHtml(m.home)+" — "+escapeHtml(m.away)+"</b>",
+    "🎯 <b>Прогноз: победа "+escapeHtml(p.outcome)+"</b>",
+    "📈 <b>Коэффициент: "+Number(p.odds).toFixed(2)+"</b> · <a href=\""+escapeHtml(p.oddsSourceUrl)+"\">источник котировки</a>",
+    "<b>Основание:</b> Два независимых аналитических источника выбрали один исход.",
+    "<b>Источники:</b> "+sourceNames,
+    "<b>Риск:</b> "+escapeHtml(p.caveat),
+    predictionStatsText(await getPredictionStats(env)),
+    '<i><a href="https://t.me/ProFbNews">PRO Футбол</a></i>'
+  ];
+  const caption=lines.join("\\n");
+  if(caption.length>1024) throw new Error("Consensus prediction caption exceeds Telegram photo caption limit: "+caption.length);
   return caption;
 }
 function predictionMarketLabel(prediction) {
