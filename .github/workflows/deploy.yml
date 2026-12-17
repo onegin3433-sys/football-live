@@ -404,3 +404,5 @@ jobs:
 # [prediction-preview] Validate the revised evidence threshold on saved fixtures; read-only.
 
 # [publish-consensus-prediction] silent schedule sync and verified consensus publication
+
+# [publish-consensus-prediction] retry after moving silent sync route into Poller
