@@ -1740,9 +1740,57 @@ async function buildPredictionAnalysis(env, storage = null) {
   };
 }
 
+
+async function buildConsensusPredictionAnalysis(env, storage, submitted) {
+  const sources = Array.isArray(submitted?.sources) ? submitted.sources : [];
+  if (sources.length < 2) throw new Error("At least two independent prediction sources are required");
+  const cleanSources = sources.map(s => {
+    const url = new URL(String(s.url || ""));
+    if (!["http:", "https:"].includes(url.protocol)) throw new Error("Invalid source URL");
+    return { name: String(s.name || url.hostname).slice(0,100), domain: url.hostname.toLowerCase().replace(/^www\\./,""), url: url.toString(), pick: String(s.pick || "").trim() };
+  });
+  if (new Set(cleanSources.map(s=>s.domain)).size < 2) throw new Error("Prediction sources must have different domains");
+  const normalizedPicks = new Set(cleanSources.map(s=>normalizePredictionTeamName(s.pick)));
+  if (normalizedPicks.size !== 1 || !cleanSources[0].pick) throw new Error("Sources do not agree on the same pick");
+  const scheduledFixtures = storage ? await storage.get("daily-schedule-fixtures") || [] : [];
+  const scheduleDate = storage ? await storage.get("daily-schedule-date") : null;
+  if (!scheduleDate || !scheduledFixtures.length) throw new Error("Saved PRO Football schedule is unavailable");
+  const homeKey=normalizePredictionTeamName(submitted.home), awayKey=normalizePredictionTeamName(submitted.away);
+  const fixture=scheduledFixtures.find(f =>
+    normalizePredictionTeamName(f.home || f.home_team)===homeKey &&
+    normalizePredictionTeamName(f.away || f.away_team)===awayKey
+  );
+  if (!fixture) throw new Error("Exact match is not present in the saved PRO Football schedule");
+  const kickoff=Date.parse(fixture.kickoff || fixture.commence_time || "");
+  if (!Number.isFinite(kickoff) || kickoff <= Date.now()+10*60*1000) throw new Error("Match has started or kickoff time is invalid");
+  const selectedLeague=ODDS_LEAGUE_ALIASES.find(l=>l.id===fixture.leagueId) || ODDS_LEAGUE_ALIASES.find(l=>l.label===fixture.league);
+  if (!selectedLeague) throw new Error("Cannot map the saved competition to verified club crests");
+  const selected={id:fixture.id,home_team:fixture.home||fixture.home_team,away_team:fixture.away||fixture.away_team,commence_time:new Date(kickoff).toISOString(),leagueLabel:fixture.league||selectedLeague.label};
+  const matchContext=await getPredictionMatchContext(selectedLeague,selected);
+  if (!matchContext.teamLogos?.home || !matchContext.teamLogos?.away) throw new Error("Verified club crests are unavailable; forecast was not published");
+  const picked=cleanSources[0].pick;
+  const pickKey=normalizePredictionTeamName(picked);
+  const isHome=pickKey===normalizePredictionTeamName(selected.home_team) || pickKey==="ajax";
+  if (!isHome && pickKey!==normalizePredictionTeamName(selected.away_team)) throw new Error("Consensus pick does not match either team in the saved fixture");
+  return {
+    available:true,
+    selectedMatch:{id:fixture.id,leagueId:fixture.leagueId||selectedLeague.id,league:fixture.league||selectedLeague.label,home:submitted.homeRu||"Аякс",away:submitted.awayRu||"Хетафе",kickoff:new Date(kickoff).toISOString(),selectionReason:"two-independent-source-consensus"},
+    prediction:{market:"h2h",outcome:isHome?(submitted.homeRu||"Аякс"):(submitted.awayRu||"Хетафе"),odds:null,confidence:null,explanation:"Два независимых аналитических источника выбрали один и тот же исход. Это совпадение мнений экспертов, а не гарантия результата.",caveat:"Ничья остаётся основным риском; составы и игровые обстоятельства могут изменить картину."},
+    teamLogos:matchContext.teamLogos,source:"Two independent editorial prediction sources",consensusSources:cleanSources
+  };
+}
+async function buildConsensusPredictionCaption(analysis,env) {
+  const m=analysis.selectedMatch,p=analysis.prediction;
+  const kickoff=new Intl.DateTimeFormat("ru-RU",{timeZone:"Europe/Moscow",day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"}).format(new Date(m.kickoff));
+  const sources=analysis.consensusSources.map(s=>"• <a href=\""+escapeHtml(s.url)+"\">"+escapeHtml(s.name)+"</a> — "+escapeHtml(s.pick)).join("\\n");
+  const lines=["⚽ <b>ПРОГНОЗ ДНЯ</b>","", "<b>"+escapeHtml(m.league)+" · "+escapeHtml(kickoff)+" МСК</b>","<b>"+escapeHtml(m.home)+" — "+escapeHtml(m.away)+"</b>","","🎯 <b>Прогноз: победа "+escapeHtml(p.outcome)+"</b>","","<b>Почему выбран этот вариант?</b>",escapeHtml(p.explanation),"","<b>Совпадение источников:</b>",sources,"","<b>Что может помешать:</b> "+escapeHtml(p.caveat),"",predictionStatsText(await getPredictionStats(env)),"",' <i><a href="https://t.me/ProFbNews">PRO Футбол</a></i>'];
+  const caption=lines.join("\\n").replace(/\\n/g,"\n");
+  if(caption.length>1024) throw new Error("Consensus prediction caption exceeds Telegram photo caption limit");
+  return caption;
+}
 function predictionMarketLabel(prediction) {
   const market = prediction.market;
-  if (market === "h2h") return "Победа / исход";
+  if (market === "h2h") return "Победа " + String(prediction.outcome || "");
   if (market === "totals") return (prediction.outcome === "Over" ? "Тотал больше " : prediction.outcome === "Under" ? "Тотал меньше " : "Тотал ") + String(prediction.point ?? "");
   if (market === "spreads") return "Фора " + String(prediction.point ?? "") + " · " + prediction.outcome;
   return prediction.outcome;
@@ -1814,7 +1862,7 @@ async function buildPredictionPoster(analysis) {
   canvas.composite(date, Math.round((960-date.width)/2), 232);
   canvas.composite(time, Math.round((960-time.width)/2), 265);
 
-  const marketText = predictionMarketLabel(analysis.prediction) + " · КФ " + Number(analysis.prediction.odds).toFixed(2);
+  const marketText = predictionMarketLabel(analysis.prediction) + (Number.isFinite(Number(analysis.prediction.odds)) && analysis.prediction.odds !== null ? " · КФ " + Number(analysis.prediction.odds).toFixed(2) : "");
   const market = await Image.renderText(font, 25, marketText, 0xffffffff);
   canvas.drawBox(110, 430, 740, 52, 0xd71920ff);
   canvas.composite(market, Math.round((960-market.width)/2), 441);
@@ -3612,6 +3660,33 @@ export default {
   },
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    if (url.pathname === "/publish-consensus-prediction-now" && request.method === "POST") {
+      if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
+      try {
+        const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+        const part=t=>parts.find(x=>x.type===t).value, dayKey=part("year")+part("month")+part("day");
+        const prior=await env.DB.prepare("SELECT status,message_id FROM prediction_posts WHERE day_key=?").bind(dayKey).first();
+        if(prior?.status==="published") return json({ok:true,published:false,alreadyPublished:true,messageId:prior.message_id,day:dayKey});
+        const body=await request.json();
+        await env.DB.prepare("INSERT INTO prediction_posts (day_key,selected_match,prediction,message_id,status,created_at) VALUES (?, '', '', NULL, 'processing', ?) ON CONFLICT(day_key) DO UPDATE SET status='processing',created_at=excluded.created_at").bind(dayKey,new Date().toISOString()).run();
+        const poller=env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+        const ctxResponse=await poller.fetch("https://poller/prediction-context");
+        const ctx=await ctxResponse.json();
+        const storage={get:async key=>key==="daily-schedule-date"?ctx.scheduleDate:key==="daily-schedule-fixtures"?ctx.scheduledFixtures:null};
+        const analysis=await buildConsensusPredictionAnalysis(env,storage,body);
+        const poster=await buildPredictionPoster(analysis);
+        const caption=await buildConsensusPredictionCaption(analysis,env);
+        const messageId=await telegramPhotoBytes(env,poster,caption);
+        await recordPrediction(env,dayKey,analysis,messageId);
+        let maxResult={queued:false,reason:"MAX mirror not attempted"};
+        try { maxResult=await publishMaxPosterBytes(env,poster,caption); } catch(error) { console.error("MAX consensus forecast mirror failed",error.message); maxResult={queued:false,error:error.message}; }
+        return json({ok:true,published:true,messageId,max:maxResult,selectedMatch:analysis.selectedMatch,prediction:analysis.prediction,sources:analysis.consensusSources});
+      } catch(error) {
+        console.error("Consensus forecast publication failed safely",error);
+        return json({ok:false,published:false,error:error.message},502);
+      }
+    }
     if ((url.pathname === "/publish-prediction-now" || url.pathname === "/republish-prediction-now") && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
       try {
