@@ -1,0 +1,1 @@
+Read-only forecast validation trigger. No schedule publication and no channel post.
