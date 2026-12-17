@@ -1310,11 +1310,11 @@ async function footballOddsApiFixtures() {
     [/italy.*serie a|serie a/i, "Серия А"],
     [/france.*ligue 1|ligue 1/i, "Лига 1"],
     [/russia.*(premier|premier league)|russian premier/i, "РПЛ"],
-    [/champions league/i, "Лига чемпионов"],
-    [/europa league/i, "Лига Европы"],
-    [/world cup/i, "Чемпионат мира"],
-    [/euro(\s|$)|european championship/i, "Чемпионат Европы"],
-    [/nations league/i, "Лига наций УЕФА"]
+    [/(?:uefa|european)\\s+(?:champions league)|^champions league(?:\\s|$)/i, "Лига чемпионов"],
+    [/(?:uefa|european)\\s+europa league|^europa league(?:\\s|$)/i, "Лига Европы"],
+    [/fifa\\s+world cup|^world cup(?:\\s|$)/i, "Чемпионат мира"],
+    [/uefa\\s+euro|european championship/i, "Чемпионат Европы"],
+    [/uefa\\s+nations league|^nations league(?:\\s|$)/i, "Лига наций УЕФА"]
   ];
   return (data.fixtures || []).flatMap(fixture => {
     if (fixture.status !== "prematch") return [];
@@ -1408,17 +1408,31 @@ async function buildPredictionAnalysis(env, storage = null) {
   const now = Date.now();
   const scheduledFixtures = storage ? await storage.get("daily-schedule-fixtures") || [] : [];
   const scheduleDate = storage ? await storage.get("daily-schedule-date") : null;
+  // A forecast is only allowed for a fixture already saved by the daily PRO Football schedule.
+  // Never fall back to arbitrary odds-feed matches if the schedule is missing or empty.
+  if (!storage || !scheduleDate || !scheduledFixtures.length) {
+    return { available: false, reason: "daily_schedule_unavailable", scheduleDate: scheduleDate || null, scheduledMatches: scheduledFixtures.length };
+  }
+  const moscowDate = value => new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit"
+  }).format(new Date(value)).replace(/-/g, "");
   const candidates = oddsResponses.flatMap(x => x.events).filter(e => {
     const kickoff = Date.parse(e.commence_time);
     if (!Number.isFinite(kickoff) || kickoff <= now + 30*60*1000 || kickoff >= now + 30*60*60*1000 || predictionMarketOptions(e).length < 3) return false;
-    if (scheduledFixtures.length) {
-      const h=normalizePredictionTeamName(e.home_team), a=normalizePredictionTeamName(e.away_team);
-      const f=scheduledFixtures.find(x=>normalizePredictionTeamName(x.home||x.home_team)===h && normalizePredictionTeamName(x.away||x.away_team)===a);
-      if(!f) return false;
-      const fd=String(f.kickoff||"").slice(0,10).replace(/-/g,"");
-      const ed=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(e.commence_time)).replace(/-/g,"");
-      if(fd && fd!==ed) return false;
-    } else if(scheduleDate) return false;
+    const h = normalizePredictionTeamName(e.home_team), a = normalizePredictionTeamName(e.away_team);
+    const f = scheduledFixtures.find(x =>
+      normalizePredictionTeamName(x.home || x.home_team) === h &&
+      normalizePredictionTeamName(x.away || x.away_team) === a
+    );
+    if (!f) return false;
+    const scheduledKickoff = f.kickoff ? Date.parse(f.kickoff) : NaN;
+    const fixtureDate = Number.isFinite(scheduledKickoff) ? moscowDate(scheduledKickoff) : String(scheduleDate).replace(/-/g, "");
+    const oddsDate = moscowDate(e.commence_time);
+    if (fixtureDate !== String(scheduleDate).replace(/-/g, "") || oddsDate !== fixtureDate) return false;
+    if (f.leagueId) {
+      const mappedLeague = ODDS_LEAGUE_ALIASES.find(item => item.keys.includes(e.sport_key));
+      if (mappedLeague && mappedLeague.id !== f.leagueId) return false;
+    }
     return true;
   });
   if (!candidates.length) return { available: false, reason: "no_suitable_matches_with_current_odds", leaguesChecked: leagueDefs.map(l => l.label), apiErrors: oddsResponses.filter(x => x.error).map(x => ({ league: x.league.label, error: x.error })) };
