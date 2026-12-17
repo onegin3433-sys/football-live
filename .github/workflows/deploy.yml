@@ -402,3 +402,5 @@ jobs:
 # [prediction-preview] Retry once after demo odds full-request cooldown; read-only validation.
 
 # [prediction-preview] Validate the revised evidence threshold on saved fixtures; read-only.
+
+# [publish-consensus-prediction] silent schedule sync and verified consensus publication
