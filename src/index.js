@@ -1373,6 +1373,9 @@ async function footballOddsApiFixtures() {
 async function buildPredictionAnalysis(env, storage = null) {
   if (!env.AI) throw new Error("Workers AI is not configured");
   let oddsResponses = [];
+  // The free demo API allows a full /odds snapshot only once per minute.
+  // Reuse the first response throughout this analysis instead of requesting it twice.
+  let freeOddsFixturesCache = null;
   let provider = "The Odds API";
   let primaryError = null;
   if (env.ODDS_API_KEY) {
@@ -1402,6 +1405,7 @@ async function buildPredictionAnalysis(env, storage = null) {
     provider = "FootballOddsAPI demo (15-minute delay)";
     try {
       const fixtures = await footballOddsApiFixtures();
+      freeOddsFixturesCache = fixtures;
       oddsResponses = ODDS_LEAGUE_ALIASES.map(league => ({
         league,
         events: fixtures.filter(event => event.leagueLabel === league.label)
@@ -1494,7 +1498,8 @@ async function buildPredictionAnalysis(env, storage = null) {
   if (candidates.length < 3) {
     oddsSupplementDiagnostics.attempted = true;
     try {
-      const freeFixtures = await footballOddsApiFixtures();
+      const freeFixtures = freeOddsFixturesCache || await footballOddsApiFixtures();
+      freeOddsFixturesCache = freeFixtures;
       oddsSupplementDiagnostics.mappedFreeFixtures = freeFixtures.length;
       const existing = new Set(candidates.map(e =>
         normalizePredictionTeamName(e.home_team) + "|" + normalizePredictionTeamName(e.away_team)
