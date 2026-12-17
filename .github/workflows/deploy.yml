@@ -408,3 +408,5 @@ jobs:
 # [publish-consensus-prediction] retry after moving silent sync route into Poller
 
 # [publish-consensus-prediction] retry after club-name normalization fix
+
+# [publish-consensus-prediction] retry after JavaScript syntax correction
