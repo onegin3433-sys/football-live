@@ -3483,7 +3483,10 @@ export default {
         const caption = await buildPredictionCaption(analysis,env);
         const messageId = await telegramPhotoBytes(env, posterBytes, caption);
         await recordPrediction(env,dayKey,analysis,messageId);
-        return json({ ok: true, published: true, messageId, selectedMatch: analysis.selectedMatch, prediction: analysis.prediction });
+        let maxResult = { queued: false, reason: "MAX mirror not attempted" };
+        try { maxResult = await publishMaxPosterBytes(env, posterBytes, caption); }
+        catch (error) { console.error("MAX prediction poster mirror failed", error.message); maxResult = { queued: false, error: error.message }; }
+        return json({ ok: true, published: true, messageId, max: maxResult, selectedMatch: analysis.selectedMatch, prediction: analysis.prediction });
       } catch (error) {
         console.error("Prediction publication failed safely", error);
         return json({ ok: false, published: false, error: error.message }, 502);
