@@ -1735,7 +1735,7 @@ async function buildPredictionAnalysis(env, storage = null) {
     reason: "no_defensible_pick_after_all_scheduled_candidates",
     candidatesChecked: orderedCandidates.length,
     rejectedCandidates,
-    diagnostics: { oddsSupplement: oddsSupplementDiagnostics, primaryOddsProvider: provider, savedScheduleMatches: scheduledFixtures.length }
+    diagnostics: { oddsSupplement: oddsSupplementDiagnostics, primaryOddsProvider: provider, savedScheduleMatches: scheduledFixtures.length, scheduledFixtureSample: scheduledFixtures.slice(0, 20).map(f => ({ leagueId: f.leagueId, league: f.league, home: f.home || f.home_team, away: f.away || f.away_team, kickoff: f.kickoff })), freeFixtureSample: (freeOddsFixturesCache || []).slice(0, 40).map(f => ({ league: f.leagueLabel, home: f.home_team, away: f.away_team, kickoff: f.commence_time })) }
   };
 }
 
