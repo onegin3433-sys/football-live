@@ -2290,6 +2290,21 @@ function buildSinglePostCaption(title, articleText, hashtags) {
     }
   }
 
+  // Explicit fallback for Russian newsroom syntax: ", — Speech text, — said Name".
+  // Keep the speech separate from the attribution even when the source omits opening guillemets.
+  if (!quoteParts && attribution) {
+    const preceding = cleanBody.slice(0, attribution.index);
+    const dashSpeech = /(?:^|[,;:]\\s*)[—–-]\\s+([\\s\\S]{40,})$/.exec(preceding);
+    if (dashSpeech) {
+      const quoteStart = dashSpeech.index + dashSpeech[0].length - dashSpeech[1].length;
+      const quote = dashSpeech[1].trim().replace(/[,;:]\\s*$/, ".");
+      const before = preceding.slice(0, quoteStart).replace(/[,;:]\\s*$/, "").trim();
+      if (quote.length >= 40) {
+        quoteParts = { before, quote, after: "— " + attribution[1].trim() };
+      }
+    }
+  }
+
   // Recognize a full direct quote while respecting nested guillemets.
   // A closing guillemet inside a club/person name must not close the outer quote.
   if (!quoteParts) {
