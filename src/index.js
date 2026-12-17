@@ -4039,3 +4039,4 @@ export class NewsPoller {
 // Trigger a live editorial news-pipeline diagnostic and one eligible publication attempt.
 
 // Run the live news pipeline after the RSS-body and image validation recovery.
+// Prediction preview trigger: validate today's live odds without publishing.
