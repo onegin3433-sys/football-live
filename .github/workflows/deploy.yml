@@ -375,3 +375,5 @@ jobs:
 # [prediction-preview] Verify corrected UEFA competition regexes against today's schedule; read-only.
 
 # [prediction-preview] Retry once after demo odds full-request cooldown; read-only validation.
+
+# [prediction-preview] Validate the revised evidence threshold on saved fixtures; read-only.
