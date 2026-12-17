@@ -367,3 +367,5 @@ jobs:
 # [prediction-preview] Run against the latest forecast coverage diagnostics; read-only, no channel posts.
 
 # [prediction-preview] Validate single-fetch cache for the free odds demo API; read-only.
+
+# [prediction-preview] Inspect exact saved schedule and free-feed fixture names; read-only.
