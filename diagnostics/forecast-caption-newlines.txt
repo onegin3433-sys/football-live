@@ -1,0 +1,1 @@
+Caption formatting regression fix: use actual newline characters in consensus forecast caption. Deploy only; do not publish or republish any posts.
