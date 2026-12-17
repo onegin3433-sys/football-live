@@ -1800,7 +1800,7 @@ async function buildConsensusPredictionCaption(analysis,env) {
     predictionStatsText(await getPredictionStats(env)),
     '<i><a href="https://t.me/ProFbNews">PRO Футбол</a></i>'
   ];
-  const caption=lines.join("\\n");
+  const caption=lines.join("\n");
   if(caption.length>1024) throw new Error("Consensus prediction caption exceeds Telegram photo caption limit: "+caption.length);
   return caption;
 }
