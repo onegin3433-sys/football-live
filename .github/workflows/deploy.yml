@@ -371,3 +371,5 @@ jobs:
 # [prediction-preview] Inspect exact saved schedule and free-feed fixture names; read-only.
 
 # [prediction-preview] Capture exact free odds fixture names and saved schedule names; no channel publishing.
+
+# [prediction-preview] Verify corrected UEFA competition regexes against today's schedule; read-only.
