@@ -1,0 +1,1 @@
+Run verified two-source consensus forecast publication against deployed Worker. Publish only if exact saved fixture, future kickoff and verified crests pass.
