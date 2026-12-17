@@ -1525,25 +1525,22 @@ async function buildPredictionAnalysis(env, storage = null) {
 
   if (!candidates.length) return { available: false, reason: "no_suitable_matches_with_current_odds", leaguesChecked: leagueDefs.map(l => l.label), apiErrors: oddsResponses.filter(x => x.error).map(x => ({ league: x.league.label, error: x.error.message || x.error })), scheduledFixtures: scheduledFixtures.map(x => ({ id: x.id, leagueId: x.leagueId, home: x.home, away: x.away, kickoff: x.kickoff })) };
 
-  const matchInput = candidates.map(e => ({
-    id: e.id, league: e.leagueLabel, importanceWeight: e.leagueWeight,
-    kickoff: e.commence_time, home: e.home_team, away: e.away_team,
-    odds: predictionMarketOptions(e).filter(o => o.market === "h2h").slice(0, 9)
-  }));
-  const matchAi = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
-    messages: [
-      { role: "system", content: "Ты спортивный редактор. Сначала выбери ОДИН самый статусный и интересный матч из переданного списка. Учитывай статус турнира и силу афиши, а не величину коэффициента. Выбери только существующий id. Не выдумывай факты. Ответ строго JSON: {\"eventId\":\"...\",\"reason\":\"краткое объяснение выбора\"}." },
-      { role: "user", content: JSON.stringify(matchInput.slice(0, 80)) }
-    ],
-    temperature: 0.1, max_tokens: 300, response_format: { type: "json_object" }
-  });
-  const matchChoice = parsePredictionModelOutput(matchAi);
-  const selected = candidates.find(e => e.id === matchChoice.eventId);
-  if (!selected) throw new Error("AI returned an unknown match id; prediction safely aborted");
-
-  const detailed = selected.oddsProvider !== "The Odds API"
-    ? selected
-    : await oddsApiJson(env, "/sports/" + encodeURIComponent(selected.sport_key) + "/events/" + encodeURIComponent(selected.id) + "/odds/?regions=eu&markets=h2h,totals&oddsFormat=decimal");
+  // Check all saved-schedule fixtures with usable odds instead of trusting one AI match choice.
+  const orderedCandidates = [...candidates].sort((a,b) =>
+    Number(b.leagueWeight || 0) - Number(a.leagueWeight || 0) ||
+    Date.parse(a.commence_time) - Date.parse(b.commence_time)
+  );
+  const rejectedCandidates = [];
+  for (const selected of orderedCandidates) {
+  let detailed;
+  try {
+    detailed = selected.oddsProvider !== "The Odds API"
+      ? selected
+      : await oddsApiJson(env, "/sports/" + encodeURIComponent(selected.sport_key) + "/events/" + encodeURIComponent(selected.id) + "/odds/?regions=eu&markets=h2h,totals&oddsFormat=decimal");
+  } catch (error) {
+    rejectedCandidates.push({ home:selected.home_team, away:selected.away_team, reason:"detailed_odds_fetch_failed", error:error.message });
+    continue;
+  }
   // Avoid quarter-goal totals; only conventional 2.5/3.5 totals are eligible.
   const fullOptions = predictionMarketOptions(detailed).filter(o =>
     Date.now() - Date.parse(o.updatedAt || "") < 6 * 60 * 60 * 1000 &&
@@ -1551,20 +1548,27 @@ async function buildPredictionAnalysis(env, storage = null) {
   );
   const selectedLeague = leagueDefs.find(item => item.label === selected.leagueLabel) || ODDS_LEAGUE_ALIASES.find(item => item.label === selected.leagueLabel);
   const matchContext = selectedLeague ? await getPredictionMatchContext(selectedLeague, selected) : { available: false, reason: "League mapping unavailable" };
-  if (!matchContext.available) return { available: false, reason: "verified_team_form_unavailable", selectedMatch: { home: selected.home_team, away: selected.away_team, league: selected.leagueLabel }, context: matchContext };
+  if (!matchContext.available) { rejectedCandidates.push({ home:selected.home_team, away:selected.away_team, reason:"verified_team_form_unavailable" }); continue; }
 
-  if (fullOptions.length < 3) return { available: false, reason: "fresh_market_prices_unavailable", selectedMatch: { home: selected.home_team, away: selected.away_team, league: selected.leagueLabel } };
+  if (fullOptions.length < 3) { rejectedCandidates.push({ home:selected.home_team, away:selected.away_team, reason:"fresh_market_prices_unavailable" }); continue; }
 
-  const marketAi = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
+  let pick;
+  try {
+    const marketAi = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
     messages: [
       { role: "system", content: "Ты аналитик футбольных ставок. Матч уже выбран — НЕ меняй его. Используй переданную подтверждённую форму обеих команд и сравни забитые/пропущенные голы и результаты. Выбери только обоснованный вариант из options. Для тотала разрешены только стандартные ТБ/ТМ 2.5 или 3.5; четвертные линии вроде 3.25 запрещены. Объяснение обязано логически соответствовать выбранному рынку: нельзя обосновывать тотал рассуждением о вероятной ничьей. Не выдумывай статистику, травмы, составы или форму; коэффициент сам по себе не доказывает ценность ставки. Если нет убедительного варианта, верни publish=false. Строго JSON: {\"publish\":true,\"optionIndex\":0,\"confidence\":0-100,\"explanation\":\"2-4 предложения с конкретной связью между проверенной формой и рынком\",\"caveat\":\"главный риск\"}. Если данных недостаточно, publish=false." },
       { role: "user", content: JSON.stringify({ match: { league: selected.leagueLabel, kickoff: selected.commence_time, home: selected.home_team, away: selected.away_team }, verifiedRecentForm: matchContext, options: fullOptions.slice(0, 80) }) }
     ],
     temperature: 0.1, max_tokens: 500, response_format: { type: "json_object" }
   });
-  const pick = parsePredictionModelOutput(marketAi);
+    pick = parsePredictionModelOutput(marketAi);
+  } catch (error) {
+    rejectedCandidates.push({ home:selected.home_team, away:selected.away_team, reason:"market_analysis_failed", error:error.message });
+    continue;
+  }
   if (pick.publish !== true || !Number.isInteger(pick.optionIndex) || !fullOptions[pick.optionIndex]) {
-    return { available: false, reason: "ai_did_not_find_a_defensible_pick", selectedMatch: { home: selected.home_team, away: selected.away_team, league: selected.leagueLabel, kickoff: selected.commence_time } };
+    rejectedCandidates.push({ home:selected.home_team, away:selected.away_team, reason:"ai_did_not_find_a_defensible_pick" });
+    continue;
   }
   const chosen = fullOptions[pick.optionIndex];
   const homeGames = matchContext.home.recent || [];
@@ -1652,7 +1656,10 @@ async function buildPredictionAnalysis(env, storage = null) {
       if (historicalSupport.estimatedEdge < 0.06) supportReason = "no_clear_edge_over_bookmaker_consensus";
     }
   }
-  if (supportReason) return { available:false, reason:supportReason, selectedMatch:{home:selected.home_team,away:selected.away_team,league:selected.leagueLabel,kickoff:selected.commence_time}, rejectedPick:{market:chosen.market,outcome:chosen.outcome,point:chosen.point}, historicalSupport };
+  if (supportReason) {
+    rejectedCandidates.push({ home:selected.home_team, away:selected.away_team, reason:supportReason, rejectedPick:{market:chosen.market,outcome:chosen.outcome,point:chosen.point}, historicalSupport });
+    continue;
+  }
   const alternatives = fullOptions.filter(o => o.market === chosen.market && o.outcome === chosen.outcome && o.point === chosen.point);
   const best = alternatives.sort((a,b) => b.price-a.price)[0] || chosen;
   let verifiedExplanation = String(pick.explanation || "").trim();
@@ -1666,11 +1673,18 @@ async function buildPredictionAnalysis(env, storage = null) {
   }
   return {
     available: true,
-    selectedMatch: { id: selected.id, leagueId: selectedLeague?.id || ODDS_LEAGUE_ALIASES.find(l=>l.label===selected.leagueLabel)?.id || null, league: selected.leagueLabel, home: selected.home_team, away: selected.away_team, kickoff: selected.commence_time, selectionReason: matchChoice.reason },
+    selectedMatch: { id: selected.id, leagueId: selectedLeague?.id || ODDS_LEAGUE_ALIASES.find(l=>l.label===selected.leagueLabel)?.id || null, league: selected.leagueLabel, home: selected.home_team, away: selected.away_team, kickoff: selected.commence_time, selectionReason: "best_remaining_scheduled_candidate" },
     prediction: { market: best.market, outcome: best.outcome, point: best.point, odds: best.price, checkedAt: best.updatedAt, confidence: Math.round(100 * (best.market === "totals" ? historicalSupport.combinedRate : historicalSupport.empirical)), explanation: verifiedExplanation, caveat: best.market === "totals" ? (best.outcome === "Under" ? "Главный риск для ТМ — ранний гол, который заставит команды раскрыться." : "Главный риск для ТБ — низкая реализация моментов и осторожный темп игры.") : pick.caveat },
     teamLogos: matchContext.teamLogos,
     source: provider, bookmakersCompared: alternatives.length,
     note: "AI analysis is based on available market prices only; no unsupported form or head-to-head statistics are asserted."
+  };
+  }
+  return {
+    available: false,
+    reason: "no_defensible_pick_after_all_scheduled_candidates",
+    candidatesChecked: orderedCandidates.length,
+    rejectedCandidates
   };
 }
 
