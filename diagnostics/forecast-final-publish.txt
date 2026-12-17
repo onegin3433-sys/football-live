@@ -1,0 +1,1 @@
+Publish revised daily forecast using deployed replacement endpoint after Worker propagation wait. The exact saved fixture, source consensus and market coefficient must validate; no schedule repost.
