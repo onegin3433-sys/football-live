@@ -1,0 +1,1 @@
+Publish revised Ajax-Getafe forecast by editing existing Telegram message when one is already recorded; mirror revised artwork to MAX. No schedule publication.
