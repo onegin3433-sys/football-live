@@ -1,0 +1,1 @@
+Invoke dedicated endpoint to replace the already-published Ajax-Getafe forecast in Telegram and mirror the updated card to MAX. No schedule repost.
