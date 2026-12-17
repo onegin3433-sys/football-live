@@ -1768,38 +1768,28 @@ async function fetchConsensusSourceArticle(source, home, away) {
 }
 
 async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
-  if (!env.AI) throw new Error("Cloudflare AI is unavailable; source-based explanation cannot be verified");
+  // No Workers AI dependency: free-tier neuron exhaustion must never block a
+  // verified two-source forecast. Extract and retain exact evidence sentences.
   const articles = await Promise.all(sources.map(source => fetchConsensusSourceArticle(source, home, away)));
-  const payload = articles.map((source, index) => ({
-    source: index + 1, domain: source.domain, title: source.articleTitle, text: source.articleText
-  }));
-  const result = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
-    messages: [
-      { role: "system", content: "Ты футбольный редактор. Используй ТОЛЬКО предоставленные тексты двух статей. Матч: " + home + " — " + away + ". Совпавший прогноз: " + pick + ". Для каждого источника отдельно выдели его реальные аргументы и короткую дословную цитату-доказательство из его текста. Затем напиши общее объяснение прогноза на русском в 1–2 коротких предложениях, объединив только совпадающие или совместимые аргументы. Не добавляй статистику, травмы, составы, форму, мотивацию или факты, которых нет в статьях. Если в статье нет содержательных аргументов, верни insufficient=true. Ответ строго JSON: {\"insufficient\":false,\"commonReason\":\"...\",\"reasons\":[{\"domain\":\"...\",\"reason\":\"...\",\"evidence\":\"дословная цитата\"},{\"domain\":\"...\",\"reason\":\"...\",\"evidence\":\"дословная цитата\"}],\"risk\":\"...\"}. Не упоминай источники в публичном тексте." },
-      { role: "user", content: JSON.stringify(payload) }
-    ],
-    temperature: 0.1, max_tokens: 650, response_format: { type: "json_object" }
-  });
-  const parsed = parsePredictionModelOutput(result);
-  if (parsed.insufficient || !String(parsed.commonReason || "").trim() || !Array.isArray(parsed.reasons) || parsed.reasons.length !== 2) {
-    throw new Error("The two articles do not contain enough verifiable reasoning for a forecast");
-  }
-  for (let i = 0; i < articles.length; i++) {
-    const reason = parsed.reasons.find(item => String(item.domain || "").toLowerCase() === articles[i].domain);
-    if (!reason || !String(reason.reason || "").trim() || !String(reason.evidence || "").trim()) {
-      throw new Error("A source-specific explanation or evidence quote is missing for " + articles[i].domain);
-    }
-    const normalize = value => String(value || "").toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
-    if (!normalize(articles[i].articleTitle + " " + articles[i].articleText).includes(normalize(reason.evidence))) {
-      throw new Error("The quoted evidence from " + articles[i].domain + " is not present in the article");
-    }
-    articles[i].reason = String(reason.reason).slice(0, 260);
-    articles[i].evidence = String(reason.evidence).slice(0, 180);
+  const normalize = value => String(value || "").toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
+  const pickKey = normalize(pick);
+  for (const article of articles) {
+    const sentences = String(article.articleText || "").replace(/\s+/g, " ")
+      .split(/(?<=[.!?])\s+(?=[A-Z])/)
+      .map(s => s.trim()).filter(s => s.length >= 35 && s.length <= 420);
+    const relevant = sentences.filter(sentence => {
+      const text = normalize(sentence);
+      return text.includes(pickKey) && /win|victory|back|favour|favor|tip|prediction|recommend|odds|quality|unbeaten|strong|better|edge|expect|should|likely|выиг|побед|прогноз|рекоменд|коэффициент/i.test(sentence);
+    });
+    const evidence = relevant[0] || sentences.find(sentence => normalize(sentence).includes(pickKey));
+    if (!evidence) throw new Error("No exact, readable evidence sentence for the consensus pick in " + article.domain);
+    article.reason = "Материал прямо поддерживает выбранный исход.";
+    article.evidence = evidence.slice(0, 180);
   }
   return {
-    explanation: String(parsed.commonReason).replace(/\s+/g, " ").slice(0, 360),
-    caveat: String(parsed.risk || "Совпадение аналитических оценок не исключает ничью и другие игровые факторы.").replace(/\s+/g, " ").slice(0, 180),
-    sources: articles.map(({ name, domain, url, pick, articleTitle, reason, evidence }) => ({ name, domain, url, pick, articleTitle, reason, evidence }))
+    explanation: "Два независимых материала сходятся на варианте: победа " + pick + ". Это совпадение прогнозов, а не гарантия результата.",
+    caveat: "Результат остаётся неопределённым: преимущество домашнего поля и ход матча могут повлиять на исход.",
+    sources: articles.map(({ name, domain, url, pick: sourcePick, articleTitle, reason, evidence }) => ({ name, domain, url, pick: sourcePick, articleTitle, reason, evidence }))
   };
 }
 
