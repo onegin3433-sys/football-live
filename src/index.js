@@ -1891,40 +1891,50 @@ async function buildPredictionPoster(analysis, watermarkLabel = "t.me/ProFbNews"
   const [homeBytes, awayBytes, font, logoBytes] = await Promise.all([
     fetchPosterPlayerImage({ headshot: teamLogos.home }),
     fetchPosterPlayerImage({ headshot: teamLogos.away }),
-    loadProFootballMontserratFont(),
+    (async () => {
+      const response = await fetch("https://raw.githubusercontent.com/google/fonts/main/ofl/manrope/Manrope%5Bwght%5D.ttf", {
+        headers: { "User-Agent": "PRO-Futbol/1.0" }, signal: AbortSignal.timeout(15000)
+      });
+      if (!response.ok) throw new Error("Manrope font HTTP " + response.status);
+      const bytes = await response.arrayBuffer();
+      if (bytes.byteLength < 100000 || bytes.byteLength > 2000000) throw new Error("Manrope font size is invalid");
+      return bytes;
+    })(),
     loadProFootballLogo()
   ]);
-  const homeCrest = (await Image.decode(homeBytes)).resize(168, 168);
-  const awayCrest = (await Image.decode(awayBytes)).resize(168, 168);
+  const homeCrest = (await Image.decode(homeBytes)).resize(142, 142);
+  const awayCrest = (await Image.decode(awayBytes)).resize(142, 142);
   const canvas = new Image(960, 540);
-  canvas.fill(0x081321ff);
-  canvas.drawBox(0, 0, 960, 8, 0xd71920ff);
-  canvas.drawCircle(480, 252, 370, 0x14283aff);
-  canvas.drawCircle(480, 252, 270, 0x0d1a2aff);
-  canvas.drawBox(0, 414, 960, 126, 0x03070de8);
+  // Clean editorial layout: no cards, plates, boxed labels or heavy overlays.
+  canvas.fill(0x091522ff);
+  canvas.drawCircle(480, 236, 390, 0x102238ff);
+  canvas.drawCircle(480, 236, 275, 0x0c1b2cff);
+  canvas.drawBox(0, 0, 960, 5, 0xd71920ff);
+  canvas.drawBox(0, 535, 960, 5, 0xd71920ff);
 
-  const title = await Image.renderText(font, 36, "ПРОГНОЗ ДНЯ", 0xffffffff);
+  const title = await Image.renderText(font, 25, "ПРОГНОЗ ДНЯ", 0xfff4f1eaff);
   canvas.composite(title, Math.round((960-title.width)/2), 20);
-  const league = await Image.renderText(font, 18, analysis.selectedMatch.league.toUpperCase(), 0xd71920ff);
-  canvas.composite(league, Math.round((960-league.width)/2), 68);
+  const league = await Image.renderText(font, 16, analysis.selectedMatch.league.toUpperCase(), 0xe36a70ff);
+  canvas.composite(league, Math.round((960-league.width)/2), 58);
 
-  // High-contrast club area: solid dark nameplates and bright, larger typography.
-  canvas.drawCircle(170, 214, 100, 0x263b50ff);
-  canvas.drawCircle(790, 214, 100, 0x263b50ff);
-  canvas.drawCircle(170, 214, 91, 0xffffffff);
-  canvas.drawCircle(790, 214, 91, 0xffffffff);
-  canvas.composite(homeCrest, 86, 130);
-  canvas.composite(awayCrest, 706, 130);
+  canvas.composite(homeCrest, 99, 112);
+  canvas.composite(awayCrest, 719, 112);
+  const fitLabel = async (value, maxWidth, initialSize) => {
+    let size = initialSize;
+    let rendered = await Image.renderText(font, size, value, 0xfff8f5ff);
+    while (rendered.width > maxWidth && size > 20) {
+      size -= 1;
+      rendered = await Image.renderText(font, size, value, 0xfff8f5ff);
+    }
+    return rendered;
+  };
+  const homeLabel = await fitLabel(analysis.selectedMatch.home, 300, 28);
+  const awayLabel = await fitLabel(analysis.selectedMatch.away, 300, 28);
+  canvas.composite(homeLabel, Math.round(170-homeLabel.width/2), 265);
+  canvas.composite(awayLabel, Math.round(790-awayLabel.width/2), 265);
 
-  canvas.drawBox(28, 322, 284, 54, 0x020810ff);
-  canvas.drawBox(648, 322, 284, 54, 0x020810ff);
-  const homeLabel = await Image.renderText(font, 27, analysis.selectedMatch.home, 0xffffffff);
-  const awayLabel = await Image.renderText(font, 27, analysis.selectedMatch.away, 0xffffffff);
-  canvas.composite(homeLabel, Math.max(34,Math.round(170-homeLabel.width/2)), 333);
-  canvas.composite(awayLabel, Math.min(932-awayLabel.width,Math.round(790-awayLabel.width/2)), 333);
-
-  const vs = await Image.renderText(font, 42, "VS", 0xffff3340);
-  canvas.composite(vs, Math.round((960-vs.width)/2), 160);
+  const vs = await Image.renderText(font, 27, "VS", 0xe45b65ff);
+  canvas.composite(vs, Math.round((960-vs.width)/2), 169);
 
   const kickoff = new Date(analysis.selectedMatch.kickoff);
   if (!Number.isFinite(kickoff.getTime())) throw new Error("Match kickoff time is invalid");
@@ -1934,25 +1944,28 @@ async function buildPredictionPoster(analysis, watermarkLabel = "t.me/ProFbNews"
   }).formatToParts(kickoff);
   const part = type => kickoffParts.find(item => item.type === type)?.value || "";
   const dateText = part("day") + " " + part("month").toUpperCase();
-  const timeText = part("hour") + ":" + part("minute") + " МСК";
-  canvas.drawBox(330, 224, 300, 100, 0xd71920ff);
-  const date = await Image.renderText(font, 19, dateText, 0xffffffff);
-  const time = await Image.renderText(font, 42, timeText, 0xffffffff);
-  canvas.composite(date, Math.round((960-date.width)/2), 232);
-  canvas.composite(time, Math.round((960-time.width)/2), 265);
+  const timeText = part("hour") + ":" + part("minute");
+  const date = await Image.renderText(font, 15, dateText, 0xaebdcbff);
+  const time = await Image.renderText(font, 31, timeText, 0xfff5f0ff);
+  const msk = await Image.renderText(font, 12, "МСК", 0x9aaabaff);
+  canvas.composite(date, Math.round((960-date.width)/2), 216);
+  canvas.composite(time, Math.round((960-time.width)/2), 239);
+  canvas.composite(msk, Math.round((960-msk.width)/2), 275);
 
-  const marketText = predictionMarketLabel(analysis.prediction) + (Number.isFinite(Number(analysis.prediction.odds)) && analysis.prediction.odds !== null ? " · КФ " + Number(analysis.prediction.odds).toFixed(2) : "");
-  const market = await Image.renderText(font, 25, marketText, 0xffffffff);
-  canvas.drawBox(110, 430, 740, 52, 0xd71920ff);
-  canvas.composite(market, Math.round((960-market.width)/2), 441);
-  const brand = await Image.renderText(font, 14, "PRO ФУТБОЛ", 0xbfc9d5ff);
-  canvas.composite(brand, Math.round((960-brand.width)/2), 504);
-  // Reserved footer watermark: it stays clear of all match information.
-  const watermarkLogo = (await Image.decode(logoBytes)).resize(42, 42);
-  canvas.composite(watermarkLogo, { x: 28, y: 466, opacity: 0.32 });
-  const watermarkText = await Image.renderText(font, 13, watermarkLabel, 0x9eabbaff);
-  canvas.composite(watermarkText, 78, 482);
-  return await canvas.encodeJPEG({ quality: 90 });
+  const marketText = predictionMarketLabel(analysis.prediction) +
+    (Number.isFinite(Number(analysis.prediction.odds)) && analysis.prediction.odds !== null
+      ? "   ·   КФ " + Number(analysis.prediction.odds).toFixed(2) : "");
+  canvas.drawBox(170, 342, 620, 1, 0x53647799);
+  const market = await Image.renderText(font, 27, marketText, 0xffffffff);
+  canvas.composite(market, Math.round((960-market.width)/2), 369);
+
+  const brand = await Image.renderText(font, 13, "PRO ФУТБОЛ", 0xc1ccd7ff);
+  canvas.composite(brand, Math.round((960-brand.width)/2), 496);
+  const watermarkLogo = (await Image.decode(logoBytes)).resize(34, 34);
+  canvas.composite(watermarkLogo, { x: 28, y: 478, opacity: 0.34 });
+  const watermarkText = await Image.renderText(font, 12, watermarkLabel, 0x9eabbaff);
+  canvas.composite(watermarkText, 70, 489);
+  return await canvas.encodeJPEG({ quality: 94 });
 }
 async function getPredictionStats(env) {
   const q=await env.DB.prepare("SELECT status, COUNT(*) AS n FROM prediction_posts WHERE status IN ('won','lost','push') GROUP BY status").all();
