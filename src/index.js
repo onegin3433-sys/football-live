@@ -1400,11 +1400,16 @@ async function buildPredictionAnalysis(env, storage = null) {
   if (primaryError && (!oddsResponses.length || !oddsResponses.some(x => x.events.length))) {
     console.warn("The Odds API unavailable; switching to free FootballOddsAPI demo:", primaryError);
     provider = "FootballOddsAPI demo (15-minute delay)";
-    const fixtures = await footballOddsApiFixtures();
-    oddsResponses = ODDS_LEAGUE_ALIASES.map(league => ({
-      league,
-      events: fixtures.filter(event => event.leagueLabel === league.label)
-    }));
+    try {
+      const fixtures = await footballOddsApiFixtures();
+      oddsResponses = ODDS_LEAGUE_ALIASES.map(league => ({
+        league,
+        events: fixtures.filter(event => event.leagueLabel === league.label)
+      }));
+    } catch (fallbackError) {
+      console.warn("Free FootballOddsAPI fallback unavailable; continuing with guarded external odds snapshot if applicable:", fallbackError.message);
+      oddsResponses = ODDS_LEAGUE_ALIASES.map(league => ({ league, events: [], error: fallbackError.message }));
+    }
   }
   const now = Date.now();
   const scheduledFixtures = storage ? await storage.get("daily-schedule-fixtures") || [] : [];
