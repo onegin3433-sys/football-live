@@ -1768,28 +1768,52 @@ async function fetchConsensusSourceArticle(source, home, away) {
 }
 
 async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
-  // No Workers AI dependency: free-tier neuron exhaustion must never block a
-  // verified two-source forecast. Extract and retain exact evidence sentences.
+  // No Workers AI dependency: build the public rationale only from concrete,
+  // readable facts present in both independent source articles.
   const articles = await Promise.all(sources.map(source => fetchConsensusSourceArticle(source, home, away)));
   const normalize = value => String(value || "").toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
   const pickKey = normalize(pick);
+  const factPattern = /\b(last|recent|form|home|away|scored|conceded|goals?|won|wins|lost|losses|draws?|unbeaten|league|points?|record|injur|suspend|clean sheet|head.to.head|previous|since|over the last|in their last)\b|последн|форма|дома|в гост|забил|пропустил|голов|побед|выиграл|проиграл|ничь|без поражен|очк|турнир|травм|дисквалиф|личн|матчей подряд|сух";
+  const cleanSentence = value => String(value || "").replace(/\s+/g, " ").replace(/^[-•|\s]+/, "").trim();
+  const evidenceByArticle = [];
   for (const article of articles) {
     const sentences = String(article.articleText || "").replace(/\s+/g, " ")
-      .split(/(?<=[.!?])\s+(?=[A-Z])/)
-      .map(s => s.trim()).filter(s => s.length >= 35 && s.length <= 420);
-    const relevant = sentences.filter(sentence => {
+      .split(/(?<=[.!?])\s+(?=[A-ZА-ЯЁ0-9])/)
+      .map(cleanSentence).filter(s => s.length >= 35 && s.length <= 500);
+    const supportsPick = sentences.find(sentence => {
       const text = normalize(sentence);
       return text.includes(pickKey) && /win|victory|back|favour|favor|tip|prediction|recommend|odds|quality|unbeaten|strong|better|edge|expect|should|likely|выиг|побед|прогноз|рекоменд|коэффициент/i.test(sentence);
-    });
-    const evidence = relevant[0] || sentences.find(sentence => normalize(sentence).includes(pickKey));
-    if (!evidence) throw new Error("No exact, readable evidence sentence for the consensus pick in " + article.domain);
-    article.reason = "Материал прямо поддерживает выбранный исход.";
-    article.evidence = evidence.slice(0, 180);
+    }) || sentences.find(sentence => normalize(sentence).includes(pickKey));
+    if (!supportsPick) throw new Error("No exact, readable evidence sentence for the consensus pick in " + article.domain);
+    const factual = sentences.filter(sentence => factPattern.test(sentence));
+    const relevantFacts = factual
+      .filter(sentence => {
+        const t = normalize(sentence);
+        return t.includes(normalize(home)) || t.includes(normalize(away)) ||
+          /\b(last|recent|form|home|away|scored|conceded|goals?|won|wins|lost|losses|draws?|unbeaten|points?|record|injur|suspend|clean sheet|head.to.head|previous|since)\b|последн|форма|дома|в гост|забил|пропустил|голов|побед|выиграл|проиграл|ничь|без поражен|очк|травм|дисквалиф|личн|матчей подряд|сух/i.test(sentence);
+      })
+      .filter(sentence => normalize(sentence) !== normalize(supportsPick));
+    if (!relevantFacts.length) throw new Error("No concrete form, results, matchup or squad evidence in " + article.domain);
+    const fact = relevantFacts.sort((a,b) => {
+      const score = s => (/[0-9]/.test(s) ? 3 : 0) + (normalize(s).includes(normalize(home)) || normalize(s).includes(normalize(away)) ? 2 : 0) + (s.length < 240 ? 1 : 0);
+      return score(b) - score(a);
+    })[0];
+    article.reason = "Подтверждённый фактор матча из материала.";
+    article.evidence = supportsPick.slice(0, 220);
+    article.fact = fact.slice(0, 260);
+    evidenceByArticle.push({ domain: article.domain, fact: article.fact });
   }
+  const uniqueFacts = [];
+  for (const item of evidenceByArticle) {
+    if (!uniqueFacts.some(existing => normalize(existing) === normalize(item.fact))) uniqueFacts.push(item.fact);
+  }
+  if (uniqueFacts.length < 2) throw new Error("Independent sources did not provide two distinct factual reasons for the pick");
+  const explanation = "В пользу выбора говорят конкретные факторы из материалов: «" +
+    uniqueFacts.slice(0, 2).join("»; «") + "».";
   return {
-    explanation: "Два независимых материала сходятся на варианте: победа " + pick + ". Это совпадение прогнозов, а не гарантия результата.",
-    caveat: "Результат остаётся неопределённым: преимущество домашнего поля и ход матча могут повлиять на исход.",
-    sources: articles.map(({ name, domain, url, pick: sourcePick, articleTitle, reason, evidence }) => ({ name, domain, url, pick: sourcePick, articleTitle, reason, evidence }))
+    explanation,
+    caveat: "Даже подтверждённые статистикой и текущей формой аргументы не гарантируют исход: один эпизод может изменить ход матча.",
+    sources: articles.map(({ name, domain, url, pick: sourcePick, articleTitle, reason, evidence, fact }) => ({ name, domain, url, pick: sourcePick, articleTitle, reason, evidence, fact }))
   };
 }
 
