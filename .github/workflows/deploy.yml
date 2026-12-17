@@ -126,7 +126,7 @@ jobs:
       - name: Publish verified two-source consensus forecast [publish-consensus-prediction]
         if: contains(github.event.head_commit.message, '[publish-consensus-prediction]')
         run: |
-          PAYLOAD='{"home":"Panathinaikos","away":"Brighton","homeRu":"Панатинаикос","awayRu":"Брайтон","odds":1.80,"oddsSourceUrl":"https://xg.football/matches/panathinaikos-brighton-prediction-2026-12-17","sources":[{"name":"TNT Sports","url":"https://www.tntsports.co.uk/betting/tips/panathinaikos-vs-brighton-prediction-tips-and-odds-17-12-26/","pick":"Brighton"},{"name":"BettingTop10","url":"https://www.bettingtop10.co.nz/betting-tips/football/panathinaikos-vs-brighton-prediction-odds/","pick":"Brighton"}]}'
+          PAYLOAD='{"home":"Panathinaikos","away":"Brighton","homeRu":"Панатинаикос","awayRu":"Брайтон","odds":1.88,"oddsSourceUrl":"https://football-stats.co.uk/match/panathinaikos-brighton-2026-12-17/","sources":[{"name":"Football Stats","url":"https://football-stats.co.uk/match/panathinaikos-brighton-2026-12-17/","pick":"Brighton"},{"name":"FootballPredictions.com","url":"https://footballpredictions.com/footballpredictions/europa-conference-league-predictions/panathinaikos-vs-brighton-prediction-17-12-2026/","pick":"Brighton"}]}'
           sleep 15
           RESPONSE=$(curl --max-time 120 --fail-with-body --silent --show-error -w '\nHTTP_STATUS:%{http_code}' -X POST "$WORKER_URL/publish-consensus-prediction-replace-now" -H "Authorization: Bearer $ADMIN_KEY" -H "Content-Type: application/json" --data "$PAYLOAD") || { echo "$RESPONSE"; exit 1; }
           echo "$RESPONSE"
