@@ -1,0 +1,1 @@
+Forecast card update: mandatory verified odds and watermark placed in reserved footer, separate Telegram/MAX destination labels. No post republished by this deployment.
