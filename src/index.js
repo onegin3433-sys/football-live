@@ -1181,7 +1181,7 @@ function normalizePredictionTeamName(value) {
     inter: "internazionale", atletico: "atleticomadrid",
     atletidemadrid: "atleticomadrid", bayernmunich: "bayernmunchen",
     bayerleverkusen: "bayer04leverkusen", sportingcp: "sportinglisbon",
-    sportinglisbon: "sportinglisbon", ajaxamsterdam: "ajax"
+    sportinglisbon: "sportinglisbon", ajaxamsterdam: "ajax",\n    brightonhovealbion: "brighton", brightonandhovealbion: "brighton", panathinaikosfc: "panathinaikos"
   };
   return aliases[name] || name.replace(/^(fc|afc|cf)/, "").replace(/(fc|afc|cf)$/, "");
 }
