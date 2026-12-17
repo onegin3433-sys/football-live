@@ -351,3 +351,5 @@ jobs:
 # [prediction-preview] Run a read-only forecast check; no channel publication.
 
 # [prediction-preview] Recheck the current saved schedule and validate the forecast without publishing.
+
+# [prediction-preview] Revalidate guarded Conference League forecast fallback after rate-limit handling.
