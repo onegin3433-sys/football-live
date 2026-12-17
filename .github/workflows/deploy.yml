@@ -424,3 +424,5 @@ jobs:
 # [schedule-context-diagnostic] inspect the exact saved fixture list without publishing any channel post
 
 # [publish-consensus-prediction] retry only after confirming the exact saved fixture exists
+
+# [publish-consensus-prediction] deploy deterministic no-AI consensus forecast
