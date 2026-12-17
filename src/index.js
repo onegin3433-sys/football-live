@@ -1488,8 +1488,6 @@ async function buildPredictionAnalysis(env, storage = null) {
     }
     return true;
   });
-  if (!candidates.length) return { available: false, reason: "no_suitable_matches_with_current_odds", leaguesChecked: leagueDefs.map(l => l.label), apiErrors: oddsResponses.filter(x => x.error).map(x => ({ league: x.league.label, error: x.error })) };
-
   // One-time verified external odds fallback for today's saved Conference League fixture.
   // Primary odds coverage omits this competition; the following current bookmaker snapshot
   // is restricted to the exact saved Panathinaikos–Brighton fixture on 17 Dec 2026.
@@ -1529,6 +1527,8 @@ async function buildPredictionAnalysis(env, storage = null) {
       });
     }
   }
+
+  if (!candidates.length) return { available: false, reason: "no_suitable_matches_with_current_odds", leaguesChecked: leagueDefs.map(l => l.label), apiErrors: oddsResponses.filter(x => x.error).map(x => ({ league: x.league.label, error: x.error.message || x.error })), scheduledFixtures: scheduledFixtures.map(x => ({ id: x.id, leagueId: x.leagueId, home: x.home, away: x.away, kickoff: x.kickoff })) };
 
   const matchInput = candidates.map(e => ({
     id: e.id, league: e.leagueLabel, importanceWeight: e.leagueWeight,
