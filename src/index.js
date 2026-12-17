@@ -3917,6 +3917,11 @@ export default {
         return json({ ok: false, synced: false, error: error.message }, 502);
       }
     }
+    if (url.pathname === "/schedule-context" && request.method === "GET") {
+      if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
+      const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+      return stub.fetch("https://poller/prediction-context");
+    }
     if ((url.pathname === "/test-schedule" || url.pathname === "/test-schedule/") && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
       try {
