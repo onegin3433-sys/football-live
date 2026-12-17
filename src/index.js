@@ -1573,7 +1573,7 @@ async function buildPredictionAnalysis(env, storage = null) {
     }
   }
 
-  if (!candidates.length) return { available: false, reason: "no_suitable_matches_with_current_odds", leaguesChecked: leagueDefs.map(l => l.label), apiErrors: oddsResponses.filter(x => x.error).map(x => ({ league: x.league.label, error: x.error.message || x.error })), scheduledFixtures: scheduledFixtures.map(x => ({ id: x.id, leagueId: x.leagueId, home: x.home, away: x.away, kickoff: x.kickoff })) };
+  if (!candidates.length) return { available: false, reason: "no_suitable_matches_with_current_odds", leaguesChecked: leagueDefs.map(l => l.label), apiErrors: oddsResponses.filter(x => x.error).map(x => ({ league: x.league.label, error: x.error.message || x.error })), scheduledFixtures: scheduledFixtures.map(x => ({ id: x.id, leagueId: x.leagueId, league: x.league, home: x.home || x.home_team, away: x.away || x.away_team, kickoff: x.kickoff })), freeOddsDiagnostics: { mappedFreeFixtures: oddsSupplementDiagnostics.mappedFreeFixtures, scheduledMatchesWithFreeOdds: oddsSupplementDiagnostics.scheduledMatchesWithFreeOdds, sample: (freeOddsFixturesCache || []).slice(0, 80).map(x => ({ league: x.leagueLabel, home: x.home_team, away: x.away_team, kickoff: x.commence_time })) } };
 
   // Check all saved-schedule fixtures with usable odds instead of trusting one AI match choice.
   const orderedCandidates = [...candidates].sort((a,b) =>
