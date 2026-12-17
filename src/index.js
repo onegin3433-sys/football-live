@@ -1124,6 +1124,7 @@ const ODDS_LEAGUE_ALIASES = [
   { id: "rus.1", label: "РПЛ", weight: 8, keys: ["soccer_russia_premier_league"] },
   { id: "uefa.champions", label: "Лига чемпионов", weight: 14, keys: ["soccer_uefa_champs_league"] },
   { id: "uefa.europa", label: "Лига Европы", weight: 10, keys: ["soccer_uefa_europa_league"] },
+  { id: "uefa.europa.conf", label: "Лига конференций", weight: 9, keys: ["soccer_uefa_europa_conference_league"] },
   { id: "fifa.world", label: "Чемпионат мира", weight: 15, keys: ["soccer_fifa_world_cup"] },
   { id: "uefa.euro", label: "Чемпионат Европы", weight: 15, keys: ["soccer_uefa_european_championship"] },
   { id: "uefa.nations", label: "Лига наций УЕФА", weight: 8, keys: ["soccer_uefa_nations_league"] }
@@ -1312,6 +1313,7 @@ async function footballOddsApiFixtures() {
     [/russia.*(premier|premier league)|russian premier/i, "РПЛ"],
     [/(?:uefa|european)\\s+(?:champions league)|^champions league(?:\\s|$)/i, "Лига чемпионов"],
     [/(?:uefa|european)\\s+europa league|^europa league(?:\\s|$)/i, "Лига Европы"],
+    [/(?:uefa|european)\\s+(?:europa )?conference league|^conference league(?:\\s|$)/i, "Лига конференций"],
     [/fifa\\s+world cup|^world cup(?:\\s|$)/i, "Чемпионат мира"],
     [/uefa\\s+euro|european championship/i, "Чемпионат Европы"],
     [/uefa\\s+nations league|^nations league(?:\\s|$)/i, "Лига наций УЕФА"]
