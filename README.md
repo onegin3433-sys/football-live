@@ -107,3 +107,8 @@ A commit containing `[publish-schedule]` triggers a one-time publication of the 
 <!-- MAX webhook setup retry [setup-max] -->
 
 <!-- MAX webhook setup retry after User-Agent fix [setup-max] -->
+
+
+## Карточка прогноза
+
+Для карточек прогноза используется шрифт Manrope и облегчённая композиция без тяжёлых подложек.
