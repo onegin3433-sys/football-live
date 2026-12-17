@@ -1876,7 +1876,7 @@ async function buildPredictionPoster(analysis, watermarkLabel = "t.me/ProFbNews"
   canvas.composite(brand, Math.round((960-brand.width)/2), 504);
   // Reserved footer watermark: it stays clear of all match information.
   const watermarkLogo = (await Image.decode(logoBytes)).resize(42, 42);
-  canvas.composite(watermarkLogo, 28, 466, 0.32);
+  canvas.composite(watermarkLogo, { x: 28, y: 466, opacity: 0.32 });
   const watermarkText = await Image.renderText(font, 13, watermarkLabel, 0x9eabbaff);
   canvas.composite(watermarkText, 78, 482);
   return await canvas.encodeJPEG({ quality: 90 });
@@ -1957,7 +1957,7 @@ async function publishDailyPrediction(env, storage) {
   if (!analysis.available) return { published: false, reason: analysis.reason, selectedMatch: analysis.selectedMatch || null };
   const image = await buildPredictionPoster(analysis);
   const caption = await buildPredictionCaption(analysis,env);
-  const messageId = await telegramPhotoBytes(env, image, caption);
+  const messageId = await telegramPhotoBytes(env, image, caption, false);
   const dp=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
   const dayKey=dp.find(x=>x.type==="year").value+dp.find(x=>x.type==="month").value+dp.find(x=>x.type==="day").value;
   await recordPrediction(env,dayKey,analysis,messageId);
@@ -3749,7 +3749,7 @@ export default {
         const analysis = await buildPredictionAnalysis(env, predictionStorage);
         if (!analysis.available) return json({ ...analysis, scheduleDate: scheduleContext.scheduleDate, scheduledMatches: scheduleContext.scheduledFixtures?.length || 0 });
         const posterBytes = await buildPredictionPoster(analysis);
-        const brandedBytes = await applyProFootballWatermark(posterBytes);
+        const brandedBytes = posterBytes;
         const dimensions = getImageDimensions(brandedBytes.buffer);
         return json({
           available: true,
