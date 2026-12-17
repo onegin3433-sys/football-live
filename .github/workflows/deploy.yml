@@ -107,7 +107,7 @@ jobs:
         if: contains(github.event.head_commit.message, '[publish-consensus-prediction]')
         run: |
           PAYLOAD='{"home":"Ajax Amsterdam","away":"Getafe","homeRu":"Аякс","awayRu":"Хетафе","odds":1.45,"oddsSourceUrl":"https://scanodds.com/en/football/europe/conference-league/ajax-amsterdam-vs-getafe-cf-cupi3dto/","sources":[{"name":"The Stats Zone","url":"https://www.thestatszone.com/ajax-vs-getafe-preview-prediction-2026-27-uefa-conference-league-league-phase-251022","pick":"Ajax"},{"name":"Sports Mole","url":"https://www.sportsmole.co.uk/football/getafe/europa-conference-league/preview/ajax-vs-getafe-prediction-team-news-lineups_611241.html","pick":"Ajax"}]}'
-          RESPONSE=$(curl --max-time 120 --fail-with-body --silent --show-error -w '\nHTTP_STATUS:%{http_code}' -X POST "$WORKER_URL/publish-consensus-prediction-now" -H "Authorization: Bearer $ADMIN_KEY" -H "Content-Type: application/json" --data "$PAYLOAD") || { echo "$RESPONSE"; exit 1; }
+          RESPONSE=$(curl --max-time 120 --fail-with-body --silent --show-error -w '\nHTTP_STATUS:%{http_code}' -X POST "$WORKER_URL/publish-consensus-prediction-replace-now" -H "Authorization: Bearer $ADMIN_KEY" -H "Content-Type: application/json" --data "$PAYLOAD") || { echo "$RESPONSE"; exit 1; }
           echo "$RESPONSE"
           BODY="$(printf '%s' "$RESPONSE" | sed '/HTTP_STATUS:/d')"
           STATUS="$(printf '%s' "$RESPONSE" | sed -n 's/^HTTP_STATUS://p')"
