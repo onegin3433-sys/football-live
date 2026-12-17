@@ -3272,7 +3272,7 @@ async function renderSchedulePosterPage(fixtures, dateKey, pageIndex, totalPages
   }
   return await canvas.encodeJPEG({ quality: 93 });
 }
-async function publishSchedule(env, storage = null) {
+async function publishSchedule(env, storage = null, options = {}) {
   const now = new Date();
   const failures = [];
   const moscowDate = date => {
@@ -3312,6 +3312,14 @@ async function publishSchedule(env, storage = null) {
   const todayKey = moscowDate(now);
   const scheduleDateKey = todayKey;
   const fixtures = await fixturesForDate(todayKey);
+  // Refresh internal schedule context without sending Telegram or MAX posts.
+  if (options.persistOnly) {
+    if (storage) {
+      await storage.put("daily-schedule-date", todayKey);
+      await storage.put("daily-schedule-fixtures", fixtures.map(match => ({ ...match, kickoff: new Date(match.kickoff).toISOString() })));
+    }
+    return { synced: true, matches: fixtures.length, scheduleDate: todayKey, leaguesWithErrors: failures.length, failures };
+  }
   // No fixtures today means no Telegram post at all; never substitute a future matchday.
   if (!fixtures.length) {
     const previousIds = storage ? await storage.get("daily-card-message-ids") || await storage.get("daily-schedule-message-ids") || [] : [];
@@ -3898,6 +3906,16 @@ export default {
       }
     }
 
+    if (url.pathname === "/sync-schedule-context" && request.method === "POST") {
+      if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
+      try {
+        const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+        return await stub.fetch("https://poller/sync-schedule-context", { method: "POST" });
+      } catch (error) {
+        console.error("Internal schedule context sync failed", error);
+        return json({ ok: false, synced: false, error: error.message }, 502);
+      }
+    }
     if ((url.pathname === "/test-schedule" || url.pathname === "/test-schedule/") && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
       try {
@@ -4173,6 +4191,15 @@ export class Poller {
       const report = await request.json();
       await this.ctx.storage.put("last-hourly-deep-diagnosis", report);
       return json({ ok: true, recorded: true });
+    }
+    if (path === "/sync-schedule-context" && request.method === "POST") {
+      try {
+        const result = await publishSchedule(this.env, this.ctx.storage, { persistOnly: true });
+        return json({ ok: true, ...result });
+      } catch (error) {
+        console.error("Internal schedule context sync failed", error);
+        return json({ ok: false, synced: false, error: error.message }, 502);
+      }
     }
     if (path === "/publish-schedule" && request.method === "POST") {
       try {
