@@ -118,7 +118,11 @@ jobs:
         run: |
           RESPONSE=$(curl --max-time 20 --fail-with-body --silent --show-error "$WORKER_URL/schedule-context" -H "Authorization: Bearer $ADMIN_KEY")
           echo "$RESPONSE"
+          printf '%s' "$RESPONSE" > diagnostics/current-schedule.json
           node -e 'const r=JSON.parse(process.argv[1]); console.log("Saved schedule:", r.scheduleDate, "fixtures:", r.scheduledFixtures?.length || 0); if (!r.scheduledFixtures?.length) process.exit(1);' "$RESPONSE"
+          CONTENT=$(base64 -w0 diagnostics/current-schedule.json)
+          SHA=$(gh api "repos/$GITHUB_REPOSITORY/contents/diagnostics/current-schedule.json?ref=main" --jq .sha 2>/dev/null || true)
+          if [ -n "$SHA" ]; then gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/diagnostics/current-schedule.json" -f message="Save current fixture diagnostic" -f content="$CONTENT" -f sha="$SHA" -f branch="main" >/dev/null; else gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/diagnostics/current-schedule.json" -f message="Save current fixture diagnostic" -f content="$CONTENT" -f branch="main" >/dev/null; fi
         env:
           WORKER_URL: https://football-live.onegin343.workers.dev
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
