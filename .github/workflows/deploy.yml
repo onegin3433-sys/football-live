@@ -426,3 +426,5 @@ jobs:
 # [publish-consensus-prediction] retry only after confirming the exact saved fixture exists
 
 # [publish-consensus-prediction] deploy deterministic no-AI consensus forecast
+
+# Read-only fixture-context inspection before an explicitly requested manual forecast.
