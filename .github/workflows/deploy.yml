@@ -131,7 +131,7 @@ jobs:
         if: contains(github.event.head_commit.message, '[publish-consensus-prediction]')
         run: |
           PAYLOAD=$(cat <<'JSON'
-          {"home":"West Brom","away":"Sheffield United","homeRu":"Вест Бромвич","awayRu":"Шеффилд Юнайтед","odds":1.91,"oddsSourceUrl":"https://www.squawka.com/en/news/previews/west-brom-vs-sheffield-united-predictions-betting-tips-18-12-26/","sources":[{"name":"Squawka","url":"https://www.squawka.com/en/news/previews/west-brom-vs-sheffield-united-predictions-betting-tips-18-12-26/","pick":"West Brom"},{"name":"talkSPORT","url":"https://talksport.com/football/4773566/talksport-tips-best-football-bets-friday-18-december/","pick":"West Brom"}]}
+          {"home":"Lecce","away":"Inter","homeRu":"Лечче","awayRu":"Интер","odds":1.30,"oddsSourceUrl":"https://fetchodds.com/football/predictions/lecce-vs-inter-milan-0bqj07","sources":[{"name":"FetchOdds","url":"https://fetchodds.com/football/predictions/lecce-vs-inter-milan-0bqj07","pick":"Inter"},{"name":"Forebet","url":"https://www.forebet.com/en/football-match-previews/33246-inter-look-to-strengthen-title-bid-against-struggling-lecce","pick":"Inter"}]}
           JSON
           )
           RESPONSE=$(curl --max-time 120 --fail-with-body --silent --show-error -X POST "$WORKER_URL/publish-consensus-prediction-replace-now" -H "Authorization: Bearer $ADMIN_KEY" -H "Content-Type: application/json" --data "$PAYLOAD") || { echo "$RESPONSE"; exit 1; }
@@ -145,6 +145,7 @@ jobs:
         env:
           WORKER_URL: https://football-live.onegin343.workers.dev
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
+          GH_TOKEN: ${{ github.token }}
 
       - name: Publish one-time test prediction to PRO Football # [publish-prediction] lightweight poster
         if: contains(github.event.head_commit.message, '[publish-prediction]')
