@@ -2061,20 +2061,91 @@ async function buildPredictionCaption(analysis,env){
   if (caption.length > 1024) throw new Error("Prediction caption exceeds Telegram photo caption limit");
   return caption;
 }
-// Daily prediction retry guard: only a confirmed no-match day closes retries.
-async function publishDailyPrediction(env, storage) {
-  const analysis = await buildPredictionAnalysis(env, storage);
-  if (!analysis.available) return { published: false, reason: analysis.reason, selectedMatch: analysis.selectedMatch || null };
-  const image = await buildPredictionPoster(analysis);
-  const caption = await buildPredictionCaption(analysis,env);
-  const messageId = await telegramPhotoBytes(env, image, caption, false);
-  const dp=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
-  const dayKey=dp.find(x=>x.type==="year").value+dp.find(x=>x.type==="month").value+dp.find(x=>x.type==="day").value;
+// Free Google News RSS discovery + strict full-article consensus validation.
+function decodePredictionXml(value) {
+  return String(value || "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").replace(/&lt;/g,"<").replace(/&gt;/g,">").trim();
+}
+function editorialPickFromText(value, home, away) {
+  const sentences=String(value||"").replace(/<[^>]+>/g," ").split(/(?<=[.!?])\s+|[\n|•]/).map(x=>x.trim()).filter(x=>x.length>25&&x.length<600);
+  const h=normalizePredictionTeamName(home), a=normalizePredictionTeamName(away);
+  const support=/\b(to win|will win|win this|victory|back(?:ing)?|tip(?:ped)?|pick(?:ed)?|prediction|should win|favour(?:ite|ed)?|favorite|beat|defeat)\b|победит|победа|выиграет|ставка на|прогноз на победу/i;
+  for(const sentence of sentences){
+    const n=normalizePredictionTeamName(sentence), hasH=n.includes(h), hasA=n.includes(a);
+    if(hasH===hasA||!support.test(sentence)) continue;
+    const eh=String(home).replace(/[.*+?^\${}()|[\]\\]/g,"\\$&"), ea=String(away).replace(/[.*+?^\${}()|[\]\\]/g,"\\$&");
+    const verbs="to win|will win|win|victory|back|tip|pick|should win|победит|победа|выиграет";
+    if(hasH&&new RegExp("(?:^|\\W)"+eh+"(?:\\W|$).{0,55}(?:"+verbs+")|(?:"+verbs+").{0,55}(?:^|\\W)"+eh+"(?:\\W|$)","i").test(sentence)) return home;
+    if(hasA&&new RegExp("(?:^|\\W)"+ea+"(?:\\W|$).{0,55}(?:"+verbs+")|(?:"+verbs+").{0,55}(?:^|\\W)"+ea+"(?:\\W|$)","i").test(sentence)) return away;
+  }
+  return null;
+}
+async function discoverEditorialConsensusSources(home,away,expectedPick) {
+  const query='"'+home+'" "'+away+'" football prediction OR preview when:7d';
+  const rss="https://news.google.com/rss/search?q="+encodeURIComponent(query)+"&hl=en-US&gl=US&ceid=US:en";
+  const response=await fetch(rss,{headers:{"user-agent":"Mozilla/5.0 (compatible; PROFootballBot/1.0)","accept":"application/rss+xml,application/xml,text/xml"},signal:AbortSignal.timeout(12000)});
+  if(!response.ok) throw new Error("Free editorial search HTTP "+response.status);
+  const xml=await response.text(), items=[...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].slice(0,20), candidates=[];
+  for(const match of items){
+    const item=match[1], link=decodePredictionXml(item.match(/<link[^>]*>([\s\S]*?)<\/link>/i)?.[1]);
+    const title=decodePredictionXml(item.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]);
+    const publisher=item.match(/<source[^>]*url=["']([^"']+)["'][^>]*>([\s\S]*?)<\/source>/i);
+    if(!link||!publisher||!title) continue;
+    try{
+      const domain=new URL(publisher[1]).hostname.toLowerCase().replace(/^www\./,"");
+      if(!domain||domain==="news.google.com"||candidates.some(x=>x.domain===domain)) continue;
+      candidates.push({name:decodePredictionXml(publisher[2])||domain,domain,url:link,title});
+    }catch{}
+  }
+  const accepted=[];
+  for(const source of candidates){
+    try{
+      const article=await fetchConsensusSourceArticle(source,home,away);
+      const pick=editorialPickFromText(article.articleTitle+" "+article.articleText,home,away);
+      if(pick&&normalizePredictionTeamName(pick)===normalizePredictionTeamName(expectedPick)){
+        accepted.push({...source,pick});
+        if(accepted.length===2) break;
+      }
+    }catch(error){console.log("Editorial source rejected",source.domain,error.message);}
+  }
+  if(accepted.length<2) throw new Error("Fewer than two independent readable articles explicitly support the same match outcome");
+  return accepted;
+}
+async function buildAutomatedConsensusPredictionAnalysis(env,storage) {
+  const scheduleDate=await storage.get("daily-schedule-date"), fixtures=await storage.get("daily-schedule-fixtures")||[];
+  const today=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()).replace(/-/g,"");
+  if(!scheduleDate||String(scheduleDate).replace(/-/g,"")!==today||!fixtures.length) return {available:false,reason:"today_saved_schedule_unavailable",scheduledMatches:fixtures.length};
+  // Force the free FootballOddsAPI demo path; never call the paid Odds API.
+  const freeEnv=Object.create(env); freeEnv.ODDS_API_KEY=undefined;
+  const market=await buildPredictionAnalysis(freeEnv,storage);
+  if(!market.available) return {available:false,reason:"free_odds_unavailable_or_no_defensible_pick",diagnostics:market};
+  if(market.prediction?.market!=="h2h") return {available:false,reason:"consensus_team_winner_market_required",selectedMatch:market.selectedMatch};
+  const selected=market.selectedMatch, kickoff=Date.parse(selected?.kickoff||"");
+  if(!Number.isFinite(kickoff)||kickoff<=Date.now()+10*60*1000) return {available:false,reason:"match_started_or_too_close",selectedMatch:selected};
+  const outcome=String(market.prediction.outcome||"");
+  const pick=normalizePredictionTeamName(outcome)===normalizePredictionTeamName(selected.home)?selected.home:
+    normalizePredictionTeamName(outcome)===normalizePredictionTeamName(selected.away)?selected.away:null;
+  if(!pick) return {available:false,reason:"market_pick_is_not_a_fixture_team",selectedMatch:selected};
+  const updated=Date.parse(market.prediction.checkedAt||""), odds=Number(market.prediction.odds);
+  if(!Number.isFinite(updated)||Date.now()-updated>60*60*1000||!Number.isFinite(odds)||odds<1.01)
+    return {available:false,reason:"free_market_coefficient_missing_or_stale",selectedMatch:selected};
+  const sources=await discoverEditorialConsensusSources(selected.home,selected.away,pick);
+  return await buildConsensusPredictionAnalysis(env,storage,{home:selected.home,away:selected.away,homeRu:selected.home,awayRu:selected.away,odds,oddsSourceUrl:"https://footballoddsapi.com/",sources});
+}
+async function publishDailyPrediction(env,storage) {
+  const analysis=await buildAutomatedConsensusPredictionAnalysis(env,storage);
+  if(!analysis.available) return {published:false,reason:analysis.reason,selectedMatch:analysis.selectedMatch||null,diagnostics:analysis.diagnostics||null};
+  const image=await buildPredictionPoster(analysis,"t.me/ProFbNews");
+  const caption=await buildConsensusPredictionCaption(analysis,env);
+  const messageId=await telegramPhotoBytes(env,image,caption,false);
+  const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+  const dayKey=parts.find(x=>x.type==="year").value+parts.find(x=>x.type==="month").value+parts.find(x=>x.type==="day");
   await recordPrediction(env,dayKey,analysis,messageId);
-  try { await publishMaxText(env, caption, "prediction"); } catch (e) { console.error("MAX prediction dispatch failed; Telegram remains published", e.message); }
-  await storage.put("daily-prediction-day", dayKey);
-  await storage.put("daily-prediction-result", { published: true, messageId, selectedMatch: analysis.selectedMatch, prediction: analysis.prediction, players: analysis.players, publishedAt: new Date().toISOString() });
-  return { published: true, messageId, selectedMatch: analysis.selectedMatch, prediction: analysis.prediction };
+  let maxResult={queued:false,reason:"MAX mirror not attempted"};
+  try{const maxPoster=await buildPredictionPoster(analysis,"max.ru/channel_PFN");maxResult=await publishMaxPosterBytes(env,maxPoster,caption,false);}
+  catch(error){console.error("MAX consensus forecast mirror failed",error.message);maxResult={queued:false,error:error.message};}
+  await storage.put("daily-prediction-day",dayKey);
+  await storage.put("daily-prediction-result",{published:true,messageId,max:maxResult,selectedMatch:analysis.selectedMatch,prediction:analysis.prediction,sources:analysis.consensusSources,publishedAt:new Date().toISOString()});
+  return {published:true,messageId,max:maxResult,selectedMatch:analysis.selectedMatch,prediction:analysis.prediction,sources:analysis.consensusSources};
 }
 
 async function telegramPhotoBytes(env, bytes, caption, applyWatermark = true) {
