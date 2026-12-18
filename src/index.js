@@ -1773,7 +1773,7 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
   const articles = await Promise.all(sources.map(source => fetchConsensusSourceArticle(source, home, away)));
   const normalize = value => String(value || "").toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
   const pickKey = normalize(pick);
-  const factPattern = /\b(last|recent|form|home|away|scored|conceded|goals?|won|wins|lost|losses|draws?|unbeaten|league|points?|record|injur|suspend|clean sheet|head.to.head|previous|since|over the last|in their last)\b|последн|форма|дома|в гост|забил|пропустил|голов|побед|выиграл|проиграл|ничь|без поражен|очк|турнир|травм|дисквалиф|личн|матчей подряд|сух";
+  const factPattern = /\b(last|recent|form|home|away|scored|conceded|goals?|won|wins|lost|losses|draws?|unbeaten|league|points?|record|injur|suspend|clean sheet|head.to.head|previous|since|over the last|in their last)\b|последн|форма|дома|в гост|забил|пропустил|голов|побед|выиграл|проиграл|ничь|без поражен|очк|турнир|травм|дисквалиф|личн|матчей подряд|сух/;
   const cleanSentence = value => String(value || "").replace(/\s+/g, " ").replace(/^[-•|\s]+/, "").trim();
   const evidenceByArticle = [];
   for (const article of articles) {
