@@ -130,14 +130,18 @@ jobs:
       - name: Publish verified two-source consensus forecast [publish-consensus-prediction]
         if: contains(github.event.head_commit.message, '[publish-consensus-prediction]')
         run: |
-          RESPONSE=$(curl --max-time 120 --fail-with-body --silent --show-error -X POST "$WORKER_URL/publish-automated-consensus-prediction-now" -H "Authorization: Bearer $ADMIN_KEY") || { echo "$RESPONSE"; exit 1; }
+          PAYLOAD=$(cat <<'JSON'
+          {"home":"West Brom","away":"Sheffield United","homeRu":"Вест Бромвич","awayRu":"Шеффилд Юнайтед","odds":1.91,"oddsSourceUrl":"https://www.squawka.com/en/news/previews/west-brom-vs-sheffield-united-predictions-betting-tips-18-12-26/","sources":[{"name":"Squawka","url":"https://www.squawka.com/en/news/previews/west-brom-vs-sheffield-united-predictions-betting-tips-18-12-26/","pick":"West Brom"},{"name":"talkSPORT","url":"https://talksport.com/football/4773566/talksport-tips-best-football-bets-friday-18-december/","pick":"West Brom"}]}
+          JSON
+          )
+          RESPONSE=$(curl --max-time 120 --fail-with-body --silent --show-error -X POST "$WORKER_URL/publish-consensus-prediction-replace-now" -H "Authorization: Bearer $ADMIN_KEY" -H "Content-Type: application/json" --data "$PAYLOAD") || { echo "$RESPONSE"; exit 1; }
           echo "$RESPONSE"
           mkdir -p diagnostics
           printf '%s' "$RESPONSE" > diagnostics/current-forecast-result.json
           CONTENT=$(base64 -w0 diagnostics/current-forecast-result.json)
           SHA=$(gh api "repos/$GITHUB_REPOSITORY/contents/diagnostics/current-forecast-result.json?ref=main" --jq .sha 2>/dev/null || true)
           if [ -n "$SHA" ]; then gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/diagnostics/current-forecast-result.json" -f message="Save current forecast result" -f content="$CONTENT" -f sha="$SHA" -f branch="main" >/dev/null; else gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/diagnostics/current-forecast-result.json" -f message="Save current forecast result" -f content="$CONTENT" -f branch="main" >/dev/null; fi
-          node -e 'const r=JSON.parse(process.argv[1]); if (r.ok !== true) { console.error("Automated forecast failed:", r); process.exit(1); } if (r.published !== true) { console.log("Forecast safely skipped:", r.reason || "no qualifying fixture or source consensus", "alreadyPublished:", !!r.alreadyPublished); process.exit(0); } if (!r.messageId) { console.error("Telegram publication was not confirmed:", r); process.exit(1); } console.log("Telegram accepted automated consensus forecast:", r.messageId, r.selectedMatch?.home, "-", r.selectedMatch?.away, "pick:", r.prediction?.outcome, "odds:", r.prediction?.odds, "MAX:", JSON.stringify(r.max));' "$RESPONSE"
+          node -e 'const r=JSON.parse(process.argv[1]); if(r.ok!==true||r.published!==true||!r.messageId){console.error("Forecast not confirmed:",r);process.exit(1)} console.log("Forecast published to Telegram:",r.messageId,"match:",r.selectedMatch?.home,"-",r.selectedMatch?.away,"pick:",r.prediction?.outcome,"odds:",r.prediction?.odds,"MAX:",JSON.stringify(r.max));' "$RESPONSE"
         env:
           WORKER_URL: https://football-live.onegin343.workers.dev
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
