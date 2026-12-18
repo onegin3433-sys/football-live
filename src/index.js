@@ -4026,6 +4026,18 @@ export default {
         return json({ ok: false, synced: false, error: error.message }, 502);
       }
     }
+    if (url.pathname === "/publish-automated-consensus-prediction-now" && request.method === "POST") {
+      if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
+      try {
+        const poller = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+        const response = await poller.fetch("https://poller/publish-prediction-now", { method: "POST" });
+        const result = await response.json();
+        return json({ ok: response.ok && result.ok !== false, ...result }, response.status);
+      } catch (error) {
+        console.error("Automated consensus forecast publication failed", error);
+        return json({ ok: false, published: false, error: error.message }, 502);
+      }
+    }
     if (url.pathname === "/schedule-context" && request.method === "GET") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
       const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
