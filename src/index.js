@@ -1182,9 +1182,19 @@ function normalizePredictionTeamName(value) {
     atletidemadrid: "atleticomadrid", bayernmunich: "bayernmunchen",
     bayerleverkusen: "bayer04leverkusen", sportingcp: "sportinglisbon",
     sportinglisbon: "sportinglisbon", ajaxamsterdam: "ajax",
-    brightonhovealbion: "brighton", brightonandhovealbion: "brighton", panathinaikosfc: "panathinaikos", westbromwichalbion: "westbrom"
+    brightonhovealbion: "brighton", brightonandhovealbion: "brighton", panathinaikosfc: "panathinaikos", westbromwichalbion: "westbrom", intermilan: "internazionale"
   };
   return aliases[name] || name.replace(/^(fc|afc|cf)/, "").replace(/(fc|afc|cf)$/, "");
+}
+function predictionTextContainsTeam(text, team) {
+  const raw = String(text || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9а-яё]/gi, "");
+  const key = normalizePredictionTeamName(team);
+  const variants = {
+    internazionale: ["internazionale", "inter", "intermilan"],
+    westbrom: ["westbrom", "westbromwichalbion"],
+    brighton: ["brighton", "brightonhovealbion", "brightonandhovealbion"]
+  };
+  return [key, ...(variants[key] || [])].some(value => value && raw.includes(value));
 }
 function getPredictionTeamFormFromEvents(events, teamId) {
   const games = [];
@@ -1760,8 +1770,7 @@ async function fetchConsensusSourceArticle(source, home, away) {
   const text = cleanNewsText(body).slice(0, 14000);
   const title = cleanNewsText(titleMatch?.[1] || source.name).slice(0, 250);
   if (text.length < 500) throw new Error("Prediction source " + source.domain + " has no readable article text");
-  const normalized = normalizePredictionTeamName(title + " " + text);
-  if (!normalized.includes(normalizePredictionTeamName(home)) || !normalized.includes(normalizePredictionTeamName(away))) {
+  if (!predictionTextContainsTeam(title + " " + text, home) || !predictionTextContainsTeam(title + " " + text, away)) {
     throw new Error("Prediction source " + source.domain + " does not clearly contain both teams from the selected fixture");
   }
   return { ...source, articleTitle: title, articleText: text };
@@ -1782,20 +1791,20 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
       .map(cleanSentence).filter(s => s.length >= 35 && s.length <= 500);
     const supportsPick = sentences.find(sentence => {
       const text = normalize(sentence);
-      return text.includes(pickKey) && /win|victory|back|favour|favor|tip|prediction|recommend|odds|quality|unbeaten|strong|better|edge|expect|should|likely|выиг|побед|прогноз|рекоменд|коэффициент/i.test(sentence);
+      return predictionTextContainsTeam(sentence, pick) && /win|victory|back|favour|favor|tip|prediction|recommend|odds|quality|unbeaten|strong|better|edge|expect|should|likely|выиг|побед|прогноз|рекоменд|коэффициент/i.test(sentence);
     }) || sentences.find(sentence => normalize(sentence).includes(pickKey));
     if (!supportsPick) throw new Error("No exact, readable evidence sentence for the consensus pick in " + article.domain);
     const factual = sentences.filter(sentence => factPattern.test(sentence));
     const relevantFacts = factual
       .filter(sentence => {
         const t = normalize(sentence);
-        return t.includes(normalize(home)) || t.includes(normalize(away)) ||
+        return predictionTextContainsTeam(sentence, home) || predictionTextContainsTeam(sentence, away) ||
           /\b(last|recent|form|home|away|scored|conceded|goals?|won|wins|lost|losses|draws?|unbeaten|points?|record|injur|suspend|clean sheet|head.to.head|previous|since)\b|последн|форма|дома|в гост|забил|пропустил|голов|побед|выиграл|проиграл|ничь|без поражен|очк|травм|дисквалиф|личн|матчей подряд|сух/i.test(sentence);
       })
       .filter(sentence => normalize(sentence) !== normalize(supportsPick));
     if (!relevantFacts.length) throw new Error("No concrete form, results, matchup or squad evidence in " + article.domain);
     const fact = relevantFacts.sort((a,b) => {
-      const score = s => (/[0-9]/.test(s) ? 3 : 0) + (normalize(s).includes(normalize(home)) || normalize(s).includes(normalize(away)) ? 2 : 0) + (s.length < 240 ? 1 : 0);
+      const score = s => (/[0-9]/.test(s) ? 3 : 0) + (predictionTextContainsTeam(s, home) || predictionTextContainsTeam(s, away) ? 2 : 0) + (s.length < 240 ? 1 : 0);
       return score(b) - score(a);
     })[0];
     article.reason = "Подтверждённый фактор матча из материала.";
