@@ -1925,7 +1925,7 @@ async function buildPredictionPoster(analysis, watermarkLabel = "t.me/ProFbNews"
       return bytes;
     })(),
     (async () => {
-      const response = await fetch("https://raw.githubusercontent.com/google/fonts/main/apache/roboto/Roboto-Bold.ttf", {
+      const response = await fetch("https://raw.githubusercontent.com/google/fonts/main/apache/roboto/static/Roboto-Bold.ttf", {
         headers: { "User-Agent": "PRO-Futbol/1.0" }, signal: AbortSignal.timeout(15000)
       });
       if (!response.ok) throw new Error("Roboto Bold font HTTP " + response.status);
