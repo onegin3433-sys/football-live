@@ -1822,14 +1822,14 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
   const sourceFacts = uniqueFacts.slice(0, 2);
   const translation = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
     messages: [
-      { role: "system", content: "Ты профессиональный переводчик спортивной аналитики. Переведи каждый переданный факт на естественный русский язык. Сохрани все числа, даты, названия команд, турниров и точный смысл. Не добавляй объяснений и новых фактов. Не оставляй английские предложения. Верни строго JSON: {\\"facts\\":[\\"перевод 1\\",\\"перевод 2\\"]}." },
+      { role: "system", content: "Ты профессиональный переводчик спортивной аналитики. Переведи каждый факт на естественный русский язык. Сохрани числа, даты, названия команд и точный смысл. Не добавляй фактов и не оставляй английские предложения. Верни JSON-объект с массивом facts, содержащим переводы в исходном порядке." },
       { role: "user", content: JSON.stringify({ facts: sourceFacts }) }
     ],
     temperature: 0, max_tokens: 350, response_format: { type: "json_object" }
   });
   const translated = parsePredictionModelOutput(translation);
   const russianFacts = Array.isArray(translated.facts) ? translated.facts.map(value => String(value || "").trim()) : [];
-  if (russianFacts.length !== sourceFacts.length || russianFacts.some(value => !value || /\\b(?:the|last|recent|form|standings|match|preview|wins?|draws?|losses|defeats|points|goals?)\\b/i.test(value))) {
+  if (russianFacts.length !== sourceFacts.length || russianFacts.some(value => !value || /\b(?:the|last|recent|form|standings|match|preview|wins?|draws?|losses|defeats|points|goals?)\b/i.test(value))) {
     throw new Error("Could not produce a complete Russian translation of the source evidence");
   }
   const explanation = "В пользу выбора говорят конкретные факторы из материалов: «" +
