@@ -131,7 +131,7 @@ jobs:
         if: contains(github.event.head_commit.message, '[publish-consensus-prediction]')
         run: |
           PAYLOAD=$(cat <<'JSON'
-          {"home":"Lecce","away":"Inter","homeRu":"Лечче","awayRu":"Интер","odds":1.30,"oddsSourceUrl":"https://fetchodds.com/football/predictions/lecce-vs-inter-milan-0bqj07","sources":[{"name":"FetchOdds","url":"https://fetchodds.com/football/predictions/lecce-vs-inter-milan-0bqj07","pick":"Inter"},{"name":"Forebet","url":"https://www.forebet.com/en/football-match-previews/33246-inter-look-to-strengthen-title-bid-against-struggling-lecce","pick":"Inter"}]}
+          {"home":"Lecce","away":"Inter","homeRu":"Лечче","awayRu":"Интер","odds":1.30,"oddsSourceUrl":"https://fetchodds.com/football/predictions/lecce-vs-inter-milan-0bqj07","sources":[{"name":"FetchOdds","url":"https://fetchodds.com/football/predictions/lecce-vs-inter-milan-0bqj07","pick":"Inter"},{"name":"Sports Mole","url":"https://www.sportsmole.co.uk/football/lecce/preview/lecce-vs-inter-milan-prediction-team-news-lineups_611304.html","pick":"Inter"}]}
           JSON
           )
           RESPONSE=$(curl --max-time 120 --fail-with-body --silent --show-error -X POST "$WORKER_URL/publish-consensus-prediction-replace-now" -H "Authorization: Bearer $ADMIN_KEY" -H "Content-Type: application/json" --data "$PAYLOAD") || { echo "$RESPONSE"; exit 1; }
