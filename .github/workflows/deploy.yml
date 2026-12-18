@@ -132,7 +132,12 @@ jobs:
         run: |
           RESPONSE=$(curl --max-time 120 --fail-with-body --silent --show-error -X POST "$WORKER_URL/publish-automated-consensus-prediction-now" -H "Authorization: Bearer $ADMIN_KEY") || { echo "$RESPONSE"; exit 1; }
           echo "$RESPONSE"
-          node -e 'const r=JSON.parse(process.argv[1]); if (r.ok !== true) { console.error("Automated forecast failed:", r); process.exit(1); } if (r.published !== true) { console.log("Forecast safely skipped:", r.reason || "no qualifying fixture or source consensus"); process.exit(0); } if (!r.messageId) { console.error("Telegram publication was not confirmed:", r); process.exit(1); } console.log("Telegram accepted automated consensus forecast:", r.messageId, r.selectedMatch?.home, "-", r.selectedMatch?.away, "pick:", r.prediction?.outcome, "odds:", r.prediction?.odds, "MAX:", JSON.stringify(r.max));' "$RESPONSE"
+          mkdir -p diagnostics
+          printf '%s' "$RESPONSE" > diagnostics/current-forecast-result.json
+          CONTENT=$(base64 -w0 diagnostics/current-forecast-result.json)
+          SHA=$(gh api "repos/$GITHUB_REPOSITORY/contents/diagnostics/current-forecast-result.json?ref=main" --jq .sha 2>/dev/null || true)
+          if [ -n "$SHA" ]; then gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/diagnostics/current-forecast-result.json" -f message="Save current forecast result" -f content="$CONTENT" -f sha="$SHA" -f branch="main" >/dev/null; else gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/diagnostics/current-forecast-result.json" -f message="Save current forecast result" -f content="$CONTENT" -f branch="main" >/dev/null; fi
+          node -e 'const r=JSON.parse(process.argv[1]); if (r.ok !== true) { console.error("Automated forecast failed:", r); process.exit(1); } if (r.published !== true) { console.log("Forecast safely skipped:", r.reason || "no qualifying fixture or source consensus", "alreadyPublished:", !!r.alreadyPublished); process.exit(0); } if (!r.messageId) { console.error("Telegram publication was not confirmed:", r); process.exit(1); } console.log("Telegram accepted automated consensus forecast:", r.messageId, r.selectedMatch?.home, "-", r.selectedMatch?.away, "pick:", r.prediction?.outcome, "odds:", r.prediction?.odds, "MAX:", JSON.stringify(r.max));' "$RESPONSE"
         env:
           WORKER_URL: https://football-live.onegin343.workers.dev
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
