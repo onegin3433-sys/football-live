@@ -88,6 +88,24 @@ if (action === "send_message" && payload.pin_post === true) {
   const messageId = result.message?.body?.mid || result.message?.mid || result.message_id || result.mid;
   if (!messageId) throw new Error("MAX accepted the post but returned no message ID; cannot pin it safely");
   const chatId = encodeURIComponent(payload.chat_id);
+  // MAX exposes one current pinned post per channel. Read it and explicitly
+  // unpin it before pinning the new automated schedule/results card.
+  const currentPinResponse = await fetch("https://platform-api2.max.ru/chats/" + chatId + "/pin", {
+    method: "GET", headers: { "Authorization": token }, signal: AbortSignal.timeout(20000)
+  });
+  const currentPinRaw = await currentPinResponse.text();
+  let currentPinData; try { currentPinData = JSON.parse(currentPinRaw); } catch { currentPinData = {}; }
+  if (!currentPinResponse.ok) throw new Error("MAX could not read current pinned post: HTTP " + currentPinResponse.status + " " + currentPinRaw.slice(0, 400));
+  const currentPinMessageId = currentPinData.message?.body?.mid || currentPinData.message?.mid || currentPinData.message_id || currentPinData.mid;
+  if (currentPinMessageId) {
+    const unpinned = await fetch("https://platform-api2.max.ru/chats/" + chatId + "/pin", {
+      method: "DELETE", headers: { "Authorization": token }, signal: AbortSignal.timeout(20000)
+    });
+    const unpinnedRaw = await unpinned.text();
+    let unpinnedData; try { unpinnedData = JSON.parse(unpinnedRaw); } catch { unpinnedData = {}; }
+    if (!unpinned.ok || unpinnedData.success === false) throw new Error("MAX new card sent but previous pin could not be removed: HTTP " + unpinned.status + " " + unpinnedRaw.slice(0, 400));
+    console.log("MAX previous pinned post unpinned", JSON.stringify({ chatId: payload.chat_id, previousMessageId: currentPinMessageId }));
+  }
   const pinned = await fetch("https://platform-api2.max.ru/chats/" + chatId + "/pin", {
     method: "PUT", headers: { "Authorization": token, "content-type": "application/json" },
     body: JSON.stringify({ message_id: String(messageId), notify: false }), signal: AbortSignal.timeout(20000)
