@@ -1777,37 +1777,49 @@ async function fetchConsensusSourceArticle(source, home, away) {
 }
 
 async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
-  // No Workers AI dependency: build the public rationale only from concrete,
-  // readable facts present in both independent source articles.
+  // A source agreement is not enough: every published reason must explain
+  // the selected team result, not an unrelated player prop or a stray mention.
   const articles = await Promise.all(sources.map(source => fetchConsensusSourceArticle(source, home, away)));
   const normalize = value => String(value || "").toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
-  const pickKey = normalize(pick);
-  const factPattern = /\b(last|recent|form|home|away|scored|conceded|goals?|won|wins|lost|losses|draws?|unbeaten|league|points?|record|injur|suspend|clean sheet|head.to.head|previous|since|over the last|in their last)\b|последн|форма|дома|в гост|забил|пропустил|голов|побед|выиграл|проиграл|ничь|без поражен|очк|турнир|травм|дисквалиф|личн|матчей подряд|сух/;
+  const propNoise = /\b(anytime|first goalscorer|last goalscorer|next goalscorer|to score at any time|player prop|player market|shots? on target|player to score|scorer market|assists? market)\b|\b\d+\s*\/\s*\d+\s*(?:to score|anytime)|забьет в любое время|следующий автор гола|гол игрока|индивидуальн\w+ тотал игрока|удары игрока/i;
+  const teamPerformance = /\b(last|recent|form|home record|away record|scored|conceded|goals?|won|wins|lost|losses|draws?|unbeaten|points?|league position|clean sheets|defeats?|victories|goal difference|xg|expected goals)\b|последн|форма|дома|в гост|забил[аи]?|пропустил[аи]?|голов|побед|выиграл|проиграл|ничь|без поражен|очк|место в таблиц|сух|разниц\w+ мяч/i;
+  const explicitPickLanguage = /\b(?:to win|win(?:s|ning)?|victory|back(?:ing)?|favour(?:ite|ed|s)?|favor(?:ite|ed|s)?|tip(?:ped)?|prediction|recommend(?:ed|s)?|should win|likely to win)\b|побед|выиграет|победа|прогнозир|рекоменд/i;
   const cleanSentence = value => String(value || "").replace(/\s+/g, " ").replace(/^[-•|\s]+/, "").trim();
   const evidenceByArticle = [];
   for (const article of articles) {
-    const sentences = String(article.articleText || "").replace(/\s+/g, " ")
-      .split(/(?<=[.!?])\s+(?=[A-ZА-ЯЁ0-9])/)
-      .map(cleanSentence).filter(s => s.length >= 35 && s.length <= 500);
-    const supportsPick = sentences.find(sentence => {
-      const text = normalize(sentence);
-      return predictionTextContainsTeam(sentence, pick) && /win|victory|back|favour|favor|tip|prediction|recommend|odds|quality|unbeaten|strong|better|edge|expect|should|likely|выиг|побед|прогноз|рекоменд|коэффициент/i.test(sentence);
-    }) || sentences.find(sentence => normalize(sentence).includes(pickKey));
-    if (!supportsPick) throw new Error("No exact, readable evidence sentence for the consensus pick in " + article.domain);
-    const factual = sentences.filter(sentence => factPattern.test(sentence));
-    const relevantFacts = factual
-      .filter(sentence => {
-        const t = normalize(sentence);
-        return predictionTextContainsTeam(sentence, home) || predictionTextContainsTeam(sentence, away) ||
-          /\b(last|recent|form|home|away|scored|conceded|goals?|won|wins|lost|losses|draws?|unbeaten|points?|record|injur|suspend|clean sheet|head.to.head|previous|since)\b|последн|форма|дома|в гост|забил|пропустил|голов|побед|выиграл|проиграл|ничь|без поражен|очк|травм|дисквалиф|личн|матчей подряд|сух/i.test(sentence);
-      })
-      .filter(sentence => normalize(sentence) !== normalize(supportsPick));
-    if (!relevantFacts.length) throw new Error("No concrete form, results, matchup or squad evidence in " + article.domain);
+    const sentences = (String(article.articleTitle || "") + ". " + String(article.articleText || ""))
+      .replace(/\s+/g, " ")
+      .split(/(?<=[.!?])\s+(?=[A-ZА-ЯЁ0-9«“])/)
+      .map(cleanSentence).filter(sentence => sentence.length >= 35 && sentence.length <= 500);
+    const supportsPick = sentences.find(sentence =>
+      !propNoise.test(sentence) &&
+      predictionTextContainsTeam(sentence, pick) &&
+      explicitPickLanguage.test(sentence)
+    );
+    if (!supportsPick) throw new Error("No explicit team-result recommendation (player props are not accepted) in " + article.domain);
+
+    const relevantFacts = sentences.filter(sentence => {
+      if (propNoise.test(sentence) || !teamPerformance.test(sentence)) return false;
+      const namesPickedTeam = predictionTextContainsTeam(sentence, pick);
+      const namesOpponent = predictionTextContainsTeam(sentence, pick === home ? away : home);
+      if (!namesPickedTeam && !namesOpponent) return false;
+      if (normalize(sentence) === normalize(supportsPick)) return false;
+      // Require actual team performance, not a quote, player milestone, or odds mention.
+      return /\d/.test(sentence) || /\b(?:won|wins|lost|losses|defeat|victory|unbeaten|scored|conceded|clean sheets|points|record|form|последн|побед|проиграл|забил|пропустил|очк|форма|сух)\b/i.test(sentence);
+    });
+    if (!relevantFacts.length) throw new Error("No relevant team-performance fact supporting or challenging the selected matchup in " + article.domain);
     const fact = relevantFacts.sort((a,b) => {
-      const score = s => (/[0-9]/.test(s) ? 3 : 0) + (predictionTextContainsTeam(s, home) || predictionTextContainsTeam(s, away) ? 2 : 0) + (s.length < 240 ? 1 : 0);
+      const score = sentence => {
+        let value = /\d/.test(sentence) ? 4 : 0;
+        if (predictionTextContainsTeam(sentence, pick)) value += 4;
+        if (predictionTextContainsTeam(sentence, pick === home ? away : home)) value += 2;
+        if (propNoise.test(sentence)) value -= 100;
+        if (sentence.length < 240) value += 1;
+        return value;
+      };
       return score(b) - score(a);
     })[0];
-    article.reason = "Подтверждённый фактор матча из материала.";
+    article.reason = "Факт о результатах и форме команды, относящийся к выбранному исходу.";
     article.evidence = supportsPick.slice(0, 220);
     article.fact = fact.slice(0, 260);
     evidenceByArticle.push({ domain: article.domain, fact: article.fact });
@@ -1816,13 +1828,11 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
   for (const item of evidenceByArticle) {
     if (!uniqueFacts.some(existing => normalize(existing) === normalize(item.fact))) uniqueFacts.push(item.fact);
   }
-  if (uniqueFacts.length < 2) throw new Error("Independent sources did not provide two distinct factual reasons for the pick");
-  // Translate source evidence before it reaches Telegram/MAX. Source pages may
-  // be English, but public forecast copy must always be natural Russian.
+  if (uniqueFacts.length < 2) throw new Error("The sources did not provide two distinct team-performance facts; forecast rejected");
   const sourceFacts = uniqueFacts.slice(0, 2);
   const translation = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
     messages: [
-      { role: "system", content: "Ты профессиональный переводчик спортивной аналитики. Переведи каждый факт на естественный русский язык. Сохрани числа, даты, названия команд и точный смысл. Не добавляй фактов и не оставляй английские предложения. Верни JSON-объект с массивом facts, содержащим переводы в исходном порядке." },
+      { role: "system", content: "Переведи факты спортивной аналитики на естественный русский язык. Не пересказывай и не усиливай вывод. Сохрани все числа, даты, команды и смысл. Не добавляй причинно-следственных связей, которых нет в оригинале. Верни JSON: {\\"facts\\":[\\"перевод 1\\",\\"перевод 2\\"]}." },
       { role: "user", content: JSON.stringify({ facts: sourceFacts }) }
     ],
     temperature: 0, max_tokens: 350, response_format: { type: "json_object" }
@@ -1832,11 +1842,10 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
   if (russianFacts.length !== sourceFacts.length || russianFacts.some(value => !value || /\b(?:the|last|recent|form|standings|match|preview|wins?|draws?|losses|defeats|points|goals?)\b/i.test(value))) {
     throw new Error("Could not produce a complete Russian translation of the source evidence");
   }
-  const explanation = "В пользу выбора говорят конкретные факторы из материалов: «" +
-    russianFacts.join("»; «") + "».";
+  const explanation = "«" + russianFacts[0] + "» " + "«" + russianFacts[1] + "»";
   return {
     explanation,
-    caveat: "Даже подтверждённые статистикой и текущей формой аргументы не гарантируют исход: один эпизод может изменить ход матча.",
+    caveat: "Форма и статистика не гарантируют результат; состав и ход матча могут изменить расклад.",
     sources: articles.map(({ name, domain, url, pick: sourcePick, articleTitle, reason, evidence, fact }) => ({ name, domain, url, pick: sourcePick, articleTitle, reason, evidence, fact }))
   };
 }
