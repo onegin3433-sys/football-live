@@ -1807,8 +1807,8 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
       if (normalize(sentence) === normalize(supportsPick)) return false;
       // Facts must support the chosen side: positive performance by the pick,
       // or a concrete negative result/form fact about its opponent.
-      const positive = /\\b(?:won|wins|victor(?:y|ies)|unbeaten|strong(?:er)?|better|scored [2-9]|scored \\d{2,}|clean sheets|points haul)\\b|победил|выиграл|без поражен|сильн|лучше|забил [2-9]|забил \\d{2,}|сухие матчи/i;
-      const negative = /\\b(?:lost|losses|defeat(?:ed)?|winless|struggl(?:e|ing)|poor form|conceded [2-9]|conceded \\d{2,}|worst|weak(?:er)?|failed to score)\\b|проиграл|поражен|без побед|не выигрыва|слаб|пропустил [2-9]|пропустил \\d{2,}|не забил/i;
+      const positive = /\b(?:won|wins|victor(?:y|ies)|unbeaten|strong(?:er)?|better|scored [2-9]|scored \d{2,}|clean sheets|points haul)\b|победил|выиграл|без поражен|сильн|лучше|забил [2-9]|забил \d{2,}|сухие матчи/i;
+      const negative = /\b(?:lost|losses|defeat(?:ed)?|winless|struggl(?:e|ing)|poor form|conceded [2-9]|conceded \d{2,}|worst|weak(?:er)?|failed to score)\b|проиграл|поражен|без побед|не выигрыва|слаб|пропустил [2-9]|пропустил \d{2,}|не забил/i;
       return namesPickedTeam ? positive.test(sentence) : negative.test(sentence);
     });
     if (!relevantFacts.length) throw new Error("No relevant team-performance fact supporting or challenging the selected matchup in " + article.domain);
