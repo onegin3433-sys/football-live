@@ -440,10 +440,25 @@ jobs:
         if: contains(github.event.head_commit.message, '[forecast-diagnostic]')
         run: |
           echo "=== Forecast status ==="
-          curl --max-time 30 --fail-with-body --silent --show-error "$WORKER_URL/prediction-status" -H "Authorization: Bearer $ADMIN_KEY"
+          mkdir -p diagnostics
+          curl --max-time 30 --fail-with-body --silent --show-error "$WORKER_URL/prediction-status" -H "Authorization: Bearer $ADMIN_KEY" -o diagnostics/prediction-status.json
+          curl --max-time 30 --fail-with-body --silent --show-error "$WORKER_URL/status" -H "Authorization: Bearer $ADMIN_KEY" -o diagnostics/poller-status.json
+          echo "=== Forecast status ==="
+          cat diagnostics/prediction-status.json
           echo
           echo "=== Poller status ==="
-          curl --max-time 30 --fail-with-body --silent --show-error "$WORKER_URL/status" -H "Authorization: Bearer $ADMIN_KEY"
+          cat diagnostics/poller-status.json
+          for file in diagnostics/prediction-status.json diagnostics/poller-status.json; do
+            name=$(basename "$file")
+            if gh api "repos/$GITHUB_REPOSITORY/contents/diagnostics/$name?ref=main" >/dev/null 2>&1; then
+              sha=$(gh api "repos/$GITHUB_REPOSITORY/contents/diagnostics/$name?ref=main" --jq .sha)
+              CONTENT=$(base64 -w0 "$file")
+              gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/diagnostics/$name" -f message="Save forecast diagnostics" -f content="$CONTENT" -f sha="$sha" -f branch="main" >/dev/null
+            else
+              CONTENT=$(base64 -w0 "$file")
+              gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/diagnostics/$name" -f message="Save forecast diagnostics" -f content="$CONTENT" -f branch="main" >/dev/null
+            fi
+          done
         env:
           WORKER_URL: https://football-live.onegin343.workers.dev
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
