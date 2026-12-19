@@ -250,9 +250,11 @@ function isFootballNews(item, articleText = "") {
   const headlineAndFeed = title + " " + rss;
   const fullStoryText = headlineAndFeed + " " + article;
 
-  // Roundups/digests combine several unrelated stories in one page. PRO Football
-  // publishes one verified story per post, never a morning digest as a single item.
-  if (/главное\\s+(?:к\\s+утру|за\\s+утро|за\\s+день|за\\s+неделю)|дайджест|обзор\\s+новостей|главные\\s+новости\\s+(?:дня|утра)|что\\s+произошло\\s+(?:сегодня|за\\s+день)/i.test(title)) return false;
+  // Routine pre-match lineup announcements are service information, not news.
+  // Match headline/feed only: do not suppress genuine injury or suspension stories
+  // merely because the full article later mentions the squad.
+  const routineLineup = /(?:объявлен[ыо]?|стали\s+известн[ыо]?|опубликован[ыо]?|представлен[ыо]?|назван[ыо]?|оглашен[ыо]?)\s+(?:стартов\w*\s+)?состав\w*|стартов\w*\s+состав\w*\s+(?:на\s+матч|команд)|состав\w*\s+(?:на\s+матч|команд)\s+(?:объявлен|опубликован|известен)|starting\s+line[- ]?ups?\s+(?:announced|confirmed)|line[- ]?ups?\s+announced|confirmed\s+line[- ]?ups?/i;
+  if (routineLineup.test(headlineAndFeed)) return false;
 
   // Conservative editorial gate: if the title/feed do not clearly identify
   // football, do not publish. Generic words like "match", "club", "team",
