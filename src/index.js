@@ -1801,7 +1801,7 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
     const relevantFacts = sentences.filter(sentence => {
       if (propNoise.test(sentence) || !teamPerformance.test(sentence)) return false;
       const namesPickedTeam = predictionTextContainsTeam(sentence, pick);
-      const opponent = normalize(pick) === normalize(home) ? away : home;
+      const opponent = predictionTextContainsTeam(pick, home) ? away : home;
       const namesOpponent = predictionTextContainsTeam(sentence, opponent);
       if (!namesPickedTeam && !namesOpponent) return false;
       if (normalize(sentence) === normalize(supportsPick)) return false;
@@ -1816,7 +1816,7 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
       const score = sentence => {
         let value = /\d/.test(sentence) ? 4 : 0;
         if (predictionTextContainsTeam(sentence, pick)) value += 4;
-        if (predictionTextContainsTeam(sentence, pick === home ? away : home)) value += 2;
+        if (predictionTextContainsTeam(sentence, predictionTextContainsTeam(pick, home) ? away : home)) value += 2;
         if (propNoise.test(sentence)) value -= 100;
         if (sentence.length < 240) value += 1;
         return value;
