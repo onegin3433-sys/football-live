@@ -131,7 +131,7 @@ jobs:
         if: contains(github.event.head_commit.message, '[publish-consensus-prediction]')
         run: |
           PAYLOAD=$(cat <<'JSON'
-          {"home":"Liverpool","away":"Tottenham Hotspur","homeRu":"Ливерпуль","awayRu":"Тоттенхэм","odds":1.80,"oddsSourceUrl":"https://legalbet.com/game-center/liverpool-tottenham-hotspur-19-12-2026/","sources":[{"name":"The Independent","url":"https://www.independent.co.uk/sport/football/liverpool-spurs-prediction-betting-tips-lineups-premier-league-odds-epl-preview-team-news-b3103271.html","pick":"Liverpool"},{"name":"TNT Sports","url":"https://www.tntsports.co.uk/betting/tips/liverpool-vs-tottenham-prediction-tips-and-odds-premier-league-19-12-26/","pick":"Liverpool"}]}
+          {"home":"Liverpool","away":"Tottenham Hotspur","homeRu":"Ливерпуль","awayRu":"Тоттенхэм","odds":1.80,"oddsSourceUrl":"https://legalbet.com/game-center/liverpool-tottenham-hotspur-19-12-2026/","sources":[{"name":"The Independent","url":"https://www.independent.co.uk/sport/football/liverpool-spurs-prediction-betting-tips-lineups-premier-league-odds-epl-preview-team-news-b3103271.html","pick":"Liverpool"},{"name":"Sports Mole","url":"https://www.sportsmole.co.uk/football/liverpool/preview/liverpool-vs-spurs-prediction-team-news-lineups_611388.html","pick":"Liverpool"}]}
           JSON
           )
           RESPONSE=$(curl --max-time 120 --fail-with-body --silent --show-error -X POST "$WORKER_URL/publish-consensus-prediction-replace-now" -H "Authorization: Bearer $ADMIN_KEY" -H "Content-Type: application/json" --data "$PAYLOAD") || { echo "$RESPONSE"; exit 1; }
