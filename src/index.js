@@ -2182,7 +2182,7 @@ async function publishDailyPrediction(env,storage) {
   const dayKey=parts.find(x=>x.type==="year").value+parts.find(x=>x.type==="month").value+parts.find(x=>x.type==="day");
   await recordPrediction(env,dayKey,analysis,messageId);
   let maxResult={queued:false,reason:"MAX mirror not attempted"};
-  try{const maxPoster=await buildPredictionPoster(analysis,"max.ru/channel_PFN");maxResult=await publishMaxPosterBytes(env,maxPoster,caption.replace("https://t.me/ProFbNews","https://max.ru/channel_PFN"),false);}
+  try{const maxPoster=await buildPredictionPoster(analysis,"max.ru/channel_PFN");maxResult=await publishMaxPosterBytes(env,maxPoster,caption.replace("https://t.me/ProFbNews","https://max.ru/channel_PFN"),false,false);}
   catch(error){console.error("MAX consensus forecast mirror failed",error.message);maxResult={queued:false,error:error.message};}
   await storage.put("daily-prediction-day",dayKey);
   await storage.put("daily-prediction-result",{published:true,messageId,max:maxResult,selectedMatch:analysis.selectedMatch,prediction:analysis.prediction,sources:analysis.consensusSources,publishedAt:new Date().toISOString()});
@@ -3224,11 +3224,11 @@ async function mirrorMatchToMax(env, caption, photoUrl = null) {
     return { queued: false, error: error.message };
   }
 }
-async function publishMaxPosterBytes(env, bytes, caption, applyWatermark = true) {
-  const result = await publishMaxPosterAlbumBytes(env, [bytes], caption, applyWatermark);
+async function publishMaxPosterBytes(env, bytes, caption, applyWatermark = true, pinPost = true) {
+  const result = await publishMaxPosterAlbumBytes(env, [bytes], caption, applyWatermark, pinPost);
   return result;
 }
-async function publishMaxPosterAlbumBytes(env, images, caption, applyWatermark = true) {
+async function publishMaxPosterAlbumBytes(env, images, caption, applyWatermark = true, pinPost = true) {
   try {
     if (!Array.isArray(images) || !images.length || images.some(bytes => !(bytes instanceof Uint8Array) || bytes.byteLength < 8000 || bytes.byteLength > 10 * 1024 * 1024)) {
       throw new Error("MAX poster album contains an invalid image");
@@ -3253,7 +3253,7 @@ async function publishMaxPosterAlbumBytes(env, images, caption, applyWatermark =
       chat_id: String(status.chatId),
       text: maxTextFromTelegram(caption),
       kind: "post",
-      pin_post: true,
+      pin_post: pinPost,
       ...(photoUrls.length === 1 ? { photo_url: photoUrls[0] } : { photo_urls: photoUrls })
     });
   } catch (error) {
