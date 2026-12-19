@@ -2,49 +2,49 @@
   "ok": true,
   "published": true,
   "replaced": false,
-  "messageId": 860,
+  "messageId": 935,
   "max": {
     "queued": true,
     "action": "send_message"
   },
   "selectedMatch": {
-    "id": "401874996",
-    "leagueId": "ita.1",
-    "league": "Италия · Серия А",
-    "home": "Лечче",
-    "away": "Интер",
-    "kickoff": "2026-12-18T19:45:00.000Z",
+    "id": "401879200",
+    "leagueId": "eng.1",
+    "league": "Англия · Премьер-лига",
+    "home": "Ливерпуль",
+    "away": "Тоттенхэм",
+    "kickoff": "2026-12-19T17:30:00.000Z",
     "selectionReason": "two-independent-source-consensus"
   },
   "prediction": {
     "market": "h2h",
-    "outcome": "Интер",
-    "odds": 1.3,
-    "oddsSourceUrl": "https://fetchodds.com/football/predictions/lecce-vs-inter-milan-0bqj07",
+    "outcome": "Ливерпуль",
+    "odds": 1.8,
+    "oddsSourceUrl": "https://legalbet.com/game-center/liverpool-tottenham-hotspur-19-12-2026/",
     "confidence": null,
-    "explanation": "В пользу выбора говорят конкретные факторы из материалов: «Form and standings Lecce come in with 1 win, 1 draw and 3 defeats in their last 5.»; «Match preview Finally ending their perfect home record in Serie A, Inter were reliant on yet another comeback to draw 3-3 with Torino last weekend, as they slipped further behind surprise title challengers Lazio .».",
+    "explanation": "В пользу выбора говорят конкретные факторы из материалов: «Полузащитник забил третий и последний гол «Ливерпуля» в победе 3-1 в Кубке Карабао в начале сезона, и букмекерские конторы предлагают коэффициент 4/1 на то, что он забьет в любое время.»; «Предварительный обзор матча: завоевав рекордный 21-й выход в полуфинал Кубка лиги всего несколько дней назад, «Ливерпуль» возвращается к играм Премьер-лиги, надеясь, что их впечатляющая игра против «Вишен» может стать платформой для улучшения их недавних результатов в лиге».",
     "caveat": "Даже подтверждённые статистикой и текущей формой аргументы не гарантируют исход: один эпизод может изменить ход матча."
   },
   "sources": [
     {
-      "name": "FetchOdds",
-      "domain": "fetchodds.com",
-      "url": "https://fetchodds.com/football/predictions/lecce-vs-inter-milan-0bqj07",
-      "pick": "Inter",
-      "articleTitle": "Lecce vs Inter Milan Prediction & Betting Tips - 18 Dec 2026",
+      "name": "The Independent",
+      "domain": "independent.co.uk",
+      "url": "https://www.independent.co.uk/sport/football/liverpool-spurs-prediction-betting-tips-lineups-premier-league-odds-epl-preview-team-news-b3103271.html",
+      "pick": "Liverpool",
+      "articleTitle": "Liverpool vs Spurs: Prediction, betting tips and lineups | The Independent",
       "reason": "Подтверждённый фактор матча из материала.",
-      "evidence": "Inter Milan have 2 wins and 3 draws from their last 5.",
-      "fact": "Form and standings Lecce come in with 1 win, 1 draw and 3 defeats in their last 5."
+      "evidence": "Log in Liverpool vs Spurs tips: Over 2.5 goals and Liverpool to win 13/8 Sky Bet Szoboszlai to score or assist - 8/5 QuinnBet Liverpool welcome Tottenham Hotspur to Anfield on Saturday evening, looking to find some sort ",
+      "fact": "The midfielder netted Liverpool’s third and final goal in the 3-1 Carabao Cup win earlier this season, and betting sites have him at 4/1 to score at any time."
     },
     {
       "name": "Sports Mole",
       "domain": "sportsmole.co.uk",
-      "url": "https://www.sportsmole.co.uk/football/lecce/preview/lecce-vs-inter-milan-prediction-team-news-lineups_611304.html",
-      "pick": "Inter",
-      "articleTitle": "Preview: Lecce vs Inter Milan - prediction, team news, lineups - Sports Mole",
+      "url": "https://www.sportsmole.co.uk/football/liverpool/preview/liverpool-vs-spurs-prediction-team-news-lineups_611388.html",
+      "pick": "Liverpool",
+      "articleTitle": "Preview: Liverpool vs Tottenham Hotspur - prediction, team news, lineups - Sports Mole",
       "reason": "Подтверждённый фактор матча из материала.",
-      "evidence": "Preview: Lecce vs Inter Milan - prediction, team news, lineups By Jonathan O&#039;Shea | 16 Dec 2026 16:00 , Last updated: 16 Dec 2026 16:05 © Imago / Gribaudi/ImagePhoto Leaking lots of goals and dropping several points",
-      "fact": "Match preview Finally ending their perfect home record in Serie A, Inter were reliant on yet another comeback to draw 3-3 with Torino last weekend, as they slipped further behind surprise title challengers Lazio ."
+      "evidence": "Preview: Liverpool vs Tottenham Hotspur - prediction, team news, lineups By Calum Burrowes | 17 Dec 2026 16:29 , Last updated: 19 Dec 2026 12:30 © Iconsport / ALLSTAR PICTURE LIBRARY, Allstar Picture Library Ltd / Alamy ",
+      "fact": "Match preview Having secured a record-extending 21st League Cup semi-final appearance just a few days ago, Liverpool return to Premier League action hoping that their impressive display against the Cherries can provide a platform to improve their recent league"
     }
   ]
 }
