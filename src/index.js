@@ -1888,6 +1888,10 @@ async function buildConsensusPredictionAnalysis(env, storage, submitted) {
 async function buildConsensusPredictionCaption(analysis,env) {
   const m=analysis.selectedMatch,p=analysis.prediction;
   const kickoff=new Intl.DateTimeFormat("ru-RU",{timeZone:"Europe/Moscow",day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"}).format(new Date(m.kickoff));
+  const compact=(value,max)=>{const s=String(value||"").replace(/\\s+/g," ").trim();if(s.length<=max)return s;const cut=s.slice(0,max-1);const boundary=cut.lastIndexOf(" ");return (boundary>max*0.65?cut.slice(0,boundary):cut).replace(/[.,;:—-]+$/,"")+"…";};
+  const explanation=compact(p.explanation,260);
+  const caveat=compact(p.caveat,95);
+  const stats=compact(predictionStatsText(await getPredictionStats(env)),105);
   const lines=[
     "⚽ <b>ПРОГНОЗ ДНЯ</b>",
     "<b>"+escapeHtml(m.league)+" · "+escapeHtml(kickoff)+" МСК</b>",
@@ -1896,13 +1900,13 @@ async function buildConsensusPredictionCaption(analysis,env) {
     "📈 <b>Коэффициент: "+Number(p.odds).toFixed(2)+"</b>",
     "📝 <b>Прогноз от PRO Футбол</b>",
     "🔍 <b>Почему такой прогноз?</b>",
-    escapeHtml(p.explanation),
-    "<b>Риск:</b> "+escapeHtml(p.caveat),
-    predictionStatsText(await getPredictionStats(env)),
+    escapeHtml(explanation),
+    "<b>Риск:</b> "+escapeHtml(caveat),
+    stats,
     '<i><a href="https://t.me/ProFbNews">PRO Футбол</a></i>'
   ];
   const caption=lines.join("\n");
-  if(caption.length>1024) throw new Error("Consensus prediction caption exceeds Telegram photo caption limit: "+caption.length);
+  if(caption.length>1024) throw new Error("Consensus prediction caption exceeds Telegram photo caption limit after compaction: "+caption.length);
   return caption;
 }
 function predictionMarketLabel(prediction) {
