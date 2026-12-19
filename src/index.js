@@ -1842,7 +1842,7 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
   if (russianFacts.length !== sourceFacts.length || russianFacts.some(value => !value || /\b(?:the|last|recent|form|standings|match|preview|wins?|draws?|losses|defeats|points|goals?)\b/i.test(value))) {
     throw new Error("Could not produce a complete Russian translation of the source evidence");
   }
-  const explanation = "«" + russianFacts[0] + "» " + "«" + russianFacts[1] + "»";
+  const explanation = articles.map((article, index) => article.name + ": «" + russianFacts[index] + "»").join(" ");
   return {
     explanation,
     caveat: "Форма и статистика не гарантируют результат; состав и ход матча могут изменить расклад.",
