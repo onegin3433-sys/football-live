@@ -359,6 +359,7 @@ jobs:
 
       # Broad diagnostics are informative only; they must never block deployment or a targeted audit. [audit-news-718]
       - name: Diagnose why football news is not publishing
+        if: ${{ !contains(github.event.head_commit.message, '[forecast-diagnostic]') }}
         continue-on-error: true
         run: |
           echo "=== RSS sources, recent articles, photo availability, duplicate filtering and last publish result ==="
