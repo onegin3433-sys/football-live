@@ -4500,9 +4500,6 @@ export class Poller {
           await this.ctx.storage.put("last-prediction-result", { ...predictionResult, checkedAt: new Date().toISOString() });
           if (predictionResult.published) {
             await this.ctx.storage.put("daily-prediction-attempt-day", moscowDay);
-          } else if (predictionResult.reason === "no_suitable_matches_with_current_odds" &&
-                     !(predictionResult.apiErrors || []).length) {
-            await this.ctx.storage.put("daily-prediction-attempt-day", moscowDay);
           }
           console.log("Daily 13:00 Moscow prediction pipeline result", predictionResult);
         } catch (predictionError) {
