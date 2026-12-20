@@ -479,3 +479,4 @@ jobs:
 # [publish-consensus-prediction] replace invalid Sky Sports evidence with SportsGambler and ToffeeWeb
 # [publish-consensus-prediction] publish using two fixture-specific sources with concrete team form evidence
 # [publish-consensus-prediction] retry with two fixture-specific sources containing explicit Brighton pick and match statistics
+# [publish-consensus-prediction] republish with paragraph-aware evidence extraction and clean two-source explanation
