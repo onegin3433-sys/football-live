@@ -1799,10 +1799,10 @@ async function fetchConsensusSourceArticle(source, home, away) {
   const body = (articleMatch?.[1] || mainMatch?.[1] || html)
     .replace(/<(script|style|noscript|svg|nav|header|footer|form|iframe)[^>]*>[\s\S]*?<\/\1>/gi, " ")
     .replace(/<!--([\s\S]*?)-->/g, " ");
-  const paragraphBlocks = [...body.matchAll(/<(p|li|h[1-6])\\b[^>]*>([\\s\\S]*?)<\\/\\1>/gi)]
+  const paragraphBlocks = [...body.matchAll(/<(p|li|h[1-6])\b[^>]*>([\s\S]*?)<\/\1>/gi)]
     .map(match => cleanNewsText(match[2]))
     .filter(block => block.length >= 35 && block.length <= 900);
-  const text = (paragraphBlocks.length ? paragraphBlocks.join("\\n") : cleanNewsText(body)).slice(0, 14000);
+  const text = (paragraphBlocks.length ? paragraphBlocks.join("\n") : cleanNewsText(body)).slice(0, 14000);
   const title = cleanNewsText(titleMatch?.[1] || source.name).slice(0, 250);
   if (text.length < 500) throw new Error("Prediction source " + source.domain + " has no readable article text");
   if (!predictionTextContainsTeam(title + " " + text, home) || !predictionTextContainsTeam(title + " " + text, away)) {
