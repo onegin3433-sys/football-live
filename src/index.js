@@ -304,6 +304,11 @@ function footballNewsImportance(item, articleText = "") {
   const liverpoolTottenhamResult = /(?:ливерпул\w*[\s\S]{0,100}тоттенхэм\w*|тоттенхэм\w*[\s\S]{0,100}ливерпул\w*|liverpool[\s\S]{0,100}tottenham|tottenham[\s\S]{0,100}liverpool)/i.test(title) &&
     /(?:победил|обыграл|выиграл|победа|победн\w* гол|поздн\w* гол|дубль|2\s*[-:–]\s*1|beat|beats|defeated|won|winner|late goal|brace)/i.test(title);
   if (liverpoolTottenhamResult) score += 120;
+  // A result involving a major European club takes precedence over routine
+  // match reports from lower-profile fixtures, whether the major club won or lost.
+  const majorClubInHeadline = /реал мадрид|real madrid|барселон\\w*|barcelona|атлетико мадрид|atletico madrid|манчестер сити|manchester city|манчестер юнайтед|манчестер юнайтед|manchester united|ливерпул\\w*|liverpool|арсенал|arsenal|челси|chelsea|тоттенхэм|tottenham|бавари\\w*|bayern munich|борусси\\w* дортмунд|borussia dortmund|пари сен-жермен|пари сен жермен|псж|paris saint.?germain|интер\\b|inter milan|милан\\b|ac milan|ювентус|juventus|наполи|napoli|рома\\b|roma|порт\\w*|porto|бенфик\\w*|benfica|аякс|ajax/i.test(title);
+  const decisiveMatchResult = /(?:победил|обыграл|выиграл|одержал победу|одержал верх|разгромил|проиграл|уступил|поражени[ея]|победа|победн\\w* гол|beat|beats|defeated|won|wins|victory|thrash(?:ed)?|lost to)/i.test(title);
+  if (majorClubInHeadline && decisiveMatchResult) score += 85;
   // Fresh defeats and unexpected results of major clubs are breaking editorial news.
   hit(/проиграл|поражени[ея]|уступил|сенсационн\w* поражени|разгромлен|неожиданн\w* проиграл|вылетел|вылет из|лишился очков|потерял очки|defeat|beaten|lost to|shock loss|eliminated|upset/i, 22, 18);
   // Competition context boosts unexpected results across all clubs, without a club whitelist.
