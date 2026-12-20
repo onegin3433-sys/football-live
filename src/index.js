@@ -3897,6 +3897,16 @@ export default {
   // if its alarm was ever lost or stopped. No channel test messages are sent.
   async scheduled(controller, env, ctx) {
     ctx.waitUntil((async () => {
+      // Re-arm the main Poller as well as the news Poller. Daily schedule,
+      // results and the 13:00 forecast all depend on its Durable Object alarm.
+      if (!env.POLLER) throw new Error("POLLER binding is missing");
+      const mainStub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+      const mainStatusResponse = await mainStub.fetch("https://poller/status");
+      const mainStatus = await mainStatusResponse.json();
+      if (!mainStatus.running) {
+        const mainStarted = await mainStub.fetch("https://poller/start", { method: "POST" });
+        console.log("Main poller watchdog re-armed", await mainStarted.json());
+      }
       if (!env.NEWS_POLLER) throw new Error("NEWS_POLLER binding is missing");
       const stub = env.NEWS_POLLER.get(env.NEWS_POLLER.idFromName("football-live-news"));
       const statusResponse = await stub.fetch("https://news-poller/status");
