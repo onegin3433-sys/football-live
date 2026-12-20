@@ -2440,6 +2440,22 @@ function buildSinglePostCaption(title, articleText, hashtags) {
     }
   }
 
+  // Robust fallback for the common format: "... сказал о решении. - Direct
+  // speech ... - сказал Моуринью." Select the last standalone dash before
+  // the speaker attribution, so earlier dashes in the paragraph cannot swallow it.
+  if (!quoteParts && attribution) {
+    const preceding = cleanBody.slice(0, attribution.index);
+    const dashPositions = [" — ", " – ", " - "].map(mark => preceding.lastIndexOf(mark));
+    const dashIndex = Math.max(...dashPositions);
+    if (dashIndex >= 0) {
+      const quote = preceding.slice(dashIndex + 3).trim().replace(/[,;:]\s*$/, ".");
+      const before = preceding.slice(0, dashIndex).trim();
+      if (quote.length >= 40 && /[.!?:]$/.test(before)) {
+        quoteParts = { before, quote, after: "— " + attribution[1].trim() };
+      }
+    }
+  }
+
   // Fallback for publisher-style attribution: the direct speech may begin
   // after a full stop and dash, while the attribution itself is introduced
   // after a comma ("... на команде, — цитирует Флика Marca.").
