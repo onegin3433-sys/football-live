@@ -474,3 +474,4 @@ jobs:
 # [forecast-diagnostic] recheck after cached odds snapshot deployment
 # [publish-consensus-prediction] publish current verified Brighton–Ipswich consensus only
 # [publish-consensus-prediction] retry with verified full team names in both editorial sources
+# [publish-consensus-prediction] retry with accessible independent KickOff and All Football sources
