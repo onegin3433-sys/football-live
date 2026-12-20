@@ -470,3 +470,5 @@ jobs:
 # [forecast-diagnostic] inspect why today's automatic 13:00 forecast did not publish
 
 # [prediction-preview] run read-only diagnostics after country-aware free odds mapping
+
+# [forecast-diagnostic] recheck after cached odds snapshot deployment
