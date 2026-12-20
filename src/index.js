@@ -1324,11 +1324,13 @@ async function footballOddsApiFixtures() {
   if (!response.ok) throw new Error("FootballOddsAPI HTTP " + response.status + ": " + body.slice(0, 300));
   const data = JSON.parse(body);
   const leagueMap = [
-    [/england.*premier|premier league/i, "АПЛ"],
-    [/spain.*(la liga|primera)|la liga/i, "Ла Лига"],
-    [/germany.*(bundesliga|1 bundesliga)|bundesliga/i, "Бундеслига"],
-    [/italy.*serie a|serie a/i, "Серия А"],
-    [/france.*ligue 1|ligue 1/i, "Лига 1"],
+    // Match country and competition together. A bare "Premier League" also
+    // matches Azerbaijan and other domestic leagues and corrupts fixture mapping.
+    [/england.*premier league|english premier league/i, "АПЛ"],
+    [/spain.*(la liga|primera)|spanish la liga/i, "Ла Лига"],
+    [/germany.*(bundesliga|1 bundesliga)|german bundesliga/i, "Бундеслига"],
+    [/italy.*serie a|italian serie a/i, "Серия А"],
+    [/france.*ligue 1|french ligue 1/i, "Лига 1"],
     [/russia.*(premier|premier league)|russian premier/i, "РПЛ"],
     [/(?:uefa|european)\s+(?:champions league)|^champions league(?:\s|$)/i, "Лига чемпионов"],
     [/(?:uefa|european)\s+europa league|^europa league(?:\s|$)/i, "Лига Европы"],
@@ -1339,8 +1341,9 @@ async function footballOddsApiFixtures() {
   ];
   return (data.fixtures || []).flatMap(fixture => {
     if (fixture.status !== "prematch") return [];
+    const leagueText = String(fixture.country || "") + " " + String(fixture.league || "");
     const league = ODDS_LEAGUE_ALIASES.find(def =>
-      leagueMap.some(([pattern, label]) => label === def.label && pattern.test(String(fixture.league || "")))
+      leagueMap.some(([pattern, label]) => label === def.label && pattern.test(leagueText))
     );
     if (!league) return [];
     const bookmakers = [];
@@ -1618,9 +1621,9 @@ async function buildPredictionAnalysis(env, storage = null) {
   );
   const selectedLeague = leagueDefs.find(item => item.label === selected.leagueLabel) || ODDS_LEAGUE_ALIASES.find(item => item.label === selected.leagueLabel);
   const matchContext = selectedLeague ? await getPredictionMatchContext(selectedLeague, selected) : { available: false, reason: "League mapping unavailable" };
-  if (!matchContext.available) { rejectedCandidates.push({ home:selected.home_team, away:selected.away_team, reason:"verified_team_form_unavailable" }); continue; }
+  if (!matchContext.available) { rejectedCandidates.push({ home:selected.home_team, away:selected.away_team, league:selected.leagueLabel, reason:"verified_team_form_unavailable", detail:matchContext.reason || null, homeFormCount:matchContext.homeFormCount ?? null, awayFormCount:matchContext.awayFormCount ?? null, scoreboardErrors:matchContext.scoreboardErrors || [] }); continue; }
 
-  if (fullOptions.length < 3) { rejectedCandidates.push({ home:selected.home_team, away:selected.away_team, reason:"fresh_market_prices_unavailable" }); continue; }
+  if (fullOptions.length < 3) { rejectedCandidates.push({ home:selected.home_team, away:selected.away_team, league:selected.leagueLabel, reason:"fresh_market_prices_unavailable", optionsFound:fullOptions.length, rawOptions:predictionMarketOptions(detailed).length, priceSample:predictionMarketOptions(detailed).slice(0,6) }); continue; }
 
   let pick;
   try {
