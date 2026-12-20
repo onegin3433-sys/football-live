@@ -1,0 +1,36 @@
+name: Daily PRO Football forecast
+
+on:
+  schedule:
+    - cron: "0 10 * * *" # 13:00 Moscow time (UTC+3)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pro-football-daily-forecast
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Refresh today's saved PRO Football schedule without publishing a card
+        env:
+          WORKER_URL: https://football-live.onegin343.workers.dev
+          ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
+        run: |
+          RESPONSE=$(curl --retry 3 --retry-all-errors --retry-delay 10 --max-time 120 --fail-with-body --silent --show-error -X POST "$WORKER_URL/sync-schedule-context" -H "Authorization: Bearer $ADMIN_KEY") || { echo "$RESPONSE"; exit 1; }
+          echo "$RESPONSE"
+          node -e 'const r=JSON.parse(process.argv[1]); if(r.ok!==true || r.synced!==true) { console.error("Schedule context sync failed:",r); process.exit(1); } console.log("Today's internal schedule refreshed:",r.scheduleDate,"fixtures:",r.matches,"No schedule card was published.");' "$RESPONSE"
+
+      - name: Publish today's verified two-source forecast, if eligible
+        env:
+          WORKER_URL: https://football-live.onegin343.workers.dev
+          ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
+        run: |
+          RESPONSE=$(curl --retry 3 --retry-all-errors --retry-delay 10 --max-time 180 --fail-with-body --silent --show-error -X POST "$WORKER_URL/publish-automated-consensus-prediction-now" -H "Authorization: Bearer $ADMIN_KEY") || { echo "$RESPONSE"; exit 1; }
+          echo "$RESPONSE"
+          node -e 'const r=JSON.parse(process.argv[1]); if(r.ok!==true) { console.error("Forecast pipeline failed:",r); process.exit(1); } if(r.published===true) { console.log("Forecast published:",r.selectedMatch?.home,"-",r.selectedMatch?.away,"pick:",r.prediction?.outcome,"odds:",r.prediction?.odds,"Telegram message:",r.messageId,"MAX:",JSON.stringify(r.max)); } else { console.log("No forecast published; eligible fixture/evidence/odds not confirmed or already published:",r.reason|| (r.alreadyPublished?"already published":"no eligible forecast")); }'
