@@ -131,7 +131,7 @@ jobs:
         if: contains(github.event.head_commit.message, '[publish-consensus-prediction]')
         run: |
           PAYLOAD=$(cat <<'JSON'
-          {"home":"Brighton & Hove Albion","away":"Ipswich Town","homeRu":"Брайтон","awayRu":"Ипсвич","odds":1.30,"oddsSourceUrl":"https://www.racingpost.com/sport/football-tips/premier-league/brighton-vs-ipswich-predictions-team-news-odds-betting-tips-bet-builder-aozFi6j0BBXt/","sources":[{"name":"The Stats Zone","url":"https://www.thestatszone.com/brighton-vs-ipswich-preview-team-news-prediction-251557","pick":"Brighton"},{"name":"Football Whispers","url":"https://footballwhispers.com/blog/brighton-hove-albion-vs-ipswich-town-prediction-20-12-2026/","pick":"Brighton"}]}
+          {"home":"Brighton & Hove Albion","away":"Ipswich Town","homeRu":"Брайтон","awayRu":"Ипсвич","odds":1.30,"oddsSourceUrl":"https://www.thetopbookies.com/betting-tips/football/bha-vs-ips-20-dec-2026","sources":[{"name":"The Stats Zone","url":"https://www.thestatszone.com/brighton-vs-ipswich-preview-team-news-prediction-251557","pick":"Brighton"},{"name":"TheTopBookies","url":"https://www.thetopbookies.com/betting-tips/football/bha-vs-ips-20-dec-2026","pick":"Brighton"}]}
           JSON
           )
           RESPONSE=$(curl --max-time 120 --fail-with-body --silent --show-error -X POST "$WORKER_URL/publish-consensus-prediction-replace-now" -H "Authorization: Bearer $ADMIN_KEY" -H "Content-Type: application/json" --data "$PAYLOAD") || { echo "$RESPONSE"; exit 1; }
@@ -480,3 +480,4 @@ jobs:
 # [publish-consensus-prediction] publish using two fixture-specific sources with concrete team form evidence
 # [publish-consensus-prediction] retry with two fixture-specific sources containing explicit Brighton pick and match statistics
 # [publish-consensus-prediction] republish with paragraph-aware evidence extraction and clean two-source explanation
+# [publish-consensus-prediction] replace invalid prediction-score evidence with TheTopBookies form facts
