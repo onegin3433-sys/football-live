@@ -1814,16 +1814,20 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
   const articles = await Promise.all(sources.map(source => fetchConsensusSourceArticle(source, home, away)));
   const normalize = value => String(value || "").toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
   const propNoise = /\b(anytime|first goalscorer|last goalscorer|next goalscorer|to score at any time|player prop|player market|shots? on target|player to score|scorer market|assists? market)\b|\b\d+\s*\/\s*\d+\s*(?:to score|anytime)|забьет в любое время|следующий автор гола|гол игрока|индивидуальн\w+ тотал игрока|удары игрока/i;
-  const teamPerformance = /\b(last|recent|form|home record|away record|scored|conceded|goals?|won|wins|lost|losses|draws?|unbeaten|points?|league position|clean sheets|defeats?|victories|goal difference|xg|expected goals)\b|последн|форма|дома|в гост|забил[аи]?|пропустил[аи]?|голов|побед|выиграл|проиграл|ничь|без поражен|очк|место в таблиц|сух|разниц\w+ мяч/i;
+  const teamPerformance = /\b(?:won|wins|winning|lost|losses|losing|draws?|unbeaten|scored|conceded|clean sheets|goal difference|points haul|league-leading|record number|xg|expected goals)\b|победил|выиграл|проиграл|ничь|без поражен|забил|пропустил|сух(?:ие|их)? матч|разниц\w+ мяч|набрал\s+\d+\s+очк/i;
+  const probabilityNoise = /\b\d+(?:\.\d+)?\s*%|chance of winning|probabilit(?:y|ies)|implied chance|odds|win probability|prediction market|голос(?:ов|а)? за|шанс(?:а|ов)? на побед|вероятност/i;
   const explicitPickLanguage = /\b(?:to win|win(?:s|ning)?|victory|back(?:ing)?|favour(?:ite|ed|s)?|favor(?:ite|ed|s)?|tip(?:ped)?|prediction|recommend(?:ed|s)?|should win|likely to win)\b|побед|выиграет|победа|прогнозир|рекоменд/i;
   const cleanSentence = value => String(value || "").replace(/\s+/g, " ").replace(/^[-•|\s]+/, "").trim();
   const evidenceByArticle = [];
   for (const article of articles) {
     const structuredNoise = /\b(?:BTTS|both teams to score|win\s*\/\s*draw\s*\/\s*win|over\s*\/\s*under|home 1st goal|away 1st goal|predictions\s*\||market\s*\|)\b/i;
-    const sentences = (String(article.articleTitle || "") + ". " + String(article.articleText || ""))
+    if (!predictionTextContainsTeam(article.articleTitle, home) || !predictionTextContainsTeam(article.articleTitle, away)) {
+      throw new Error("Source title is not specific to this exact fixture: " + article.domain);
+    }
+    const sentences = String(article.articleText || "")
       .replace(/\s+/g, " ")
       .split(/(?<=[.!?])\s+(?=[A-ZА-ЯЁ0-9«“])/)
-      .map(cleanSentence).filter(sentence => sentence.length >= 45 && sentence.length <= 280 && !structuredNoise.test(sentence));
+      .map(cleanSentence).filter(sentence => sentence.length >= 45 && sentence.length <= 280 && !structuredNoise.test(sentence) && !probabilityNoise.test(sentence));
     const supportsPick = sentences.find(sentence =>
       !propNoise.test(sentence) &&
       predictionTextContainsTeam(sentence, pick) &&
@@ -1832,7 +1836,7 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
     if (!supportsPick) throw new Error("No explicit team-result recommendation (player props are not accepted) in " + article.domain);
 
     const relevantFacts = sentences.filter(sentence => {
-      if (propNoise.test(sentence) || !teamPerformance.test(sentence)) return false;
+      if (propNoise.test(sentence) || probabilityNoise.test(sentence) || !teamPerformance.test(sentence)) return false;
       const namesPickedTeam = predictionTextContainsTeam(sentence, pick);
       const opponent = predictionTextContainsTeam(pick, home) ? away : home;
       const namesOpponent = predictionTextContainsTeam(sentence, opponent);
@@ -1840,8 +1844,8 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
       if (normalize(sentence) === normalize(supportsPick)) return false;
       // Facts must support the chosen side: positive performance by the pick,
       // or a concrete negative result/form fact about its opponent.
-      const positive = /\b(?:won|wins|winning|victor(?:y|ies)|unbeaten|strong(?:er)?|better|scored [2-9]|scored \d{2,}|clean sheets|points haul)\b|победил|выиграл|без поражен|сильн|лучше|забил [2-9]|забил \d{2,}|сухие матчи/i;
-      const negative = /\b(?:lost|losses|losing|defeat(?:ed)?|winless|struggl(?:e|ing)|poor form|shipped [2-9]|shipped \\d{2,}|conceded [2-9]|conceded \d{2,}|worst|weak(?:er)?|failed to score)\b|проиграл|поражен|без побед|не выигрыва|слаб|пропустил [2-9]|пропустил \d{2,}|не забил/i;
+      const positive = /\b(?:won|wins|winning|victor(?:y|ies)|unbeaten|scored [2-9]|scored \d{2,}|clean sheets|points haul|league-leading|record number)\b|победил|выиграл|без поражен|забил [2-9]|забил \d{2,}|сухие матчи|лучший показатель/i;
+      const negative = /\b(?:lost|losses|losing|defeat(?:ed)?|winless|struggl(?:e|ing)|shipped [2-9]|shipped \d{2,}|conceded [2-9]|conceded \d{2,}|failed to score)\b|проиграл|поражен|без побед|не выигрыва|пропустил [2-9]|пропустил \d{2,}|не забил/i;
       return namesPickedTeam ? positive.test(sentence) : negative.test(sentence);
     });
     if (!relevantFacts.length) throw new Error("No relevant team-performance fact supporting or challenging the selected matchup in " + article.domain);
@@ -1879,7 +1883,7 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
   if (russianFacts.length !== sourceFacts.length || russianFacts.some(value => !value || /\b(?:the|last|recent|form|standings|match|preview|wins?|draws?|losses|defeats|points|goals?)\b/i.test(value))) {
     throw new Error("Could not produce a complete Russian translation of the source evidence");
   }
-  const explanation = articles.map((article, index) => article.name + ": «" + russianFacts[index] + "»").join(" ");
+  const explanation = "Почему этот исход: " + articles.map((article, index) => article.name + " отмечает, что " + russianFacts[index].replace(/[.!?]+$/, "")).join("; кроме того, ");
   return {
     explanation,
     caveat: "Форма и статистика не гарантируют результат; состав и ход матча могут изменить расклад.",
