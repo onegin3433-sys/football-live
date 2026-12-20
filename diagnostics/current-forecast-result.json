@@ -2,49 +2,49 @@
   "ok": true,
   "published": true,
   "replaced": false,
-  "messageId": 935,
+  "messageId": 986,
   "max": {
     "queued": true,
     "action": "send_message"
   },
   "selectedMatch": {
-    "id": "401879200",
+    "id": "401878739",
     "leagueId": "eng.1",
     "league": "Англия · Премьер-лига",
-    "home": "Ливерпуль",
-    "away": "Тоттенхэм",
-    "kickoff": "2026-12-19T17:30:00.000Z",
+    "home": "Брайтон",
+    "away": "Ипсвич",
+    "kickoff": "2026-12-20T14:00:00.000Z",
     "selectionReason": "two-independent-source-consensus"
   },
   "prediction": {
     "market": "h2h",
-    "outcome": "Ливерпуль",
-    "odds": 1.8,
-    "oddsSourceUrl": "https://legalbet.com/game-center/liverpool-tottenham-hotspur-19-12-2026/",
+    "outcome": "Брайтон",
+    "odds": 1.3,
+    "oddsSourceUrl": "https://www.kickoff.co.uk/english-premier-league-predictions-stats-odds/brighton-vs-ipswich/",
     "confidence": null,
-    "explanation": "В пользу выбора говорят конкретные факторы из материалов: «Полузащитник забил третий и последний гол «Ливерпуля» в победе 3-1 в Кубке Карабао в начале сезона, и букмекерские конторы предлагают коэффициент 4/1 на то, что он забьет в любое время.»; «Предварительный обзор матча: завоевав рекордный 21-й выход в полуфинал Кубка лиги всего несколько дней назад, «Ливерпуль» возвращается к играм Премьер-лиги, надеясь, что их впечатляющая игра против «Вишен» может стать платформой для улучшения их недавних результатов в лиге».",
-    "caveat": "Даже подтверждённые статистикой и текущей формой аргументы не гарантируют исход: один эпизод может изменить ход матча."
+    "explanation": "KickOff: «Обе забьют да Обе забьют нет Обе забьют да Обе забьют нет Выигрыш Ничья Поражение Выигрыш Ничья Поражение Выигрыш Ничья Поражение Выигрыш Ничья Поражение Выигрыш Ничья Поражение Выигрыш Ничья Поражение Больше 0.5 Меньше 0.5 Больше 1.5 Меньше 1.5 Больше 2.5 Меньше 2.5 Больше 3.5 Меньше 3.5 Больше 4.5 Меньше 4.5 Больше 5.5 Меньше 5.5 За 0-0 Против» All Football: «Брайтон: 1,20 забито, 0,82 пропущено за игру (взвешенно, последние 10) Ипсвич Таун: 0,86 забито, 2,13 пропущено за игру (взвешенно, последние 10) Домашний бонус 1,12 Ожидаемые голы: Брайтон 1,91, Ипсвич Таун 0,84 Наиболее вероятные счета: 2-0 (11,7%), 1-1 (11,3%), 1-0 (11,2%)»",
+    "caveat": "Форма и статистика не гарантируют результат; состав и ход матча могут изменить расклад."
   },
   "sources": [
     {
-      "name": "The Independent",
-      "domain": "independent.co.uk",
-      "url": "https://www.independent.co.uk/sport/football/liverpool-spurs-prediction-betting-tips-lineups-premier-league-odds-epl-preview-team-news-b3103271.html",
-      "pick": "Liverpool",
-      "articleTitle": "Liverpool vs Spurs: Prediction, betting tips and lineups | The Independent",
-      "reason": "Подтверждённый фактор матча из материала.",
-      "evidence": "Log in Liverpool vs Spurs tips: Over 2.5 goals and Liverpool to win 13/8 Sky Bet Szoboszlai to score or assist - 8/5 QuinnBet Liverpool welcome Tottenham Hotspur to Anfield on Saturday evening, looking to find some sort ",
-      "fact": "The midfielder netted Liverpool’s third and final goal in the 3-1 Carabao Cup win earlier this season, and betting sites have him at 4/1 to score at any time."
+      "name": "KickOff",
+      "domain": "kickoff.co.uk",
+      "url": "https://www.kickoff.co.uk/english-premier-league-predictions-stats-odds/brighton-vs-ipswich/",
+      "pick": "Brighton",
+      "articleTitle": "Brighton and Hove Albion v Ipswich Town | Predictions & Odds | KickOff",
+      "reason": "Факт о результатах и форме команды, относящийся к выбранному исходу.",
+      "evidence": "Best Tip: Brighton to win We are predicting Brighton will claim victory after 90 minutes on Sunday in the win / draw / win market.",
+      "fact": "BTTS yes BTTS no BTTS yes BTTS no Won Draw Lost Won Draw Lost Won Draw Lost Won Draw Lost Won Draw Lost Won Draw Lost Won Draw Lost Over 0.5 Under 0.5 Over 1.5 Under 1.5 Over 2.5 Under 2.5 Over 3.5 Under 3.5 Over 4.5 Under 4.5 Over 5.5 Under 5.5 For 0-0 Agains"
     },
     {
-      "name": "Sports Mole",
-      "domain": "sportsmole.co.uk",
-      "url": "https://www.sportsmole.co.uk/football/liverpool/preview/liverpool-vs-spurs-prediction-team-news-lineups_611388.html",
-      "pick": "Liverpool",
-      "articleTitle": "Preview: Liverpool vs Tottenham Hotspur - prediction, team news, lineups - Sports Mole",
-      "reason": "Подтверждённый фактор матча из материала.",
-      "evidence": "Preview: Liverpool vs Tottenham Hotspur - prediction, team news, lineups By Calum Burrowes | 17 Dec 2026 16:29 , Last updated: 19 Dec 2026 12:30 © Iconsport / ALLSTAR PICTURE LIBRARY, Allstar Picture Library Ltd / Alamy ",
-      "fact": "Match preview Having secured a record-extending 21st League Cup semi-final appearance just a few days ago, Liverpool return to Premier League action hoping that their impressive display against the Cherries can provide a platform to improve their recent league"
+      "name": "All Football",
+      "domain": "m.dongqiudi.com",
+      "url": "https://m.dongqiudi.com/en/prediction/54483769",
+      "pick": "Brighton",
+      "articleTitle": "Brighton vs Ipswich Town Prediction, Correct Score & Betting Tips | Premier League",
+      "reason": "Факт о результатах и форме команды, относящийся к выбранному исходу.",
+      "evidence": "Brighton vs Ipswich Town Prediction, Correct Score & Betting Tips | Premier League.",
+      "fact": "Brighton: 1.20 scored, 0.82 conceded per game (weighted, last 10) Ipswich Town: 0.86 scored, 2.13 conceded per game (weighted, last 10) Home boost 1.12 Expected goals: Brighton 1.91, Ipswich Town 0.84 Most likely scores: 2-0 (11.7%), 1-1 (11.3%), 1-0 (11.2%) E"
     }
   ]
 }
