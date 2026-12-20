@@ -1843,7 +1843,7 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
   const sourceFacts = uniqueFacts.slice(0, 2);
   const translation = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
     messages: [
-      { role: "system", content: "Переведи факты спортивной аналитики на естественный русский язык. Не пересказывай и не усиливай вывод. Сохрани все числа, даты, команды и смысл. Не добавляй причинно-следственных связей, которых нет в оригинале. Верни JSON: {\\"facts\\":[\\"перевод 1\\",\\"перевод 2\\"]}." },
+      { role: "system", content: "Переведи факты спортивной аналитики на естественный русский язык. Не пересказывай и не усиливай вывод. Сохрани все числа, даты, команды и смысл. Не добавляй причинно-следственных связей, которых нет в оригинале. Верни корректный JSON-объект с единственным полем facts — массивом из двух переведённых строк." },
       { role: "user", content: JSON.stringify({ facts: sourceFacts }) }
     ],
     temperature: 0, max_tokens: 350, response_format: { type: "json_object" }
