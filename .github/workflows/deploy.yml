@@ -476,3 +476,4 @@ jobs:
 # [publish-consensus-prediction] retry with verified full team names in both editorial sources
 # [publish-consensus-prediction] retry with accessible independent KickOff and All Football sources
 # [publish-consensus-prediction] replace noisy evidence with verified team form facts
+# [publish-consensus-prediction] replace invalid Sky Sports evidence with SportsGambler and ToffeeWeb
