@@ -1,0 +1,15 @@
+{
+  "service": "Football Live",
+  "status": "setup_required",
+  "endpoints": [
+    "/health",
+    "/leagues",
+    "/test-source",
+    "/news-diagnostics",
+    "POST /run",
+    "POST /start",
+    "POST /stop",
+    "/poller-status",
+    "POST /test-telegram"
+  ]
+}
