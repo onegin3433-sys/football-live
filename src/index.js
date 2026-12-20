@@ -2415,7 +2415,7 @@ function buildSinglePostCaption(title, articleText, hashtags) {
   if (attribution) {
     const speechEnd = attribution.index;
     const preceding = cleanBody.slice(0, speechEnd);
-    const dashStartPattern = /(?:^|[.!?]\s+)[—–-]\s+/g;
+    const dashStartPattern = /(?:^|[.!?]\s+|[:,;]\s*)[—–-]\s+/g;
     const dashStart = dashStartPattern.exec(preceding);
     if (dashStart) {
       const dashOffset = dashStart.index + dashStart[0].lastIndexOf(dashStart[0].match(/[—–-]/)[0]);
