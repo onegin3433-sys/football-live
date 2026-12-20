@@ -1948,7 +1948,7 @@ async function buildConsensusPredictionCaption(analysis,env) {
   const compact=(value,max)=>{const s=String(value||"").replace(/\\s+/g," ").trim();if(s.length<=max)return s;const cut=s.slice(0,max-1);const boundary=cut.lastIndexOf(" ");return (boundary>max*0.65?cut.slice(0,boundary):cut).replace(/[.,;:—-]+$/,"")+"…";};
   const explanation=compact(p.explanation,260);
   const caveat=compact(p.caveat,95);
-  const stats=compact(predictionStatsText(await getPredictionStats(env)),105);
+  const stats=predictionStatsText(await getPredictionStats(env));
   const lines=[
     "⚽ <b>ПРОГНОЗ ДНЯ</b>",
     "<b>"+escapeHtml(m.league)+" · "+escapeHtml(kickoff)+" МСК</b>",
