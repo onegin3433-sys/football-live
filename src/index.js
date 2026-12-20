@@ -1189,7 +1189,7 @@ function normalizePredictionTeamName(value) {
     atletidemadrid: "atleticomadrid", bayernmunich: "bayernmunchen",
     bayerleverkusen: "bayer04leverkusen", sportingcp: "sportinglisbon",
     sportinglisbon: "sportinglisbon", ajaxamsterdam: "ajax",
-    brightonhovealbion: "brighton", brightonandhovealbion: "brighton", panathinaikosfc: "panathinaikos", westbromwichalbion: "westbrom", intermilan: "internazionale"
+    brightonhovealbion: "brighton", brightonandhovealbion: "brighton", ipswichtown: "ipswich", panathinaikosfc: "panathinaikos", westbromwichalbion: "westbrom", intermilan: "internazionale"
   };
   return aliases[name] || name.replace(/^(fc|afc|cf)/, "").replace(/(fc|afc|cf)$/, "");
 }
@@ -1819,10 +1819,11 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
   const cleanSentence = value => String(value || "").replace(/\s+/g, " ").replace(/^[-•|\s]+/, "").trim();
   const evidenceByArticle = [];
   for (const article of articles) {
+    const structuredNoise = /\b(?:BTTS|both teams to score|win\s*\/\s*draw\s*\/\s*win|over\s*\/\s*under|home 1st goal|away 1st goal|predictions\s*\||market\s*\|)\b/i;
     const sentences = (String(article.articleTitle || "") + ". " + String(article.articleText || ""))
       .replace(/\s+/g, " ")
       .split(/(?<=[.!?])\s+(?=[A-ZА-ЯЁ0-9«“])/)
-      .map(cleanSentence).filter(sentence => sentence.length >= 35 && sentence.length <= 500);
+      .map(cleanSentence).filter(sentence => sentence.length >= 45 && sentence.length <= 280 && !structuredNoise.test(sentence));
     const supportsPick = sentences.find(sentence =>
       !propNoise.test(sentence) &&
       predictionTextContainsTeam(sentence, pick) &&
@@ -1839,8 +1840,8 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
       if (normalize(sentence) === normalize(supportsPick)) return false;
       // Facts must support the chosen side: positive performance by the pick,
       // or a concrete negative result/form fact about its opponent.
-      const positive = /\b(?:won|wins|victor(?:y|ies)|unbeaten|strong(?:er)?|better|scored [2-9]|scored \d{2,}|clean sheets|points haul)\b|победил|выиграл|без поражен|сильн|лучше|забил [2-9]|забил \d{2,}|сухие матчи/i;
-      const negative = /\b(?:lost|losses|defeat(?:ed)?|winless|struggl(?:e|ing)|poor form|conceded [2-9]|conceded \d{2,}|worst|weak(?:er)?|failed to score)\b|проиграл|поражен|без побед|не выигрыва|слаб|пропустил [2-9]|пропустил \d{2,}|не забил/i;
+      const positive = /\b(?:won|wins|winning|victor(?:y|ies)|unbeaten|strong(?:er)?|better|scored [2-9]|scored \d{2,}|clean sheets|points haul)\b|победил|выиграл|без поражен|сильн|лучше|забил [2-9]|забил \d{2,}|сухие матчи/i;
+      const negative = /\b(?:lost|losses|losing|defeat(?:ed)?|winless|struggl(?:e|ing)|poor form|conceded [2-9]|conceded \d{2,}|worst|weak(?:er)?|failed to score)\b|проиграл|поражен|без побед|не выигрыва|слаб|пропустил [2-9]|пропустил \d{2,}|не забил/i;
       return namesPickedTeam ? positive.test(sentence) : negative.test(sentence);
     });
     if (!relevantFacts.length) throw new Error("No relevant team-performance fact supporting or challenging the selected matchup in " + article.domain);
