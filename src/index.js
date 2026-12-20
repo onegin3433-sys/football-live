@@ -1799,7 +1799,10 @@ async function fetchConsensusSourceArticle(source, home, away) {
   const body = (articleMatch?.[1] || mainMatch?.[1] || html)
     .replace(/<(script|style|noscript|svg|nav|header|footer|form|iframe)[^>]*>[\s\S]*?<\/\1>/gi, " ")
     .replace(/<!--([\s\S]*?)-->/g, " ");
-  const text = cleanNewsText(body).slice(0, 14000);
+  const paragraphBlocks = [...body.matchAll(/<(p|li|h[1-6])\\b[^>]*>([\\s\\S]*?)<\\/\\1>/gi)]
+    .map(match => cleanNewsText(match[2]))
+    .filter(block => block.length >= 35 && block.length <= 900);
+  const text = (paragraphBlocks.length ? paragraphBlocks.join("\\n") : cleanNewsText(body)).slice(0, 14000);
   const title = cleanNewsText(titleMatch?.[1] || source.name).slice(0, 250);
   if (text.length < 500) throw new Error("Prediction source " + source.domain + " has no readable article text");
   if (!predictionTextContainsTeam(title + " " + text, home) || !predictionTextContainsTeam(title + " " + text, away)) {
@@ -1825,8 +1828,8 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
       throw new Error("Source title is not specific to this exact fixture: " + article.domain);
     }
     const sentences = String(article.articleText || "")
-      .replace(/\s+/g, " ")
-      .split(/(?<=[.!?])\s+(?=[A-ZА-ЯЁ0-9«“])/)
+      .split(/\\n+/)
+      .flatMap(block => block.split(/(?<=[.!?])\\s+(?=[A-ZА-ЯЁ0-9«“])/))
       .map(cleanSentence).filter(sentence => sentence.length >= 45 && sentence.length <= 280 && !structuredNoise.test(sentence) && !probabilityNoise.test(sentence));
     const supportsPick = sentences.find(sentence =>
       !propNoise.test(sentence) &&
@@ -1845,8 +1848,8 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
       // Facts must support the chosen side: positive performance by the pick,
       // or a concrete negative result/form fact about its opponent.
       const positive = /\b(?:won|wins|winning|victor(?:y|ies)|unbeaten|scored [2-9]|scored \d{2,}|clean sheets|points haul|league-leading|record number)\b|победил|выиграл|без поражен|забил [2-9]|забил \d{2,}|сухие матчи|лучший показатель/i;
-      const negative = /\b(?:lost|losses|losing|defeat(?:ed)?|winless|struggl(?:e|ing)|shipped [2-9]|shipped \d{2,}|conceded [2-9]|conceded \d{2,}|failed to score)\b|проиграл|поражен|без побед|не выигрыва|пропустил [2-9]|пропустил \d{2,}|не забил/i;
-      return namesPickedTeam ? positive.test(sentence) : negative.test(sentence);
+      const negative = /\\b(?:lost|losses|losing|defeat(?:ed)?|winless|not won|failed to win|without a win|no wins|struggl(?:e|ing)|shipped [2-9]|shipped \\d{2,}|conceded [2-9]|conceded \\d{2,}|failed to score)\\b|проиграл|поражен|без побед|не выигрыва|пропустил [2-9]|пропустил \\d{2,}|не забил/i;
+      return namesPickedTeam ? positive.test(sentence) && !negative.test(sentence) : negative.test(sentence);
     });
     if (!relevantFacts.length) throw new Error("No relevant team-performance fact supporting or challenging the selected matchup in " + article.domain);
     const fact = relevantFacts.sort((a,b) => {
@@ -1883,7 +1886,7 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
   if (russianFacts.length !== sourceFacts.length || russianFacts.some(value => !value || /\b(?:the|last|recent|form|standings|match|preview|wins?|draws?|losses|defeats|points|goals?)\b/i.test(value))) {
     throw new Error("Could not produce a complete Russian translation of the source evidence");
   }
-  const explanation = "Почему этот исход: " + articles.map((article, index) => article.name + " отмечает, что " + russianFacts[index].replace(/[.!?]+$/, "")).join("; кроме того, ");
+  const explanation = "Почему этот исход: " + articles.map((article, index) => article.name + ": " + russianFacts[index].replace(/[.!?]+$/, "")).join("; ");
   return {
     explanation,
     caveat: "Форма и статистика не гарантируют результат; состав и ход матча могут изменить расклад.",
