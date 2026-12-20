@@ -20,9 +20,9 @@
     "market": "h2h",
     "outcome": "Брайтон",
     "odds": 1.3,
-    "oddsSourceUrl": "https://www.racingpost.com/sport/football-tips/premier-league/brighton-vs-ipswich-predictions-team-news-odds-betting-tips-bet-builder-aozFi6j0BBXt/",
+    "oddsSourceUrl": "https://www.thetopbookies.com/betting-tips/football/bha-vs-ips-20-dec-2026",
     "confidence": null,
-    "explanation": "Почему этот исход: The Stats Zone отмечает, что По 11 пропущенным голам и 9 «сухим» матчам «Брайтон» лидирует в лиге перед 16-м туром; кроме того, Football Whispers отмечает, что Whispers предсказывает: «Брайтон энд Хоув Альбион» 2-0 «Ипсвич Таун». Быстрый прогноз счета: «Брайтон» 2-0 «Ипсвич». Форма: «Ипсвич» не выиграл 9 последних лиговых матчей",
+    "explanation": "Почему этот исход: The Stats Zone — Клуб «Брайтон» пропустил 11 голов и имеет 9 сухих матчей, что является лучшим показателем в лиге перед 16-м туром. TheTopBookies — Ни одна команда не сыграла больше сухих матчей в лиге в этом сезоне, чем «Брайтон» (9).",
     "caveat": "Форма и статистика не гарантируют результат; состав и ход матча могут изменить расклад."
   },
   "sources": [
@@ -37,14 +37,14 @@
       "fact": "Brighton's 11 goals conceded and nine clean sheets are both the best in the division coming into Matchweek 16."
     },
     {
-      "name": "Football Whispers",
-      "domain": "footballwhispers.com",
-      "url": "https://footballwhispers.com/blog/brighton-hove-albion-vs-ipswich-town-prediction-20-12-2026/",
+      "name": "TheTopBookies",
+      "domain": "thetopbookies.com",
+      "url": "https://www.thetopbookies.com/betting-tips/football/bha-vs-ips-20-dec-2026",
       "pick": "Brighton",
-      "articleTitle": "Brighton & Hove Albion vs Ipswich Town prediction, preview & betting tips – 20/12/2026",
+      "articleTitle": "Brighton & Hove Albion vs Ipswich Town FC prediction 20 Dec 2026 | TheTopBookies",
       "reason": "Факт о результатах и форме команды, относящийся к выбранному исходу.",
-      "evidence": "Brighton manager Fabian Hurzeler -Photo by SPI / Icon Sport 🔥 Our Hot tip Under 2.5 goals Both sides have scored a combined five goals across their previous five league matches.",
-      "fact": "Whispers predicts: Brighton & Hove Albion 2-0 Ipswich Town Quick Predictions Score prediction: Brighton 2-0 Ipswich Form: Ipswich have not won in nine league matches."
+      "evidence": "Brighton & Hove Albion vs Ipswich Town FC, English Premier League 2026-27, Today Match Prediction",
+      "fact": "No side has kept more clean sheets in the league this season than Brighton (9)."
     }
   ]
 }
