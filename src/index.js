@@ -256,6 +256,11 @@ function isFootballNews(item, articleText = "") {
   const routineLineup = /(?:объявлен[ыо]?|стали\s+известн[ыо]?|опубликован[ыо]?|представлен[ыо]?|назван[ыо]?|оглашен[ыо]?)\s+(?:стартов\w*\s+)?состав\w*|(?:объявил[аи]?|объявили|назвал[аи]?|назвали|определил[аи]?|определили|представил[аи]?|представили|огласил[аи]?|огласили)\s+(?:свой\s+|стартов\w*\s+)?состав\w*|стартов\w*\s+состав\w*\s+(?:на\s+матч|команд)|состав\w*\s+(?:на\s+матч|команд)\s+(?:объявлен|опубликован|известен)|(?:announces|announced|names|named|confirms|confirmed)\s+(?:the\s+)?(?:starting\s+)?line[- ]?up|starting\s+line[- ]?ups?\s+(?:announced|confirmed)|line[- ]?ups?\s+announced|confirmed\s+line[- ]?ups?/i;
   if (routineLineup.test(headlineAndFeed)) return false;
 
+  // Half-time scores and first-half match reports are live-service updates,
+  // not standalone editorial news for PRO Football.
+  const routineHalfTimeUpdate = /(?:после|итог|результат|сч[её]т|завершил[аи]?|окончился|закончил[сяи]?|выиграл[аи]?|вед[её]т|лидирует)[^.!?]{0,100}(?:перв(?:ого|ом|ый)\s+тайм|перерыв)|(?:перв(?:ый|ого|ом)\s+тайм|перерыв)[^.!?]{0,100}(?:сч[её]т|результат|завершил[сяи]?|окончился|вед[её]т|лидирует|победил|обыграл)|half[- ]?time\s+(?:score|result|report)|first[- ]half\s+(?:score|result|ends|finished)/i;
+  if (routineHalfTimeUpdate.test(headlineAndFeed)) return false;
+
   // Conservative editorial gate: if the title/feed do not clearly identify
   // football, do not publish. Generic words like "match", "club", "team",
   // "coach" or "player" are deliberately NOT enough.
