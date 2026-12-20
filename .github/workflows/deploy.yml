@@ -472,3 +472,4 @@ jobs:
 # [prediction-preview] run read-only diagnostics after country-aware free odds mapping
 
 # [forecast-diagnostic] recheck after cached odds snapshot deployment
+# [publish-consensus-prediction] publish current verified Brighton–Ipswich consensus only
