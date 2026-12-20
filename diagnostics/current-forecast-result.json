@@ -1,7 +1,7 @@
 {
   "ok": true,
   "published": true,
-  "replaced": false,
+  "replaced": true,
   "messageId": 986,
   "max": {
     "queued": true,
@@ -19,22 +19,22 @@
   "prediction": {
     "market": "h2h",
     "outcome": "Брайтон",
-    "odds": 1.3,
-    "oddsSourceUrl": "https://www.kickoff.co.uk/english-premier-league-predictions-stats-odds/brighton-vs-ipswich/",
+    "odds": 1.28,
+    "oddsSourceUrl": "https://m.dongqiudi.com/en/prediction/54483769",
     "confidence": null,
-    "explanation": "KickOff: «Обе забьют да Обе забьют нет Обе забьют да Обе забьют нет Выигрыш Ничья Поражение Выигрыш Ничья Поражение Выигрыш Ничья Поражение Выигрыш Ничья Поражение Выигрыш Ничья Поражение Выигрыш Ничья Поражение Больше 0.5 Меньше 0.5 Больше 1.5 Меньше 1.5 Больше 2.5 Меньше 2.5 Больше 3.5 Меньше 3.5 Больше 4.5 Меньше 4.5 Больше 5.5 Меньше 5.5 За 0-0 Против» All Football: «Брайтон: 1,20 забито, 0,82 пропущено за игру (взвешенно, последние 10) Ипсвич Таун: 0,86 забито, 2,13 пропущено за игру (взвешенно, последние 10) Домашний бонус 1,12 Ожидаемые голы: Брайтон 1,91, Ипсвич Таун 0,84 Наиболее вероятные счета: 2-0 (11,7%), 1-1 (11,3%), 1-0 (11,2%)»",
+    "explanation": "Sky Sports: «В другом конце оборонительного спектра находится Брайтон, у которого семь сухих матчей в этом сезоне — это лучший результат в Премьер-лиге.» All Football: «В совокупности они дают Брайтону 76% шанс на победу, ничью — 16%, а «Ипсвич Таун» — 8%.»",
     "caveat": "Форма и статистика не гарантируют результат; состав и ход матча могут изменить расклад."
   },
   "sources": [
     {
-      "name": "KickOff",
-      "domain": "kickoff.co.uk",
-      "url": "https://www.kickoff.co.uk/english-premier-league-predictions-stats-odds/brighton-vs-ipswich/",
+      "name": "Sky Sports",
+      "domain": "skysports.com",
+      "url": "https://www.skysports.com/football/news/13624095/premier-league-predictions-and-jones-knows-best-bets-liverpool-vs-tottenham-arsenal-vs-manchester-united-and-more",
       "pick": "Brighton",
-      "articleTitle": "Brighton and Hove Albion v Ipswich Town | Predictions & Odds | KickOff",
+      "articleTitle": "Premier League predictions & Jones Knows' best bets: Liverpool vs Tottenham, Arsenal vs Manchester United and more! | Football News | Sky Sports",
       "reason": "Факт о результатах и форме команды, относящийся к выбранному исходу.",
-      "evidence": "Best Tip: Brighton to win We are predicting Brighton will claim victory after 90 minutes on Sunday in the win / draw / win market.",
-      "fact": "BTTS yes BTTS no BTTS yes BTTS no Won Draw Lost Won Draw Lost Won Draw Lost Won Draw Lost Won Draw Lost Won Draw Lost Won Draw Lost Over 0.5 Under 0.5 Over 1.5 Under 1.5 Over 2.5 Under 2.5 Over 3.5 Under 3.5 Over 4.5 Under 4.5 Over 5.5 Under 5.5 For 0-0 Agains"
+      "evidence": "SCORE PREDICTION: 3-0 | JONES KNOWS' BEST BET: Brighton to win to nil (6/5 with Sky Bet) Nottingham Forest vs Everton, Sunday 2pm, live on Sky Sports - PLAY SUPER 6!",
+      "fact": "At the other end of the defensive spectrum sit Brighton, whose seven clean sheets this season is a Premier League-leading return."
     },
     {
       "name": "All Football",
@@ -44,7 +44,7 @@
       "articleTitle": "Brighton vs Ipswich Town Prediction, Correct Score & Betting Tips | Premier League",
       "reason": "Факт о результатах и форме команды, относящийся к выбранному исходу.",
       "evidence": "Brighton vs Ipswich Town Prediction, Correct Score & Betting Tips | Premier League.",
-      "fact": "Brighton: 1.20 scored, 0.82 conceded per game (weighted, last 10) Ipswich Town: 0.86 scored, 2.13 conceded per game (weighted, last 10) Home boost 1.12 Expected goals: Brighton 1.91, Ipswich Town 0.84 Most likely scores: 2-0 (11.7%), 1-1 (11.3%), 1-0 (11.2%) E"
+      "fact": "Combined, they give Brighton a 76% chance of winning, the draw 16% and Ipswich Town 8%."
     }
   ]
 }
