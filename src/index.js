@@ -1315,7 +1315,27 @@ async function getPredictionMatchContext(league, selected) {
   }
 }
 
-async function footballOddsApiFixtures() {
+async function footballOddsApiFixtures(storage = null) {
+  // FootballOddsAPI demo permits one full snapshot per minute. Persist the
+  // successful snapshot in the poller's Durable Object storage so preview,
+  // scheduled retries and manual runs share the same request budget.
+  const cacheKey = "football-odds-api-prematch-snapshot";
+  const attemptKey = "football-odds-api-prematch-last-attempt";
+  const now = Date.now();
+  if (storage?.get) {
+    const cached = await storage.get(cacheKey);
+    if (cached?.fixtures?.length && Number.isFinite(cached.fetchedAt) && now - cached.fetchedAt < 55_000) {
+      return cached.fixtures;
+    }
+    const lastAttempt = Number(await storage.get(attemptKey));
+    if (Number.isFinite(lastAttempt) && now - lastAttempt < 60_000) {
+      if (cached?.fixtures?.length) return cached.fixtures;
+      throw new Error("FootballOddsAPI full snapshot cooldown active; retry after 60 seconds");
+    }
+    // Reserve the one-per-minute slot before the network request to prevent
+    // concurrent poller calls from exhausting the free API quota.
+    await storage.put(attemptKey, now);
+  }
   const response = await fetch("https://footballoddsapi.com/v1/odds?status=prematch", {
     headers: { "X-Api-Key": "demo", "Accept": "application/json" },
     signal: AbortSignal.timeout(20000)
@@ -1339,7 +1359,7 @@ async function footballOddsApiFixtures() {
     [/uefa\s+euro|european championship/i, "Чемпионат Европы"],
     [/uefa\s+nations league|^nations league(?:\s|$)/i, "Лига наций УЕФА"]
   ];
-  return (data.fixtures || []).flatMap(fixture => {
+  const mappedFixtures = (data.fixtures || []).flatMap(fixture => {
     if (fixture.status !== "prematch") return [];
     const leagueText = String(fixture.country || "") + " " + String(fixture.league || "");
     const league = ODDS_LEAGUE_ALIASES.find(def =>
@@ -1390,6 +1410,8 @@ async function footballOddsApiFixtures() {
       bookmakers, oddsProvider: "FootballOddsAPI"
     }];
   });
+  if (storage?.put) await storage.put(cacheKey, { fetchedAt: Date.now(), fixtures: mappedFixtures });
+  return mappedFixtures;
 }
 
 async function buildPredictionAnalysis(env, storage = null) {
@@ -1426,7 +1448,7 @@ async function buildPredictionAnalysis(env, storage = null) {
     console.warn("The Odds API unavailable; switching to free FootballOddsAPI demo:", primaryError);
     provider = "FootballOddsAPI demo (15-minute delay)";
     try {
-      const fixtures = await footballOddsApiFixtures();
+      const fixtures = await footballOddsApiFixtures(storage);
       freeOddsFixturesCache = fixtures;
       oddsResponses = ODDS_LEAGUE_ALIASES.map(league => ({
         league,
@@ -1520,7 +1542,7 @@ async function buildPredictionAnalysis(env, storage = null) {
   if (candidates.length < 3) {
     oddsSupplementDiagnostics.attempted = true;
     try {
-      const freeFixtures = freeOddsFixturesCache || await footballOddsApiFixtures();
+      const freeFixtures = freeOddsFixturesCache || await footballOddsApiFixtures(storage);
       freeOddsFixturesCache = freeFixtures;
       oddsSupplementDiagnostics.mappedFreeFixtures = freeFixtures.length;
       const existing = new Set(candidates.map(e =>
