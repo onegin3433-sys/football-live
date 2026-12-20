@@ -468,3 +468,5 @@ jobs:
 # Read-only fixture-context inspection before an explicitly requested manual forecast.
 
 # [forecast-diagnostic] inspect why today's automatic 13:00 forecast did not publish
+
+# [prediction-preview] run read-only diagnostics after country-aware free odds mapping
