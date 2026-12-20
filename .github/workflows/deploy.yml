@@ -131,7 +131,7 @@ jobs:
         if: contains(github.event.head_commit.message, '[publish-consensus-prediction]')
         run: |
           PAYLOAD=$(cat <<'JSON'
-          {"home":"Brighton & Hove Albion","away":"Ipswich Town","homeRu":"Брайтон","awayRu":"Ипсвич","odds":1.30,"oddsSourceUrl":"https://www.sportsgambler.com/betting-tips/football/brighton-vs-ipswich-prediction-lineups-odds-2026-12-20/","sources":[{"name":"SportsGambler","url":"https://www.sportsgambler.com/betting-tips/football/brighton-vs-ipswich-prediction-lineups-odds-2026-12-20/","pick":"Brighton"},{"name":"ToffeeWeb","url":"https://www.toffeeweb.com/int/brighton-hove-albion-vs-ipswich-town-predictions-picks-odds-20-12-2026/","pick":"Brighton"}]}
+          {"home":"Brighton & Hove Albion","away":"Ipswich Town","homeRu":"Брайтон","awayRu":"Ипсвич","odds":1.30,"oddsSourceUrl":"https://www.racingpost.com/sport/football-tips/premier-league/brighton-vs-ipswich-predictions-team-news-odds-betting-tips-bet-builder-aozFi6j0BBXt/","sources":[{"name":"The Stats Zone","url":"https://www.thestatszone.com/brighton-vs-ipswich-preview-team-news-prediction-251557","pick":"Brighton"},{"name":"Sports Mole","url":"https://www.sportsmole.co.uk/football/brighton-and-hove-albion/top-four-race/preview/brighton-vs-ipswich-prediction-team-news-lineups_611498.html","pick":"Brighton"}]}
           JSON
           )
           RESPONSE=$(curl --max-time 120 --fail-with-body --silent --show-error -X POST "$WORKER_URL/publish-consensus-prediction-replace-now" -H "Authorization: Bearer $ADMIN_KEY" -H "Content-Type: application/json" --data "$PAYLOAD") || { echo "$RESPONSE"; exit 1; }
@@ -477,3 +477,4 @@ jobs:
 # [publish-consensus-prediction] retry with accessible independent KickOff and All Football sources
 # [publish-consensus-prediction] replace noisy evidence with verified team form facts
 # [publish-consensus-prediction] replace invalid Sky Sports evidence with SportsGambler and ToffeeWeb
+# [publish-consensus-prediction] publish using two fixture-specific sources with concrete team form evidence
