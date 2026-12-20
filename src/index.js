@@ -73,6 +73,9 @@ function normalizeNewsKey(value) {
 function classifyNewsEvent(item, articleText = "") {
   const text = normalizeNewsKey(String(item && item.title || "") + " " + String(item && item.description || "") + " " + String(articleText || ""));
   const types = [
+    // A player's specific gesture or confrontation with supporters is one event
+    // across outlets, even when one report adds a quote or backstage details.
+    ["gesture", /изобразил(?:а)?\s+(?:плач|сл[её]зы)|имитир(?:овал|овала)\s+(?:плач|вытирани)|вытирани[ея]\s+сл[её]з|жест\s+(?:в\s+адрес|болельщик)|подразнил\s+болельщик|насмешливый\s+жест|mock(?:ed|ing)\s+(?:the\s+)?fans|wiping\s+(?:away\s+)?tears|crying\s+gesture/],
     ["injury", /травм|повредил|повредила|поврежден|поврежд[её]ни|выбыл из за|пропустит из за|операци|восстановлени|поврежденн|injur|injured|injury|sidelined|ruled out|surgery|recover|fitness concern/],
     ["transfer", /трансфер|перейдет|переходит|подписал контракт с|аренд|выкуп|transfer|signing|joins|deal agreed/],
     ["suspension", /дисквалификац|красн(?:ую|ой) карточк|отстранен|suspend|banned/],
