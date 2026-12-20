@@ -1828,8 +1828,8 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
       throw new Error("Source title is not specific to this exact fixture: " + article.domain);
     }
     const sentences = String(article.articleText || "")
-      .split(/\\n+/)
-      .flatMap(block => block.split(/(?<=[.!?])\\s+(?=[A-ZА-ЯЁ0-9«“])/))
+      .split(/\n+/)
+      .flatMap(block => block.split(/(?<=[.!?])\s+(?=[A-ZА-ЯЁ0-9«“])/))
       .map(cleanSentence).filter(sentence => sentence.length >= 45 && sentence.length <= 280 && !structuredNoise.test(sentence) && !probabilityNoise.test(sentence));
     const supportsPick = sentences.find(sentence =>
       !propNoise.test(sentence) &&
@@ -1838,8 +1838,10 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
     );
     if (!supportsPick) throw new Error("No explicit team-result recommendation (player props are not accepted) in " + article.domain);
 
+    const predictionNoise = /\b(?:predicts?|prediction|predicted|tips?|tipster|forecast|expects?|expected score|scoreline|likely to win|back(?:ing)?)\b|прогноз|предсказыва|ожидаемый счет|счет матча|точный счет/i;
     const relevantFacts = sentences.filter(sentence => {
-      if (propNoise.test(sentence) || probabilityNoise.test(sentence) || !teamPerformance.test(sentence)) return false;
+      // A predicted score or another outlet's tip is not a factual reason.
+      if (propNoise.test(sentence) || probabilityNoise.test(sentence) || predictionNoise.test(sentence) || /\b\d+\s*[-:]\s*\d+\b/.test(sentence) || !teamPerformance.test(sentence)) return false;
       const namesPickedTeam = predictionTextContainsTeam(sentence, pick);
       const opponent = predictionTextContainsTeam(pick, home) ? away : home;
       const namesOpponent = predictionTextContainsTeam(sentence, opponent);
@@ -1847,8 +1849,8 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
       if (normalize(sentence) === normalize(supportsPick)) return false;
       // Facts must support the chosen side: positive performance by the pick,
       // or a concrete negative result/form fact about its opponent.
-      const positive = /\b(?:won|wins|winning|victor(?:y|ies)|unbeaten|scored [2-9]|scored \d{2,}|clean sheets|points haul|league-leading|record number)\b|победил|выиграл|без поражен|забил [2-9]|забил \d{2,}|сухие матчи|лучший показатель/i;
-      const negative = /\\b(?:lost|losses|losing|defeat(?:ed)?|winless|not won|failed to win|without a win|no wins|struggl(?:e|ing)|shipped [2-9]|shipped \\d{2,}|conceded [2-9]|conceded \\d{2,}|failed to score)\\b|проиграл|поражен|без побед|не выигрыва|пропустил [2-9]|пропустил \\d{2,}|не забил/i;
+      const positive = /\b(?:won|wins|winning|victor(?:y|ies)|unbeaten|scored [2-9]|scored \d{2,}|clean sheets|points haul|league-leading|record number|conceded fewer|fewest goals conceded|most clean sheets|best defensive record)\b|победил|выиграл|без поражен|забил [2-9]|забил \d{2,}|сухие матчи|лучший показатель|меньше всех пропустил/i;
+      const negative = /\b(?:lost|losses|losing|defeat(?:ed)?|winless|not won|failed to win|without a win|no wins|struggl(?:e|ing)|shipped [2-9]|shipped \d{2,}|conceded [2-9]|conceded \d{2,}|failed to score)\b|проиграл|поражен|без побед|не выигрыва|пропустил [2-9]|пропустил \d{2,}|не забил/i;
       return namesPickedTeam ? positive.test(sentence) && !negative.test(sentence) : negative.test(sentence);
     });
     if (!relevantFacts.length) throw new Error("No relevant team-performance fact supporting or challenging the selected matchup in " + article.domain);
@@ -1876,17 +1878,17 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
   const sourceFacts = uniqueFacts.slice(0, 2);
   const translation = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
     messages: [
-      { role: "system", content: "Переведи факты спортивной аналитики на естественный русский язык. Не пересказывай и не усиливай вывод. Сохрани все числа, даты, команды и смысл. Не добавляй причинно-следственных связей, которых нет в оригинале. Верни корректный JSON-объект с единственным полем facts — массивом из двух переведённых строк." },
+      { role: "system", content: "Переведи два футбольных статистических факта на естественный, краткий русский язык. Каждый факт — одно законченное предложение. Сохрани все числа и смысл. Не добавляй выводов и причинно-следственных связей. Не вставляй английские слова, название сайта, фразы вроде predicts/prediction/tips, прогнозируемый счёт или рекламный текст. Верни только корректный JSON с единственным полем facts — массивом ровно из двух строк." },
       { role: "user", content: JSON.stringify({ facts: sourceFacts }) }
     ],
     temperature: 0, max_tokens: 350, response_format: { type: "json_object" }
   });
   const translated = parsePredictionModelOutput(translation);
   const russianFacts = Array.isArray(translated.facts) ? translated.facts.map(value => String(value || "").trim()) : [];
-  if (russianFacts.length !== sourceFacts.length || russianFacts.some(value => !value || /\b(?:the|last|recent|form|standings|match|preview|wins?|draws?|losses|defeats|points|goals?)\b/i.test(value))) {
+  if (russianFacts.length !== sourceFacts.length || russianFacts.some(value => !value || /\b(?:the|last|recent|form|standings|match|preview|wins?|draws?|losses|defeats|points|goals?|predicts?|prediction|tips?|forecast|scoreline|whispers|stats zone)\b/i.test(value) || /\b\d+\s*[-:]\s*\d+\b/.test(value))) {
     throw new Error("Could not produce a complete Russian translation of the source evidence");
   }
-  const explanation = "Почему этот исход: " + articles.map((article, index) => article.name + ": " + russianFacts[index].replace(/[.!?]+$/, "")).join("; ");
+  const explanation = "Почему этот исход: " + articles.map((article, index) => article.name + " — " + russianFacts[index].replace(/[.!?]+$/, "")).join(". ") + ".";
   return {
     explanation,
     caveat: "Форма и статистика не гарантируют результат; состав и ход матча могут изменить расклад.",
