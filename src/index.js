@@ -1850,15 +1850,17 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
       // Facts must support the chosen side: positive performance by the pick,
       // or a concrete negative result/form fact about its opponent.
       const positive = /\b(?:won|wins|winning|victor(?:y|ies)|unbeaten|scored [2-9]|scored \d{2,}|clean sheets|points haul|league-leading|record number|conceded fewer|fewest goals conceded|most clean sheets|best defensive record)\b|победил|выиграл|без поражен|забил [2-9]|забил \d{2,}|сухие матчи|лучший показатель|меньше всех пропустил/i;
-      const negative = /\b(?:lost|losses|losing|defeat(?:ed)?|winless|not won|failed to win|without a win|no wins|struggl(?:e|ing)|shipped [2-9]|shipped \d{2,}|conceded [2-9]|conceded \d{2,}|failed to score)\b|проиграл|поражен|без побед|не выигрыва|пропустил [2-9]|пропустил \d{2,}|не забил/i;
+      const negative = /\b(?:lost|losses|losing|defeat(?:ed)?|winless|not won|failed to win|without a win|no wins|struggl(?:e|ing)|shipped [2-9]|shipped \d{2,}|conceded [2-9]|conceded \d{2,}|failed to score|yet to keep a clean sheet|without a clean sheet|no clean sheets|failed to keep a clean sheet|won just one|just one win|only one win|one win in (?:their|the) last)\b|проиграл|поражен|без побед|не выигрыва|пропустил [2-9]|пропустил \d{2,}|не забил|не сохранил ни одного сухого матча|ни одного сухого матча|лишь одну победу|только одну победу/i;
       return namesPickedTeam ? positive.test(sentence) && !negative.test(sentence) : negative.test(sentence);
     });
     if (!relevantFacts.length) throw new Error("No relevant team-performance fact supporting or challenging the selected matchup in " + article.domain);
     const fact = relevantFacts.sort((a,b) => {
       const score = sentence => {
         let value = /\d/.test(sentence) ? 4 : 0;
-        if (predictionTextContainsTeam(sentence, pick)) value += 4;
-        if (predictionTextContainsTeam(sentence, predictionTextContainsTeam(pick, home) ? away : home)) value += 2;
+        const namesPicked = predictionTextContainsTeam(sentence, pick);
+        const namesOpponent = predictionTextContainsTeam(sentence, predictionTextContainsTeam(pick, home) ? away : home);
+        if (namesPicked && positive.test(sentence)) value += 3;
+        if (namesOpponent && negative.test(sentence)) value += 8;
         if (propNoise.test(sentence)) value -= 100;
         if (sentence.length < 240) value += 1;
         return value;
