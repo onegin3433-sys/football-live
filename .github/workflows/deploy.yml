@@ -131,7 +131,7 @@ jobs:
         if: contains(github.event.head_commit.message, '[publish-consensus-prediction]')
         run: |
           PAYLOAD=$(cat <<'JSON'
-          {"home":"Brighton & Hove Albion","away":"Ipswich Town","homeRu":"Брайтон","awayRu":"Ипсвич","odds":1.30,"oddsSourceUrl":"https://www.kickoff.co.uk/english-premier-league-predictions-stats-odds/brighton-vs-ipswich/","sources":[{"name":"KickOff","url":"https://www.kickoff.co.uk/english-premier-league-predictions-stats-odds/brighton-vs-ipswich/","pick":"Brighton"},{"name":"All Football","url":"https://m.dongqiudi.com/en/prediction/54483769","pick":"Brighton"}]}
+          {"home":"Brighton & Hove Albion","away":"Ipswich Town","homeRu":"Брайтон","awayRu":"Ипсвич","odds":1.28,"oddsSourceUrl":"https://m.dongqiudi.com/en/prediction/54483769","sources":[{"name":"Sky Sports","url":"https://www.skysports.com/football/news/13624095/premier-league-predictions-and-jones-knows-best-bets-liverpool-vs-tottenham-arsenal-vs-manchester-united-and-more","pick":"Brighton"},{"name":"All Football","url":"https://m.dongqiudi.com/en/prediction/54483769","pick":"Brighton"}]}
           JSON
           )
           RESPONSE=$(curl --max-time 120 --fail-with-body --silent --show-error -X POST "$WORKER_URL/publish-consensus-prediction-replace-now" -H "Authorization: Bearer $ADMIN_KEY" -H "Content-Type: application/json" --data "$PAYLOAD") || { echo "$RESPONSE"; exit 1; }
