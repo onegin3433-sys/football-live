@@ -70,18 +70,31 @@ if (action === "subscribe") {
 } else {
   throw new Error("Unsupported MAX action: " + action);
 }
-const response = await fetch("https://platform-api2.max.ru" + path, {
-  method: "POST",
-  headers: { "Authorization": token, "content-type": "application/json" },
-  body: JSON.stringify(body),
-  signal: AbortSignal.timeout(25000)
-});
-const raw = await response.text();
-let result;
-try { result = JSON.parse(raw); } catch { result = { raw: raw.slice(0, 1000) }; }
-if (!response.ok || result.success === false) {
-  console.error("MAX API request failed", response.status, JSON.stringify(result));
-  process.exit(1);
+// Retry explicit transient MAX server/rate-limit responses. Do not retry
+// network timeouts after POST: the platform may have accepted the message,
+ // and a blind retry could create a duplicate in the channel.
+let response;
+let raw = "";
+let result = {};
+for (let attempt = 1; attempt <= 4; attempt++) {
+  response = await fetch("https://platform-api2.max.ru" + path, {
+    method: "POST",
+    headers: { "Authorization": token, "content-type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(25000)
+  });
+  raw = await response.text();
+  try { result = JSON.parse(raw); } catch { result = { raw: raw.slice(0, 1000) }; }
+  if (response.ok && result.success !== false) break;
+  const retryable = response.status === 429 || response.status >= 500;
+  if (!retryable || attempt === 4) {
+    console.error("MAX API request failed", response.status, JSON.stringify(result));
+    process.exit(1);
+  }
+  const retryAfter = Number(response.headers.get("retry-after") || 0);
+  const waitMs = retryAfter > 0 ? Math.min(30000, retryAfter * 1000) : attempt * 5000;
+  console.warn("MAX temporary API failure; retrying", JSON.stringify({ status: response.status, attempt, waitMs }));
+  await new Promise(resolve => setTimeout(resolve, waitMs));
 }
 console.log("MAX API request accepted", JSON.stringify({ action, status: response.status, result }));
 if (action === "send_message" && payload.pin_post === true) {
