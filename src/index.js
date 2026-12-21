@@ -1915,16 +1915,31 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
   }
   if (uniqueFacts.length < 2) throw new Error("The sources did not provide two distinct team-performance facts; forecast rejected");
   const sourceFacts = uniqueFacts.slice(0, 2);
-  // Translate verified facts with a free endpoint instead of Workers AI neurons.
-  // If translation fails, skip the forecast rather than publish English text.
+  // Prefer the free endpoint, but fall back to the already-bound Workers AI service
+  // so a translation-provider rate limit cannot block an otherwise verified forecast.
   const russianFacts = await Promise.all(sourceFacts.map(async fact => {
-    const url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ru&dt=t&q=" + encodeURIComponent(fact);
-    const response = await fetch(url, { headers: { "accept": "application/json" }, signal: AbortSignal.timeout(10000) });
-    if (!response.ok) throw new Error("Free translation endpoint returned HTTP " + response.status);
-    const data = await response.json();
-    const translated = Array.isArray(data?.[0]) ? data[0].map(part => String(part?.[0] || "")).join("").trim() : "";
-    if (!translated || !/[А-Яа-яЁё]/.test(translated)) throw new Error("Could not translate source evidence into Russian");
-    return translated;
+    try {
+      const url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ru&dt=t&q=" + encodeURIComponent(fact);
+      const response = await fetch(url, { headers: { "accept": "application/json" }, signal: AbortSignal.timeout(8000) });
+      if (!response.ok) throw new Error("translation endpoint HTTP " + response.status);
+      const data = await response.json();
+      const translated = Array.isArray(data?.[0]) ? data[0].map(part => String(part?.[0] || "")).join("").trim() : "";
+      if (translated && /[А-Яа-яЁё]/.test(translated)) return translated;
+    } catch (error) {
+      console.warn("Free translation endpoint unavailable; using Workers AI fallback:", error.message);
+    }
+    if (env?.AI?.run) {
+      const result = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
+        messages: [
+          { role: "system", content: "Переведи футбольный статистический факт на естественный русский язык. Сохрани все числа, названия команд и смысл без добавления новых сведений. Верни только перевод." },
+          { role: "user", content: fact }
+        ],
+        max_tokens: 180
+      });
+      const translated = String(result?.response || "").trim();
+      if (translated && /[А-Яа-яЁё]/.test(translated)) return translated;
+    }
+    throw new Error("Could not translate source evidence into Russian using available providers");
   }));
   if (russianFacts.length !== sourceFacts.length || russianFacts.some(value => !value || /\b(?:the|last|recent|form|standings|match|preview|wins?|draws?|losses|defeats|points|goals?|predicts?|prediction|tips?|forecast|scoreline|whispers|stats zone)\b/i.test(value) || /\b\d+\s*[-:]\s*\d+\b/.test(value))) {
     throw new Error("Could not produce a complete Russian translation of the source evidence");
