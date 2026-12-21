@@ -111,10 +111,9 @@ if (action === "send_message" && payload.pin_post === true) {
   if (!currentPinResponse.ok) throw new Error("MAX could not read current pinned post: HTTP " + currentPinResponse.status + " " + currentPinRaw.slice(0, 400));
   const currentPinMessageId = currentPinData.message?.body?.mid || currentPinData.message?.mid || currentPinData.message_id || currentPinData.mid;
   if (currentPinMessageId) {
-    const unpinned = await fetch("https://platform-api2.max.ru/chats/" + chatId, {
-      method: "PATCH",
-      headers: { "Authorization": token, "content-type": "application/json" },
-      body: JSON.stringify({ pin: null, notify: false }),
+    const unpinned = await fetch("https://platform-api2.max.ru/chats/" + chatId + "/pin", {
+      method: "DELETE",
+      headers: { "Authorization": token },
       signal: AbortSignal.timeout(20000)
     });
     const unpinnedRaw = await unpinned.text();
