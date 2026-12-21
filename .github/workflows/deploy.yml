@@ -131,7 +131,7 @@ jobs:
         if: contains(github.event.head_commit.message, '[publish-consensus-prediction]')
         run: |
           PAYLOAD=$(cat <<'JSON'
-          {"home":"Athletic Club","away":"Real Betis","homeRu":"Атлетик","awayRu":"Бетис","odds":1.90,"oddsSourceUrl":"https://www.safedraws.com/blog/athletic-club-vs-real-betis-prediction-21-december-2026","sources":[{"name":"Squawka","url":"https://www.squawka.com/en/news/previews/athletic-club-vs-real-betis-predictions-tonight-21-12-2026/","pick":"Athletic Club"},{"name":"SafeDraws","url":"https://www.safedraws.com/blog/athletic-club-vs-real-betis-prediction-21-december-2026","pick":"Athletic Club"}]}
+          {"home":"Athletic Club","away":"Real Betis","homeRu":"Атлетик","awayRu":"Бетис","odds":1.98,"oddsSourceUrl":"https://www.toffeeweb.com/int/athletic-club-vs-real-betis-predictions-picks-odds-21-12-2026/","sources":[{"name":"Squawka","url":"https://www.squawka.com/en/news/previews/athletic-club-vs-real-betis-predictions-betting-tips-21-12-26/","pick":"Athletic Club"},{"name":"ToffeeWeb","url":"https://www.toffeeweb.com/int/athletic-club-vs-real-betis-predictions-picks-odds-21-12-2026/","pick":"Athletic Club"}]}
           JSON
           )
           RESPONSE=$(curl --max-time 120 --fail-with-body --silent --show-error -X POST "$WORKER_URL/publish-consensus-prediction-replace-now" -H "Authorization: Bearer $ADMIN_KEY" -H "Content-Type: application/json" --data "$PAYLOAD") || { echo "$RESPONSE"; exit 1; }
