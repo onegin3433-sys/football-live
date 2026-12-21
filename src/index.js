@@ -4058,8 +4058,12 @@ export default {
         const ctxResponse=await poller.fetch("https://poller/prediction-context");
         const ctx=await ctxResponse.json();
         const storage={get:async key=>key==="daily-schedule-date"?ctx.scheduleDate:key==="daily-schedule-fixtures"?ctx.scheduledFixtures:null};
-        const analysis=await buildConsensusPredictionAnalysis(env,storage,body);
-        const poster=await buildPredictionPoster(analysis,"t.me/ProFbNews");
+        let analysis;
+        try { analysis=await buildConsensusPredictionAnalysis(env,storage,body); }
+        catch(error) { throw new Error("forecast-analysis: "+error.message); }
+        let poster;
+        try { poster=await buildPredictionPoster(analysis,"t.me/ProFbNews"); }
+        catch(error) { throw new Error("forecast-poster: "+error.message); }
         const caption=await buildConsensusPredictionCaption(analysis,env);
         const messageId=replacingMessageId
           ? await telegramEditPhotoBytes(env,replacingMessageId,poster,caption)
