@@ -4085,7 +4085,7 @@ export default {
           : await telegramPhotoBytes(env,poster,caption,false);
         await recordPrediction(env,dayKey,analysis,messageId);
         let maxResult={queued:false,reason:"MAX mirror not attempted"};
-        try { const maxPoster=await buildPredictionPoster(analysis,"max.ru/channel_PFN"); maxResult=await publishMaxPosterBytes(env,maxPoster,caption.replace("https://t.me/ProFbNews","https://max.ru/channel_PFN"),false); } catch(error) { console.error("MAX consensus forecast mirror failed",error.message); maxResult={queued:false,error:error.message}; }
+        try { const maxPoster=await buildPredictionPoster(analysis,"max.ru/channel_PFN"); maxResult=await publishMaxPosterBytes(env,maxPoster,caption.replace("https://t.me/ProFbNews","https://max.ru/channel_PFN"),false,false); } catch(error) { console.error("MAX consensus forecast mirror failed",error.message); maxResult={queued:false,error:error.message}; }
         return json({ok:true,published:true,replaced:!!replacingMessageId,messageId,max:maxResult,selectedMatch:analysis.selectedMatch,prediction:analysis.prediction,sources:analysis.consensusSources});
       } catch(error) {
         console.error("Consensus forecast publication failed safely",error);
@@ -4118,7 +4118,7 @@ export default {
         const messageId = await telegramPhotoBytes(env, posterBytes, caption, false);
         await recordPrediction(env,dayKey,analysis,messageId);
         let maxResult = { queued: false, reason: "MAX mirror not attempted" };
-        try { const maxPosterBytes=await buildPredictionPoster(analysis,"max.ru/channel_PFN"); maxResult = await publishMaxPosterBytes(env, maxPosterBytes, caption, false); }
+        try { const maxPosterBytes=await buildPredictionPoster(analysis,"max.ru/channel_PFN"); maxResult = await publishMaxPosterBytes(env, maxPosterBytes, caption, false, false); }
         catch (error) { console.error("MAX prediction poster mirror failed", error.message); maxResult = { queued: false, error: error.message }; }
         return json({ ok: true, published: true, messageId, max: maxResult, selectedMatch: analysis.selectedMatch, prediction: analysis.prediction });
       } catch (error) {
