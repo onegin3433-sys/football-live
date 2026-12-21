@@ -1871,6 +1871,8 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
     if (!supportsPick) throw new Error("No explicit team-result recommendation (player props are not accepted) in " + article.domain);
 
     const predictionNoise = /\b(?:predicts?|prediction|predicted|tips?|tipster|forecast|expects?|expected score|scoreline|likely to win|back(?:ing)?)\b|прогноз|предсказыва|ожидаемый счет|счет матча|точный счет/i;
+      const positive = /\b(?:won|wins|winning|victor(?:y|ies)|unbeaten|scored [2-9]|scored \d{2,}|clean sheets|points haul|league-leading|record number|conceded fewer|fewest goals conceded|most clean sheets|best defensive record)\b|победил|выиграл|без поражен|забил [2-9]|забил \d{2,}|сухие матчи|лучший показатель|меньше всех пропустил/i;
+      const negative = /\b(?:lost|losses|losing|defeat(?:ed)?|winless|not won|failed to win|without a win|no wins|struggl(?:e|ing)|shipped [2-9]|shipped \d{2,}|conceded [2-9]|conceded \d{2,}|failed to score|yet to keep a clean sheet|without a clean sheet|no clean sheets|failed to keep a clean sheet|won just one|just one win|only one win|one win in (?:their|the) last)\b|проиграл|поражен|без побед|не выигрыва|пропустил [2-9]|пропустил \d{2,}|не забил|не сохранил ни одного сухого матча|ни одного сухого матча|лишь одну победу|только одну победу/i;
     const relevantFacts = candidateSentences.filter(sentence => {
       // A predicted score or another outlet's tip is not a factual reason.
       if (propNoise.test(sentence) || probabilityNoise.test(sentence) || predictionNoise.test(sentence) || /\b\d+\s*[-:]\s*\d+\b/.test(sentence) || !teamPerformance.test(sentence)) return false;
@@ -1881,8 +1883,6 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
       if (normalize(sentence) === normalize(supportsPick)) return false;
       // Facts must support the chosen side: positive performance by the pick,
       // or a concrete negative result/form fact about its opponent.
-      const positive = /\b(?:won|wins|winning|victor(?:y|ies)|unbeaten|scored [2-9]|scored \d{2,}|clean sheets|points haul|league-leading|record number|conceded fewer|fewest goals conceded|most clean sheets|best defensive record)\b|победил|выиграл|без поражен|забил [2-9]|забил \d{2,}|сухие матчи|лучший показатель|меньше всех пропустил/i;
-      const negative = /\b(?:lost|losses|losing|defeat(?:ed)?|winless|not won|failed to win|without a win|no wins|struggl(?:e|ing)|shipped [2-9]|shipped \d{2,}|conceded [2-9]|conceded \d{2,}|failed to score|yet to keep a clean sheet|without a clean sheet|no clean sheets|failed to keep a clean sheet|won just one|just one win|only one win|one win in (?:their|the) last)\b|проиграл|поражен|без побед|не выигрыва|пропустил [2-9]|пропустил \d{2,}|не забил|не сохранил ни одного сухого матча|ни одного сухого матча|лишь одну победу|только одну победу/i;
       return namesPickedTeam ? positive.test(sentence) && !negative.test(sentence) : negative.test(sentence);
     });
     if (!relevantFacts.length) throw new Error("No relevant team-performance fact supporting or challenging the selected matchup in " + article.domain);
