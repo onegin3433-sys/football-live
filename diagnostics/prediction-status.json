@@ -1,6 +1,6 @@
 {
-  "predictionDay": "20261219",
-  "lastAttemptAt": 1797762766927,
+  "predictionDay": "20261220",
+  "lastAttemptAt": 1797847825730,
   "lastResult": {
     "published": false,
     "reason": "free_odds_unavailable_or_no_defensible_pick",
@@ -8,515 +8,42 @@
     "diagnostics": {
       "available": false,
       "reason": "no_defensible_pick_after_all_scheduled_candidates",
-      "candidatesChecked": 11,
+      "candidatesChecked": 1,
       "rejectedCandidates": [
         {
-          "home": "Sunderland",
-          "away": "Crystal Palace",
-          "reason": "recent_form_does_not_support_selected_total",
-          "rejectedPick": {
-            "market": "totals",
-            "outcome": "Over",
-            "point": 2.5
-          },
-          "historicalSupport": {
-            "homeRate": 0.4,
-            "awayRate": 1,
-            "combinedRate": 0.7,
-            "combinedAverage": 3.2
-          }
-        },
-        {
-          "home": "Arsenal",
-          "away": "Man Utd",
-          "reason": "recent_form_does_not_support_selected_total",
-          "rejectedPick": {
-            "market": "totals",
-            "outcome": "Over",
-            "point": 2.5
-          },
-          "historicalSupport": {
-            "homeRate": 0.6,
-            "awayRate": 1,
-            "combinedRate": 0.8,
-            "combinedAverage": 3.5
-          }
-        },
-        {
-          "home": "Rayo Vallecano",
-          "away": "Malaga",
-          "reason": "recent_form_does_not_support_selected_total",
-          "rejectedPick": {
-            "market": "totals",
-            "outcome": "Over",
-            "point": 2.5
-          },
-          "historicalSupport": {
-            "homeRate": 0.4,
-            "awayRate": 0.8,
-            "combinedRate": 0.6,
-            "combinedAverage": 3.6
-          }
-        },
-        {
-          "home": "Celta Vigo",
-          "away": "Atletico Madrid",
-          "reason": "recent_form_does_not_support_selected_total",
-          "rejectedPick": {
-            "market": "totals",
-            "outcome": "Over",
-            "point": 2.5
-          },
-          "historicalSupport": {
-            "homeRate": 0.6,
-            "awayRate": 1,
-            "combinedRate": 0.8,
-            "combinedAverage": 3.9
-          }
-        },
-        {
-          "home": "Getafe",
-          "away": "Levante",
-          "reason": "recent_results_do_not_support_selected_match_outcome",
-          "rejectedPick": {
-            "market": "h2h",
-            "outcome": "Levante",
-            "point": null
-          },
-          "historicalSupport": {
-            "empirical": 0.4
-          }
-        },
-        {
-          "home": "Fiorentina",
-          "away": "Bologna",
-          "reason": "recent_form_does_not_support_selected_total",
-          "rejectedPick": {
-            "market": "totals",
-            "outcome": "Over",
-            "point": 3.5
-          },
-          "historicalSupport": {
-            "homeRate": 0.4,
-            "awayRate": 0,
-            "combinedRate": 0.2,
-            "combinedAverage": 2.2
-          }
-        },
-        {
-          "home": "Torino",
-          "away": "Cagliari",
-          "reason": "recent_form_does_not_support_selected_total",
-          "rejectedPick": {
-            "market": "totals",
-            "outcome": "Over",
-            "point": 2.5
-          },
-          "historicalSupport": {
-            "homeRate": 0.6,
-            "awayRate": 0.2,
-            "combinedRate": 0.4,
-            "combinedAverage": 2.4
-          }
-        },
-        {
-          "home": "Venezia",
-          "away": "Monza",
-          "reason": "recent_form_does_not_support_selected_total",
-          "rejectedPick": {
-            "market": "totals",
-            "outcome": "Over",
-            "point": 2.5
-          },
-          "historicalSupport": {
-            "homeRate": 0.6,
-            "awayRate": 0.6,
-            "combinedRate": 0.6,
-            "combinedAverage": 2.3
-          }
-        },
-        {
-          "home": "SC Freiburg",
-          "away": "VfB Stuttgart",
-          "reason": "recent_form_does_not_support_selected_total",
-          "rejectedPick": {
-            "market": "totals",
-            "outcome": "Over",
-            "point": 2.5
-          },
-          "historicalSupport": {
-            "homeRate": 0.4,
-            "awayRate": 0.6,
-            "combinedRate": 0.5,
-            "combinedAverage": 2.9
-          }
-        },
-        {
-          "home": "Genoa",
-          "away": "Udinese",
-          "reason": "recent_form_does_not_support_selected_total",
-          "rejectedPick": {
-            "market": "totals",
-            "outcome": "Over",
-            "point": 2.5
-          },
-          "historicalSupport": {
-            "homeRate": 0.8,
-            "awayRate": 0.6,
-            "combinedRate": 0.7,
-            "combinedAverage": 3.1
-          }
-        },
-        {
-          "home": "Atalanta",
-          "away": "Napoli",
-          "reason": "recent_results_do_not_support_selected_match_outcome",
-          "rejectedPick": {
-            "market": "h2h",
-            "outcome": "Draw",
-            "point": null
-          },
-          "historicalSupport": {
-            "empirical": 0.5
-          }
+          "home": "Chelsea",
+          "away": "Aston Villa",
+          "reason": "market_analysis_failed",
+          "error": "4006: you have used up your daily free allocation of 10,000 neurons, please upgrade to Cloudflare's Workers Paid plan if you would like to continue usage."
         }
       ],
       "diagnostics": {
         "oddsSupplement": {
-          "attempted": false,
-          "mappedFreeFixtures": 0,
+          "attempted": true,
+          "mappedFreeFixtures": 134,
           "scheduledMatchesWithFreeOdds": 0,
           "addedCandidates": 0,
           "error": null
         },
         "primaryOddsProvider": "FootballOddsAPI demo (15-minute delay)",
-        "savedScheduleMatches": 17,
+        "savedScheduleMatches": 2,
         "scheduledFixtureSample": [
           {
-            "leagueId": "ita.1",
-            "league": "Италия · Серия А",
-            "home": "Fiorentina",
-            "away": "Bologna",
-            "kickoff": "2026-12-20T11:30:00.000Z"
-          },
-          {
-            "leagueId": "esp.1",
-            "league": "Испания · Ла Лига",
-            "home": "Rayo Vallecano",
-            "away": "Málaga",
-            "kickoff": "2026-12-20T13:00:00.000Z"
-          },
-          {
             "leagueId": "eng.1",
             "league": "Англия · Премьер-лига",
-            "home": "Brighton & Hove Albion",
-            "away": "Ipswich Town",
-            "kickoff": "2026-12-20T14:00:00.000Z"
-          },
-          {
-            "leagueId": "eng.1",
-            "league": "Англия · Премьер-лига",
-            "home": "Nottingham Forest",
-            "away": "Everton",
-            "kickoff": "2026-12-20T14:00:00.000Z"
-          },
-          {
-            "leagueId": "eng.1",
-            "league": "Англия · Премьер-лига",
-            "home": "Sunderland",
-            "away": "Crystal Palace",
-            "kickoff": "2026-12-20T14:00:00.000Z"
-          },
-          {
-            "leagueId": "ita.1",
-            "league": "Италия · Серия А",
-            "home": "Torino",
-            "away": "Cagliari",
-            "kickoff": "2026-12-20T14:00:00.000Z"
-          },
-          {
-            "leagueId": "ita.1",
-            "league": "Италия · Серия А",
-            "home": "Venezia",
-            "away": "Monza",
-            "kickoff": "2026-12-20T14:00:00.000Z"
-          },
-          {
-            "leagueId": "ger.1",
-            "league": "Германия · Бундеслига",
-            "home": "SC Freiburg",
-            "away": "VfB Stuttgart",
-            "kickoff": "2026-12-20T14:30:00.000Z"
+            "home": "Chelsea",
+            "away": "Aston Villa",
+            "kickoff": "2026-12-21T20:00:00.000Z"
           },
           {
             "leagueId": "esp.1",
             "league": "Испания · Ла Лига",
-            "home": "Celta Vigo",
-            "away": "Atlético Madrid",
-            "kickoff": "2026-12-20T15:15:00.000Z"
-          },
-          {
-            "leagueId": "eng.1",
-            "league": "Англия · Премьер-лига",
-            "home": "Arsenal",
-            "away": "Manchester United",
-            "kickoff": "2026-12-20T16:30:00.000Z"
-          },
-          {
-            "leagueId": "ger.1",
-            "league": "Германия · Бундеслига",
-            "home": "1. FC Union Berlin",
-            "away": "TSG Hoffenheim",
-            "kickoff": "2026-12-20T16:30:00.000Z"
-          },
-          {
-            "leagueId": "ita.1",
-            "league": "Италия · Серия А",
-            "home": "Genoa",
-            "away": "Udinese",
-            "kickoff": "2026-12-20T17:00:00.000Z"
-          },
-          {
-            "leagueId": "esp.1",
-            "league": "Испания · Ла Лига",
-            "home": "Alavés",
-            "away": "Elche",
-            "kickoff": "2026-12-20T17:30:00.000Z"
-          },
-          {
-            "leagueId": "esp.1",
-            "league": "Испания · Ла Лига",
-            "home": "Getafe",
-            "away": "Levante",
-            "kickoff": "2026-12-20T17:30:00.000Z"
-          },
-          {
-            "leagueId": "ger.1",
-            "league": "Германия · Бундеслига",
-            "home": "Schalke 04",
-            "away": "Borussia Mönchengladbach",
-            "kickoff": "2026-12-20T18:30:00.000Z"
-          },
-          {
-            "leagueId": "ita.1",
-            "league": "Италия · Серия А",
-            "home": "Atalanta",
-            "away": "Napoli",
-            "kickoff": "2026-12-20T19:45:00.000Z"
-          },
-          {
-            "leagueId": "esp.1",
-            "league": "Испания · Ла Лига",
-            "home": "Deportivo",
-            "away": "Real Madrid",
-            "kickoff": "2026-12-20T20:00:00.000Z"
+            "home": "Athletic Club",
+            "away": "Real Betis",
+            "kickoff": "2026-12-21T20:00:00.000Z"
           }
         ],
         "freeFixtureSample": [
-          {
-            "league": "Ла Лига",
-            "home": "Teruel",
-            "away": "FC Cartagena",
-            "kickoff": "2026-12-20T11:00:00.000Z"
-          },
-          {
-            "league": "Ла Лига",
-            "home": "Racing Ferrol",
-            "away": "Zamora CF",
-            "kickoff": "2026-12-20T11:00:00.000Z"
-          },
-          {
-            "league": "АПЛ",
-            "home": "Zira IK",
-            "away": "PFK Turan Tovuz",
-            "kickoff": "2026-12-20T11:00:00.000Z"
-          },
-          {
-            "league": "Серия А",
-            "home": "Fiorentina",
-            "away": "Bologna",
-            "kickoff": "2026-12-20T11:30:00.000Z"
-          },
-          {
-            "league": "Бундеслига",
-            "home": "Darmstadt",
-            "away": "Greuther Furth",
-            "kickoff": "2026-12-20T12:30:00.000Z"
-          },
-          {
-            "league": "Бундеслига",
-            "home": "Hannover 96",
-            "away": "Kaiserslautern",
-            "kickoff": "2026-12-20T12:30:00.000Z"
-          },
-          {
-            "league": "Бундеслига",
-            "home": "Heidenheim",
-            "away": "Eintracht Braunschweig",
-            "kickoff": "2026-12-20T12:30:00.000Z"
-          },
-          {
-            "league": "Ла Лига",
-            "home": "Rayo Vallecano",
-            "away": "Malaga",
-            "kickoff": "2026-12-20T13:00:00.000Z"
-          },
-          {
-            "league": "АПЛ",
-            "home": "Neftchi Baku",
-            "away": "FK Gabala",
-            "kickoff": "2026-12-20T13:15:00.000Z"
-          },
-          {
-            "league": "АПЛ",
-            "home": "Nottm Forest",
-            "away": "Everton",
-            "kickoff": "2026-12-20T14:00:00.000Z"
-          },
-          {
-            "league": "АПЛ",
-            "home": "Brighton",
-            "away": "Ipswich",
-            "kickoff": "2026-12-20T14:00:00.000Z"
-          },
-          {
-            "league": "Серия А",
-            "home": "Torino",
-            "away": "Cagliari",
-            "kickoff": "2026-12-20T14:00:00.000Z"
-          },
-          {
-            "league": "Серия А",
-            "home": "Venezia",
-            "away": "Monza",
-            "kickoff": "2026-12-20T14:00:00.000Z"
-          },
-          {
-            "league": "АПЛ",
-            "home": "Sunderland",
-            "away": "Crystal Palace",
-            "kickoff": "2026-12-20T14:00:00.000Z"
-          },
-          {
-            "league": "Бундеслига",
-            "home": "SC Freiburg",
-            "away": "VfB Stuttgart",
-            "kickoff": "2026-12-20T14:30:00.000Z"
-          },
-          {
-            "league": "Ла Лига",
-            "home": "Huesca",
-            "away": "Real Madrid B",
-            "kickoff": "2026-12-20T15:00:00.000Z"
-          },
-          {
-            "league": "Ла Лига",
-            "home": "Antequera",
-            "away": "Aguilas",
-            "kickoff": "2026-12-20T15:00:00.000Z"
-          },
-          {
-            "league": "Ла Лига",
-            "home": "Arenas Club de Getxo",
-            "away": "Unionistas de Salamanca CF",
-            "kickoff": "2026-12-20T15:00:00.000Z"
-          },
-          {
-            "league": "Ла Лига",
-            "home": "Celta Vigo",
-            "away": "Atletico Madrid",
-            "kickoff": "2026-12-20T15:15:00.000Z"
-          },
-          {
-            "league": "АПЛ",
-            "home": "Arsenal",
-            "away": "Man Utd",
-            "kickoff": "2026-12-20T16:30:00.000Z"
-          },
-          {
-            "league": "Бундеслига",
-            "home": "Union Berlin",
-            "away": "TSG Hoffenheim",
-            "kickoff": "2026-12-20T16:30:00.000Z"
-          },
-          {
-            "league": "Серия А",
-            "home": "Genoa",
-            "away": "Udinese",
-            "kickoff": "2026-12-20T17:00:00.000Z"
-          },
-          {
-            "league": "Ла Лига",
-            "home": "CE Europa",
-            "away": "Gimnastic",
-            "kickoff": "2026-12-20T17:00:00.000Z"
-          },
-          {
-            "league": "Ла Лига",
-            "home": "Merida",
-            "away": "CD Extremadura",
-            "kickoff": "2026-12-20T17:15:00.000Z"
-          },
-          {
-            "league": "Ла Лига",
-            "home": "Pontevedra",
-            "away": "Mirandes",
-            "kickoff": "2026-12-20T17:15:00.000Z"
-          },
-          {
-            "league": "Ла Лига",
-            "home": "Getafe",
-            "away": "Levante",
-            "kickoff": "2026-12-20T17:30:00.000Z"
-          },
-          {
-            "league": "Ла Лига",
-            "home": "CD Alaves",
-            "away": "Elche",
-            "kickoff": "2026-12-20T17:30:00.000Z"
-          },
-          {
-            "league": "АПЛ",
-            "home": "Hapoel Beer Sheva",
-            "away": "Hapoel Ramat Gan",
-            "kickoff": "2026-12-20T18:15:00.000Z"
-          },
-          {
-            "league": "Бундеслига",
-            "home": "Schalke",
-            "away": "Borussia M'gladbach",
-            "kickoff": "2026-12-20T18:30:00.000Z"
-          },
-          {
-            "league": "Ла Лига",
-            "home": "Villarreal B",
-            "away": "UE Sant Andreu",
-            "kickoff": "2026-12-20T19:30:00.000Z"
-          },
-          {
-            "league": "Серия А",
-            "home": "Atalanta",
-            "away": "Napoli",
-            "kickoff": "2026-12-20T19:45:00.000Z"
-          },
-          {
-            "league": "Ла Лига",
-            "home": "Deportivo A Coruna",
-            "away": "Real Madrid",
-            "kickoff": "2026-12-20T20:00:00.000Z"
-          },
-          {
-            "league": "АПЛ",
-            "home": "Safa Baku",
-            "away": "FK Qarabag",
-            "kickoff": "2026-12-21T14:00:00.000Z"
-          },
-          {
-            "league": "АПЛ",
-            "home": "Maccabi Haifa",
-            "away": "Maccabi Tel Aviv",
-            "kickoff": "2026-12-21T18:30:00.000Z"
-          },
           {
             "league": "Ла Лига",
             "home": "Athletic Bilbao",
@@ -528,12 +55,6 @@
             "home": "Chelsea",
             "away": "Aston Villa",
             "kickoff": "2026-12-21T20:00:00.000Z"
-          },
-          {
-            "league": "АПЛ",
-            "home": "FK Sumqayit",
-            "away": "FK Kapaz",
-            "kickoff": "2026-12-22T15:00:00.000Z"
           },
           {
             "league": "АПЛ",
@@ -552,10 +73,220 @@
             "home": "Tottenham",
             "away": "Bournemouth",
             "kickoff": "2026-12-26T15:00:00.000Z"
+          },
+          {
+            "league": "АПЛ",
+            "home": "Everton",
+            "away": "Sunderland",
+            "kickoff": "2026-12-26T15:00:00.000Z"
+          },
+          {
+            "league": "АПЛ",
+            "home": "Ipswich",
+            "away": "Brentford",
+            "kickoff": "2026-12-26T15:00:00.000Z"
+          },
+          {
+            "league": "АПЛ",
+            "home": "Hull",
+            "away": "Liverpool",
+            "kickoff": "2026-12-26T17:30:00.000Z"
+          },
+          {
+            "league": "АПЛ",
+            "home": "Newcastle",
+            "away": "Man City",
+            "kickoff": "2026-12-26T20:00:00.000Z"
+          },
+          {
+            "league": "АПЛ",
+            "home": "Coventry",
+            "away": "Chelsea",
+            "kickoff": "2026-12-27T14:00:00.000Z"
+          },
+          {
+            "league": "АПЛ",
+            "home": "Man Utd",
+            "away": "Nottm Forest",
+            "kickoff": "2026-12-27T16:30:00.000Z"
+          },
+          {
+            "league": "АПЛ",
+            "home": "Crystal Palace",
+            "away": "Arsenal",
+            "kickoff": "2026-12-27T19:00:00.000Z"
+          },
+          {
+            "league": "АПЛ",
+            "home": "Hull",
+            "away": "Leeds",
+            "kickoff": "2026-12-29T19:30:00.000Z"
+          },
+          {
+            "league": "АПЛ",
+            "home": "Tottenham",
+            "away": "Brighton",
+            "kickoff": "2026-12-29T19:30:00.000Z"
+          },
+          {
+            "league": "АПЛ",
+            "home": "Everton",
+            "away": "Man City",
+            "kickoff": "2026-12-29T20:15:00.000Z"
+          },
+          {
+            "league": "АПЛ",
+            "home": "Coventry",
+            "away": "Brentford",
+            "kickoff": "2026-12-30T19:30:00.000Z"
+          },
+          {
+            "league": "АПЛ",
+            "home": "Crystal Palace",
+            "away": "Bournemouth",
+            "kickoff": "2026-12-30T19:30:00.000Z"
+          },
+          {
+            "league": "АПЛ",
+            "home": "Fulham",
+            "away": "Arsenal",
+            "kickoff": "2026-12-30T19:30:00.000Z"
+          },
+          {
+            "league": "АПЛ",
+            "home": "Man Utd",
+            "away": "Sunderland",
+            "kickoff": "2026-12-30T19:30:00.000Z"
+          },
+          {
+            "league": "АПЛ",
+            "home": "Newcastle",
+            "away": "Nottm Forest",
+            "kickoff": "2026-12-30T19:30:00.000Z"
+          },
+          {
+            "league": "АПЛ",
+            "home": "Aston Villa",
+            "away": "Liverpool",
+            "kickoff": "2026-12-30T20:15:00.000Z"
+          },
+          {
+            "league": "АПЛ",
+            "home": "Ipswich",
+            "away": "Chelsea",
+            "kickoff": "2026-12-30T20:15:00.000Z"
+          },
+          {
+            "league": "Серия А",
+            "home": "Cagliari",
+            "away": "Genoa",
+            "kickoff": "2027-01-02T11:30:00.000Z"
+          },
+          {
+            "league": "АПЛ",
+            "home": "Brighton",
+            "away": "Man Utd",
+            "kickoff": "2027-01-02T12:30:00.000Z"
+          },
+          {
+            "league": "Ла Лига",
+            "home": "Rayo Vallecano",
+            "away": "Atletico Madrid",
+            "kickoff": "2027-01-02T13:00:00.000Z"
+          },
+          {
+            "league": "Серия А",
+            "home": "Fiorentina",
+            "away": "Lazio",
+            "kickoff": "2027-01-02T14:00:00.000Z"
+          },
+          {
+            "league": "Серия А",
+            "home": "Torino",
+            "away": "Venezia",
+            "kickoff": "2027-01-02T14:00:00.000Z"
+          },
+          {
+            "league": "АПЛ",
+            "home": "Liverpool",
+            "away": "Coventry",
+            "kickoff": "2027-01-02T15:00:00.000Z"
+          },
+          {
+            "league": "АПЛ",
+            "home": "Sunderland",
+            "away": "Hull",
+            "kickoff": "2027-01-02T15:00:00.000Z"
+          },
+          {
+            "league": "Ла Лига",
+            "home": "Levante",
+            "away": "Valencia",
+            "kickoff": "2027-01-02T15:15:00.000Z"
+          },
+          {
+            "league": "Лига 1",
+            "home": "Brest",
+            "away": "Marseille",
+            "kickoff": "2027-01-02T16:00:00.000Z"
+          },
+          {
+            "league": "Серия А",
+            "home": "Roma",
+            "away": "Frosinone",
+            "kickoff": "2027-01-02T17:00:00.000Z"
+          },
+          {
+            "league": "АПЛ",
+            "home": "Bournemouth",
+            "away": "Aston Villa",
+            "kickoff": "2027-01-02T17:30:00.000Z"
+          },
+          {
+            "league": "Ла Лига",
+            "home": "Real Sociedad",
+            "away": "Osasuna",
+            "kickoff": "2027-01-02T17:30:00.000Z"
+          },
+          {
+            "league": "Серия А",
+            "home": "Monza",
+            "away": "AC Milan",
+            "kickoff": "2027-01-02T19:45:00.000Z"
+          },
+          {
+            "league": "Лига 1",
+            "home": "Troyes",
+            "away": "Rennes",
+            "kickoff": "2027-01-02T20:00:00.000Z"
+          },
+          {
+            "league": "Лига 1",
+            "home": "Monaco",
+            "away": "Nice",
+            "kickoff": "2027-01-02T20:00:00.000Z"
+          },
+          {
+            "league": "Лига 1",
+            "home": "Lorient",
+            "away": "Auxerre",
+            "kickoff": "2027-01-02T20:00:00.000Z"
+          },
+          {
+            "league": "Ла Лига",
+            "home": "Espanyol",
+            "away": "Barcelona",
+            "kickoff": "2027-01-02T20:00:00.000Z"
+          },
+          {
+            "league": "Лига 1",
+            "home": "Toulouse",
+            "away": "Angers",
+            "kickoff": "2027-01-02T20:00:00.000Z"
           }
         ]
       }
     },
-    "checkedAt": "2026-12-20T10:34:01.292Z"
+    "checkedAt": "2026-12-21T10:10:26.580Z"
   }
 }
