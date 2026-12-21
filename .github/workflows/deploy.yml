@@ -131,7 +131,7 @@ jobs:
         if: contains(github.event.head_commit.message, '[publish-consensus-prediction]')
         run: |
           PAYLOAD=$(cat <<'JSON'
-          {"home":"Athletic Club","away":"Real Betis","homeRu":"Атлетик","awayRu":"Бетис","odds":2.09,"oddsSourceUrl":"https://leaguelane.com/predictions/athletic-bilbao-vs-real-betis-2026-12-21/","sources":[{"name":"Squawka","url":"https://www.squawka.com/en/news/previews/athletic-club-vs-real-betis-predictions-betting-tips-21-12-26/","pick":"Athletic Club"},{"name":"LeagueLane","url":"https://leaguelane.com/predictions/athletic-bilbao-vs-real-betis-2026-12-21/","pick":"Athletic Club"}]}
+          {"home":"Athletic Club","away":"Real Betis","homeRu":"Атлетик","awayRu":"Бетис","odds":2.09,"oddsSourceUrl":"https://leaguelane.com/predictions/athletic-bilbao-vs-real-betis-2026-12-21/","sources":[{"name":"Squawka","url":"https://www.squawka.com/en/news/previews/athletic-club-vs-real-betis-predictions-betting-tips-21-12-26/","pick":"Athletic Club"},{"name":"OG.com","url":"https://og.com/learn/athletic-club-vs-betis-prediction-la-liga-december-21-2026","pick":"Athletic Club"}]}
           JSON
           )
           RESPONSE=$(curl --max-time 120 --fail-with-body --silent --show-error -X POST "$WORKER_URL/publish-consensus-prediction-replace-now" -H "Authorization: Bearer $ADMIN_KEY" -H "Content-Type: application/json" --data "$PAYLOAD") || { echo "$RESPONSE"; exit 1; }
