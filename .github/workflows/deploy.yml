@@ -495,3 +495,4 @@ jobs:
 # Retry with publication-stage diagnostics.
 
 # Retry consensus forecast after recognizing scoring-form evidence.
+# [publish-consensus-prediction] retry numeric scoring-form parser
