@@ -131,7 +131,7 @@ jobs:
         if: contains(github.event.head_commit.message, '[publish-consensus-prediction]')
         run: |
           PAYLOAD=$(cat <<'JSON'
-          {"home":"Brighton & Hove Albion","away":"Ipswich Town","homeRu":"Брайтон","awayRu":"Ипсвич","odds":1.30,"oddsSourceUrl":"https://www.thetopbookies.com/betting-tips/football/bha-vs-ips-20-dec-2026","sources":[{"name":"The Stats Zone","url":"https://www.thestatszone.com/brighton-vs-ipswich-preview-team-news-prediction-251557","pick":"Brighton"},{"name":"TheTopBookies","url":"https://www.thetopbookies.com/betting-tips/football/bha-vs-ips-20-dec-2026","pick":"Brighton"}]}
+          {"home":"Athletic Club","away":"Real Betis","homeRu":"Атлетик","awayRu":"Бетис","odds":1.98,"oddsSourceUrl":"https://www.telecomasia.net/sports-betting/tips/football/spain-la-liga/athletic-vs-real-betis-match-prediction-21-december-2026/","sources":[{"name":"TelecomAsia","url":"https://www.telecomasia.net/sports-betting/tips/football/spain-la-liga/athletic-vs-real-betis-match-prediction-21-december-2026/","pick":"Athletic Club"},{"name":"Statz","url":"https://statz.ai/news/19732581-athletic-club-vs-betis-predictions-betting-tips","pick":"Athletic Club"}]}
           JSON
           )
           RESPONSE=$(curl --max-time 120 --fail-with-body --silent --show-error -X POST "$WORKER_URL/publish-consensus-prediction-replace-now" -H "Authorization: Bearer $ADMIN_KEY" -H "Content-Type: application/json" --data "$PAYLOAD") || { echo "$RESPONSE"; exit 1; }
