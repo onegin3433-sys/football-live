@@ -1879,11 +1879,16 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
       const namesPickedTeam = predictionTextContainsTeam(sentence, pick);
       const opponent = predictionTextContainsTeam(pick, home) ? away : home;
       const namesOpponent = predictionTextContainsTeam(sentence, opponent);
-      if (!namesPickedTeam && !namesOpponent) return false;
+      // Fixture-specific article title already confirms both clubs. Some publishers
+      // put team names in a heading and leave the following form-stat paragraph
+      // implicit; accept an unlabelled positive fact, but never misattribute a
+      // paragraph that explicitly names the opponent.
       if (normalize(sentence) === normalize(supportsPick)) return false;
       // Facts must support the chosen side: positive performance by the pick,
       // or a concrete negative result/form fact about its opponent.
-      return namesPickedTeam ? positive.test(sentence) && !negative.test(sentence) : negative.test(sentence);
+      if (namesOpponent) return negative.test(sentence);
+      if (namesPickedTeam) return positive.test(sentence) && !negative.test(sentence);
+      return positive.test(sentence) && !negative.test(sentence);
     });
     if (!relevantFacts.length) throw new Error("No relevant team-performance fact supporting or challenging the selected matchup in " + article.domain);
     const fact = relevantFacts.sort((a,b) => {
