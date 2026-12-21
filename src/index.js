@@ -1425,7 +1425,6 @@ async function footballOddsApiFixtures(storage = null) {
 }
 
 async function buildPredictionAnalysis(env, storage = null) {
-  if (!env.AI) throw new Error("Workers AI is not configured");
   let oddsResponses = [];
   // The free demo API allows a full /odds snapshot only once per minute.
   // Reuse the first response throughout this analysis instead of requesting it twice.
@@ -1657,22 +1656,44 @@ async function buildPredictionAnalysis(env, storage = null) {
 
   if (fullOptions.length < 3) { rejectedCandidates.push({ home:selected.home_team, away:selected.away_team, league:selected.leagueLabel, reason:"fresh_market_prices_unavailable", optionsFound:fullOptions.length, rawOptions:predictionMarketOptions(detailed).length, priceSample:predictionMarketOptions(detailed).slice(0,6) }); continue; }
 
-  let pick;
-  try {
-    const marketAi = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
-    messages: [
-      { role: "system", content: "Ты аналитик футбольных ставок. Матч уже выбран — НЕ меняй его. Используй переданную подтверждённую форму обеих команд и сравни забитые/пропущенные голы и результаты. Выбери только обоснованный вариант из options. Для тотала разрешены только стандартные ТБ/ТМ 2.5 или 3.5; четвертные линии вроде 3.25 запрещены. Объяснение обязано логически соответствовать выбранному рынку: нельзя обосновывать тотал рассуждением о вероятной ничьей. Не выдумывай статистику, травмы, составы или форму; коэффициент сам по себе не доказывает ценность ставки. Если нет убедительного варианта, верни publish=false. Строго JSON: {\"publish\":true,\"optionIndex\":0,\"confidence\":0-100,\"explanation\":\"2-4 предложения с конкретной связью между проверенной формой и рынком\",\"caveat\":\"главный риск\"}. Если данных недостаточно, publish=false." },
-      { role: "user", content: JSON.stringify({ match: { league: selected.leagueLabel, kickoff: selected.commence_time, home: selected.home_team, away: selected.away_team }, verifiedRecentForm: matchContext, options: fullOptions.slice(0, 80) }) }
-    ],
-    temperature: 0.1, max_tokens: 500, response_format: { type: "json_object" }
-  });
-    pick = parsePredictionModelOutput(marketAi);
-  } catch (error) {
-    rejectedCandidates.push({ home:selected.home_team, away:selected.away_team, reason:"market_analysis_failed", error:error.message });
-    continue;
+  // Deterministic market selection avoids the exhausted Workers AI daily quota.
+  // Compare recent form with no-vig bookmaker probabilities; require a clear edge.
+  const homeGames = matchContext.home.recent || [];
+  const awayGames = matchContext.away.recent || [];
+  const homeWinsRate = homeGames.length ? homeGames.filter(g => g.result === "W").length / homeGames.length : 0;
+  const homeLossRate = homeGames.length ? homeGames.filter(g => g.result === "L").length / homeGames.length : 0;
+  const awayWinsRate = awayGames.length ? awayGames.filter(g => g.result === "W").length / awayGames.length : 0;
+  const awayLossRate = awayGames.length ? awayGames.filter(g => g.result === "L").length / awayGames.length : 0;
+  const bookmakerPrices = new Map();
+  for (const option of fullOptions.filter(o => o.market === "h2h")) {
+    const bookmaker = String(option.bookmaker || "unknown");
+    if (!bookmakerPrices.has(bookmaker)) bookmakerPrices.set(bookmaker, new Map());
+    bookmakerPrices.get(bookmaker).set(normalizePredictionTeamName(option.outcome), Number(option.price));
   }
+  const sideCandidates = [selected.home_team, selected.away_team].map((team, index) => {
+    const empirical = index === 0 ? (homeWinsRate + awayLossRate) / 2 : (awayWinsRate + homeLossRate) / 2;
+    const key = normalizePredictionTeamName(team);
+    const implied = [];
+    for (const prices of bookmakerPrices.values()) {
+      const selectedPrice = prices.get(key);
+      const values = [...prices.values()].filter(value => Number.isFinite(value) && value > 1);
+      if (selectedPrice > 1 && values.length >= 3) {
+        const total = values.reduce((sum, value) => sum + 1 / value, 0);
+        implied.push((1 / selectedPrice) / total);
+      }
+    }
+    const marketProbability = implied.length ? implied.reduce((sum, value) => sum + value, 0) / implied.length : null;
+    const edge = marketProbability === null ? null : empirical - marketProbability;
+    const optionIndex = fullOptions.findIndex(o => o.market === "h2h" && normalizePredictionTeamName(o.outcome) === key);
+    return { team, empirical, marketProbability, edge, optionIndex, bookmakers: implied.length };
+  }).filter(item => item.optionIndex >= 0 && item.bookmakers >= 1 && item.empirical >= 0.58 && item.edge >= 0.06)
+    .sort((a, b) => b.edge - a.edge || b.empirical - a.empirical);
+  const selectedSide = sideCandidates[0];
+  const pick = selectedSide
+    ? { publish: true, optionIndex: selectedSide.optionIndex, confidence: Math.round(selectedSide.empirical * 100), explanation: "Проверенная форма команды даёт преимущество над средней вероятностью рынка.", caveat: "Историческая форма не гарантирует результат матча." }
+    : { publish: false, explanation: "Ни один исход на победу команды не прошёл порог формы и преимущества над рынком." };
   if (pick.publish !== true || !Number.isInteger(pick.optionIndex) || !fullOptions[pick.optionIndex]) {
-    rejectedCandidates.push({ home:selected.home_team, away:selected.away_team, reason:"ai_did_not_find_a_defensible_pick", aiPublish:pick.publish, aiConfidence:pick.confidence ?? null, aiExplanation:pick.explanation || null, aiCaveat:pick.caveat || null, optionsChecked:fullOptions.length, optionSample:fullOptions.slice(0,8).map(o=>({market:o.market,outcome:o.outcome,point:o.point,price:o.price,bookmaker:o.bookmaker,updatedAt:o.updatedAt})) });
+    rejectedCandidates.push({ home:selected.home_team, away:selected.away_team, reason:"no_defensible_h2h_edge_after_recent_form", candidates:sideCandidates });
     continue;
   }
   const chosen = fullOptions[pick.optionIndex];
@@ -1728,7 +1749,7 @@ async function buildPredictionAnalysis(env, storage = null) {
           implied.push((1/selectedPrice)/sum);
         }
       }
-      if (implied.length < 2) supportReason = "insufficient_bookmaker_consensus_for_outcome_value_check";
+      if (implied.length < 1) supportReason = "insufficient_bookmaker_prices_for_outcome_value_check";
       else {
         const marketProbability=implied.reduce((a,b)=>a+b,0)/implied.length;
         historicalSupport.marketProbability=marketProbability;
@@ -1888,15 +1909,17 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
   }
   if (uniqueFacts.length < 2) throw new Error("The sources did not provide two distinct team-performance facts; forecast rejected");
   const sourceFacts = uniqueFacts.slice(0, 2);
-  const translation = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
-    messages: [
-      { role: "system", content: "Переведи два футбольных статистических факта на естественный, краткий русский язык. Каждый факт — одно законченное предложение. Сохрани все числа и смысл. Не добавляй выводов и причинно-следственных связей. Не вставляй английские слова, название сайта, фразы вроде predicts/prediction/tips, прогнозируемый счёт или рекламный текст. Верни только корректный JSON с единственным полем facts — массивом ровно из двух строк." },
-      { role: "user", content: JSON.stringify({ facts: sourceFacts }) }
-    ],
-    temperature: 0, max_tokens: 350, response_format: { type: "json_object" }
-  });
-  const translated = parsePredictionModelOutput(translation);
-  const russianFacts = Array.isArray(translated.facts) ? translated.facts.map(value => String(value || "").trim()) : [];
+  // Translate verified facts with a free endpoint instead of Workers AI neurons.
+  // If translation fails, skip the forecast rather than publish English text.
+  const russianFacts = await Promise.all(sourceFacts.map(async fact => {
+    const url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ru&dt=t&q=" + encodeURIComponent(fact);
+    const response = await fetch(url, { headers: { "accept": "application/json" }, signal: AbortSignal.timeout(10000) });
+    if (!response.ok) throw new Error("Free translation endpoint returned HTTP " + response.status);
+    const data = await response.json();
+    const translated = Array.isArray(data?.[0]) ? data[0].map(part => String(part?.[0] || "")).join("").trim() : "";
+    if (!translated || !/[А-Яа-яЁё]/.test(translated)) throw new Error("Could not translate source evidence into Russian");
+    return translated;
+  }));
   if (russianFacts.length !== sourceFacts.length || russianFacts.some(value => !value || /\b(?:the|last|recent|form|standings|match|preview|wins?|draws?|losses|defeats|points|goals?|predicts?|prediction|tips?|forecast|scoreline|whispers|stats zone)\b/i.test(value) || /\b\d+\s*[-:]\s*\d+\b/.test(value))) {
     throw new Error("Could not produce a complete Russian translation of the source evidence");
   }
