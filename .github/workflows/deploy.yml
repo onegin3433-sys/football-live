@@ -131,7 +131,7 @@ jobs:
         if: contains(github.event.head_commit.message, '[publish-consensus-prediction]')
         run: |
           PAYLOAD=$(cat <<'JSON'
-          {"home":"Athletic Club","away":"Real Betis","homeRu":"Атлетик","awayRu":"Бетис","odds":1.98,"oddsSourceUrl":"https://www.telecomasia.net/sports-betting/tips/football/spain-la-liga/athletic-vs-real-betis-match-prediction-21-december-2026/","sources":[{"name":"TelecomAsia","url":"https://www.telecomasia.net/sports-betting/tips/football/spain-la-liga/athletic-vs-real-betis-match-prediction-21-december-2026/","pick":"Athletic Club"},{"name":"Statz","url":"https://statz.ai/news/19732581-athletic-club-vs-betis-predictions-betting-tips","pick":"Athletic Club"}]}
+          {"home":"Athletic Club","away":"Real Betis","homeRu":"Атлетик","awayRu":"Бетис","odds":1.98,"oddsSourceUrl":"https://www.telecomasia.net/sports-betting/tips/football/spain-la-liga/athletic-vs-real-betis-match-prediction-21-december-2026/","sources":[{"name":"TelecomAsia","url":"https://www.telecomasia.net/sports-betting/tips/football/spain-la-liga/athletic-vs-real-betis-match-prediction-21-december-2026/","pick":"Athletic Club"},{"name":"Squawka","url":"https://www.squawka.com/en/news/previews/athletic-club-vs-real-betis-predictions-betting-tips-21-12-26/","pick":"Athletic Club"}]}
           JSON
           )
           RESPONSE=$(curl --max-time 120 --fail-with-body --silent --show-error -X POST "$WORKER_URL/publish-consensus-prediction-replace-now" -H "Authorization: Bearer $ADMIN_KEY" -H "Content-Type: application/json" --data "$PAYLOAD") || { echo "$RESPONSE"; exit 1; }
