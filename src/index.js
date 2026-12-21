@@ -1850,7 +1850,7 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
   const propNoise = /\b(anytime|first goalscorer|last goalscorer|next goalscorer|to score at any time|player prop|player market|shots? on target|player to score|scorer market|assists? market)\b|\b\d+\s*\/\s*\d+\s*(?:to score|anytime)|забьет в любое время|следующий автор гола|гол игрока|индивидуальн\w+ тотал игрока|удары игрока/i;
   const teamPerformance = /\b(?:won|wins|winning|lost|losses|losing|draws?|unbeaten|scored|conceded|clean sheets|goal difference|points haul|league-leading|record number|xg|expected goals)\b|победил|выиграл|проиграл|ничь|без поражен|забил|пропустил|сух(?:ие|их)? матч|разниц\w+ мяч|набрал\s+\d+\s+очк/i;
   const probabilityNoise = /\b\d+(?:\.\d+)?\s*%|chance of winning|probabilit(?:y|ies)|implied chance|odds|win probability|prediction market|голос(?:ов|а)? за|шанс(?:а|ов)? на побед|вероятност/i;
-  const explicitPickLanguage = /\b(?:to win|win(?:s|ning)?|victory|back(?:ing)?|favour(?:ite|ed|s)?|favor(?:ite|ed|s)?|tip(?:ped)?|prediction|recommend(?:ed|s)?|should win|likely to win)\b|побед|выиграет|победа|прогнозир|рекоменд/i;
+  const explicitPickLanguage = /\b(?:to win|win(?:s|ning)?|victory|back(?:ing)?|favour(?:ite|ed|s)?|favor(?:ite|ed|s)?|tip(?:ped)?|prediction|recommend(?:ed|s)?|should win|likely to win|edge(?:s|d)?|shade(?:s|d)?)\b|побед|выиграет|победа|прогнозир|рекоменд/i;
   const cleanSentence = value => String(value || "").replace(/\s+/g, " ").replace(/^[-•|\s]+/, "").trim();
   const evidenceByArticle = [];
   for (const article of articles) {
@@ -1858,11 +1858,12 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
     if (!predictionTextContainsTeam(article.articleTitle, home) || !predictionTextContainsTeam(article.articleTitle, away)) {
       throw new Error("Source title is not specific to this exact fixture: " + article.domain);
     }
-    const sentences = String(article.articleText || "")
+    const sentences = String(article.articleTitle || "") + "\n" + String(article.articleText || "");
+    const candidateSentences = sentences
       .split(/\n+/)
       .flatMap(block => block.split(/(?<=[.!?])\s+(?=[A-ZА-ЯЁ0-9«“])/))
       .map(cleanSentence).filter(sentence => sentence.length >= 45 && sentence.length <= 280 && !structuredNoise.test(sentence) && !probabilityNoise.test(sentence));
-    const supportsPick = sentences.find(sentence =>
+    const supportsPick = candidateSentences.find(sentence =>
       !propNoise.test(sentence) &&
       predictionTextContainsTeam(sentence, pick) &&
       explicitPickLanguage.test(sentence)
@@ -1870,7 +1871,7 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
     if (!supportsPick) throw new Error("No explicit team-result recommendation (player props are not accepted) in " + article.domain);
 
     const predictionNoise = /\b(?:predicts?|prediction|predicted|tips?|tipster|forecast|expects?|expected score|scoreline|likely to win|back(?:ing)?)\b|прогноз|предсказыва|ожидаемый счет|счет матча|точный счет/i;
-    const relevantFacts = sentences.filter(sentence => {
+    const relevantFacts = candidateSentences.filter(sentence => {
       // A predicted score or another outlet's tip is not a factual reason.
       if (propNoise.test(sentence) || probabilityNoise.test(sentence) || predictionNoise.test(sentence) || /\b\d+\s*[-:]\s*\d+\b/.test(sentence) || !teamPerformance.test(sentence)) return false;
       const namesPickedTeam = predictionTextContainsTeam(sentence, pick);
