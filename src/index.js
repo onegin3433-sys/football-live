@@ -1697,8 +1697,6 @@ async function buildPredictionAnalysis(env, storage = null) {
     continue;
   }
   const chosen = fullOptions[pick.optionIndex];
-  const homeGames = matchContext.home.recent || [];
-  const awayGames = matchContext.away.recent || [];
   const goals = games => games.map(g => Number(g.scored || 0) + Number(g.conceded || 0));
   const homeTotals = goals(homeGames), awayTotals = goals(awayGames);
   const homeAvg = homeTotals.reduce((a,b)=>a+b,0) / Math.max(1,homeTotals.length);
