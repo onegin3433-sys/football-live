@@ -1886,8 +1886,8 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
       if (normalize(sentence) === normalize(supportsPick)) return false;
       // Facts must support the chosen side: positive performance by the pick,
       // or a concrete negative result/form fact about its opponent.
+      if (namesPickedTeam && positive.test(sentence) && !negative.test(sentence)) return true;
       if (namesOpponent) return negative.test(sentence);
-      if (namesPickedTeam) return positive.test(sentence) && !negative.test(sentence);
       return positive.test(sentence) && !negative.test(sentence);
     });
     if (!relevantFacts.length) throw new Error("No relevant team-performance fact supporting or challenging the selected matchup in " + article.domain);
