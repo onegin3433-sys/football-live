@@ -498,3 +498,5 @@ jobs:
 # [publish-consensus-prediction] retry numeric scoring-form parser
 
 # [publish-consensus-prediction] retry scored-N-times evidence parser
+
+# [publish-consensus-prediction] retry manual forecast after translation fallback deployment
