@@ -1819,7 +1819,7 @@ async function buildPredictionAnalysis(env, storage = null) {
 async function fetchConsensusSourceArticle(source, home, away) {
   const response = await fetch(source.url, {
     headers: { "user-agent": "Mozilla/5.0 (compatible; PROFootballBot/1.0)", "accept": "text/html,application/xhtml+xml" },
-    signal: AbortSignal.timeout(12000)
+    signal: AbortSignal.timeout(25000)
   });
   if (!response.ok) throw new Error("Prediction source " + source.domain + " returned HTTP " + response.status);
   const html = await response.text();
