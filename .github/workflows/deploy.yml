@@ -493,3 +493,5 @@ jobs:
 # Retry forecast publication after increasing the source-page timeout.
 
 # Retry with publication-stage diagnostics.
+
+# Retry consensus forecast after recognizing scoring-form evidence.
