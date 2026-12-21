@@ -1209,7 +1209,9 @@ function predictionTextContainsTeam(text, team) {
   const variants = {
     internazionale: ["internazionale", "inter", "intermilan"],
     westbrom: ["westbrom", "westbromwichalbion"],
-    brighton: ["brighton", "brightonhovealbion", "brightonandhovealbion"]
+    brighton: ["brighton", "brightonhovealbion", "brightonandhovealbion"],
+    athleticclub: ["athleticclub", "athleticbilbao", "athletic"],
+    realbetis: ["realbetis", "betis"]
   };
   return [key, ...(variants[key] || [])].some(value => value && raw.includes(value));
 }
