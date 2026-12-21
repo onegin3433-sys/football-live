@@ -485,3 +485,5 @@ jobs:
 # [publish-consensus-prediction] republish with paragraph-aware evidence extraction and clean two-source explanation
 # [publish-consensus-prediction] replace invalid prediction-score evidence with TheTopBookies form facts
 # [publish-consensus-prediction] replace duplicated defensive-stat evidence with Ipswich recent-form fact
+
+# [publish-consensus-prediction] retry after fixing evidence regex scope
