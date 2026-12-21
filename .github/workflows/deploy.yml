@@ -489,3 +489,5 @@ jobs:
 # [publish-consensus-prediction] retry after fixing evidence regex scope
 
 # [publish-consensus-prediction] retry with fixture-context evidence extraction
+
+# Retry forecast publication after increasing the source-page timeout.
