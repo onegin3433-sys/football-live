@@ -487,3 +487,5 @@ jobs:
 # [publish-consensus-prediction] replace duplicated defensive-stat evidence with Ipswich recent-form fact
 
 # [publish-consensus-prediction] retry after fixing evidence regex scope
+
+# [publish-consensus-prediction] retry with fixture-context evidence extraction
