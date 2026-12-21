@@ -1,6 +1,9 @@
 name: Daily PRO Football forecast
 
 on:
+  push:
+    paths:
+      - ".github/workflows/daily-forecast.yml"
   schedule:
     - cron: "0 10 * * *" # 13:00 Moscow time (UTC+3)
   workflow_dispatch:
