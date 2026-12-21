@@ -491,3 +491,5 @@ jobs:
 # [publish-consensus-prediction] retry with fixture-context evidence extraction
 
 # Retry forecast publication after increasing the source-page timeout.
+
+# Retry with publication-stage diagnostics.
