@@ -496,3 +496,5 @@ jobs:
 
 # Retry consensus forecast after recognizing scoring-form evidence.
 # [publish-consensus-prediction] retry numeric scoring-form parser
+
+# [publish-consensus-prediction] retry scored-N-times evidence parser
