@@ -1,50 +1,50 @@
 {
   "ok": true,
   "published": true,
-  "replaced": true,
-  "messageId": 986,
+  "replaced": false,
+  "messageId": 1050,
   "max": {
     "queued": true,
     "action": "send_message"
   },
   "selectedMatch": {
-    "id": "401878739",
-    "leagueId": "eng.1",
-    "league": "Англия · Премьер-лига",
-    "home": "Брайтон",
-    "away": "Ипсвич",
-    "kickoff": "2026-12-20T14:00:00.000Z",
+    "id": "401882765",
+    "leagueId": "esp.1",
+    "league": "Испания · Ла Лига",
+    "home": "Атлетик",
+    "away": "Бетис",
+    "kickoff": "2026-12-21T20:00:00.000Z",
     "selectionReason": "two-independent-source-consensus"
   },
   "prediction": {
     "market": "h2h",
-    "outcome": "Брайтон",
-    "odds": 1.3,
-    "oddsSourceUrl": "https://www.thetopbookies.com/betting-tips/football/bha-vs-ips-20-dec-2026",
+    "outcome": "Атлетик",
+    "odds": 2.09,
+    "oddsSourceUrl": "https://leaguelane.com/predictions/athletic-bilbao-vs-real-betis-2026-12-21/",
     "confidence": null,
-    "explanation": "Почему этот исход: The Stats Zone — Клуб «Брайтон» пропустил 11 голов и имеет 9 сухих матчей, что является лучшим показателем в лиге перед 16-м туром. TheTopBookies — Ни одна команда не сыграла больше сухих матчей в лиге в этом сезоне, чем «Брайтон» (9).",
+    "explanation": "Почему этот исход: Squawka — В целом, Athletic Club создали 28 больших возможностей и проиграли всего один раз в последних пяти играх, в то время как Real Betis находится на одну позицию выше них. OG.com — Их завершение атак колебалось между этими крайностями, и команда \"Бетис\", пропустившая 23 гола в лиге, дает им возможность найти лучшую версию себя.",
     "caveat": "Форма и статистика не гарантируют результат; состав и ход матча могут изменить расклад."
   },
   "sources": [
     {
-      "name": "The Stats Zone",
-      "domain": "thestatszone.com",
-      "url": "https://www.thestatszone.com/brighton-vs-ipswich-preview-team-news-prediction-251557",
-      "pick": "Brighton",
-      "articleTitle": "Brighton vs Ipswich Preview: Team News & Prediction - The Stats Zone",
+      "name": "Squawka",
+      "domain": "squawka.com",
+      "url": "https://www.squawka.com/en/news/previews/athletic-club-vs-real-betis-predictions-betting-tips-21-12-26/",
+      "pick": "Athletic Club",
+      "articleTitle": "Athletic Club vs Real Betis Predictions Tonight (8pm KO) | Squawka",
       "reason": "Факт о результатах и форме команды, относящийся к выбранному исходу.",
-      "evidence": "Brighton and Hove Albion are seeking to head into Christmas with a win as The Seagulls welcome struggling Ipswich Town down to the AMEX Stadium.",
-      "fact": "Brighton's 11 goals conceded and nine clean sheets are both the best in the division coming into Matchweek 16."
+      "evidence": "Athletic Club vs Real Betis predictions tonight (8pm KO): Athletic to edge a tight San Mames clash",
+      "fact": "Overall, Athletic Club have created 28 big chances and lost just once in their last five, while Real Betis sit a place above them."
     },
     {
-      "name": "TheTopBookies",
-      "domain": "thetopbookies.com",
-      "url": "https://www.thetopbookies.com/betting-tips/football/bha-vs-ips-20-dec-2026",
-      "pick": "Brighton",
-      "articleTitle": "Brighton & Hove Albion vs Ipswich Town FC prediction 20 Dec 2026 | TheTopBookies",
+      "name": "OG.com",
+      "domain": "og.com",
+      "url": "https://og.com/learn/athletic-club-vs-betis-prediction-la-liga-december-21-2026",
+      "pick": "Athletic Club",
+      "articleTitle": "Athletic Club vs Betis Prediction, Odds and La Liga Preview - OG.com",
       "reason": "Факт о результатах и форме команды, относящийся к выбранному исходу.",
-      "evidence": "Brighton & Hove Albion vs Ipswich Town FC, English Premier League 2026-27, Today Match Prediction",
-      "fact": "No side has kept more clean sheets in the league this season than Brighton (9)."
+      "evidence": "What is the Athletic Club vs Betis prediction?",
+      "fact": "Their finishing has swung between those extremes, and a Betis side that has conceded 23 league goals gives them room to find the better version."
     }
   ]
 }
