@@ -236,7 +236,7 @@ async function preparePublication(env, slot, referenceDate = new Date()) {
     await env.DB.prepare(
       "UPDATE publications SET title=?, body=?, image_prompt=?, scheduled_at=?, error=NULL WHERE publication_key=?"
     ).bind(draft.title, draft.body, draft.imagePrompt, scheduledIso, publicationKey).run();
-    const topicKey = draft.title.toLocaleLowerCase("ru-RU").replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().slice(0, 100);
+    const topicKey = draft.title.toLocaleLowerCase("ru-RU").replace(/[^\p{L}\p{N}]+/gu, " ").trim().slice(0, 100);
     await env.DB.prepare("INSERT OR REPLACE INTO topic_history (topic_key, used_at) VALUES (?, ?)").bind(topicKey, new Date().toISOString()).run();
     return {
       prepared: true, publicationKey, title: draft.title, body: draft.body,
