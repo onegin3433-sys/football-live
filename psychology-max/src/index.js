@@ -56,19 +56,41 @@ async function generateDraft(env, recentTopics) {
     "Избегай банальностей, давления, токсичной позитивности и псевдонаучных советов. Дай конкретную практику или пример.",
     "Пиши естественно по-русски, с ясной структурой и умеренными эмодзи. Не добавляй хэштеги, ссылки и подпись.",
     "Не повторяй темы из недавней истории: " + recentTopics.join("; "),
-    "Верни только JSON с полями title, body, image_prompt. image_prompt — подробное описание эстетичной фотореалистичной редакционной иллюстрации 16:9 без текста, букв, логотипов и водяных знаков.",
-    "body — 600–1200 знаков, не считай заголовок."
+    "Верни строго один JSON-объект с тремя строковыми полями: title, body, image_prompt.",
+    "title — короткий заголовок; body — 600–1200 знаков; image_prompt — подробное описание эстетичной фотореалистичной редакционной иллюстрации 16:9 без текста, букв, логотипов и водяных знаков.",
+    "Не пиши вступлений, пояснений, Markdown или текста до/после JSON."
   ].join("\n");
-  const result = await env.AI.run(TEXT_MODEL, {
-    messages: [
-      { role: "system", content: "Отвечай только корректным JSON. Не используй Markdown-ограждения." },
-      { role: "user", content: prompt }
-    ],
-    max_tokens: 1100,
-    temperature: 0.75
-  });
-  const raw = result?.response || result?.result || result?.output_text || "";
-  return validateDraft(cleanJson(raw));
+  let lastError;
+  let previousOutput = "";
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const messages = [
+      { role: "system", content: "Ты API-генератор. Единственный допустимый ответ — валидный JSON-объект. Никакого Markdown и обычного текста." },
+      { role: "user", content: attempt === 0 ? prompt : [
+        "Предыдущий ответ не прошёл проверку формата.",
+        "Создай заново публикацию и верни только валидный JSON-объект с полями title, body, image_prompt.",
+        "Не цитируй и не объясняй предыдущий ответ.",
+        "Требования к содержанию: русский язык, конкретная полезная практика, без диагнозов, лечения, ссылок, хэштегов и псевдонаучных утверждений.",
+        "body — 600–1200 знаков. image_prompt — фотореалистичная редакционная иллюстрация 16:9 без текста.",
+        "Предыдущий невалидный ответ (только для понимания ошибки): " + previousOutput.slice(0, 2500)
+      ].join("\n") }
+    ];
+    try {
+      const result = await env.AI.run(TEXT_MODEL, {
+        messages,
+        max_tokens: 1400,
+        temperature: attempt === 0 ? 0.65 : 0.35,
+        response_format: { type: "json_object" }
+      });
+      const raw = typeof result === "string" ? result :
+        result?.response ?? result?.result ?? result?.output_text ?? result?.choices?.[0]?.message?.content ?? "";
+      previousOutput = String(raw || "");
+      return validateDraft(cleanJson(previousOutput));
+    } catch (error) {
+      lastError = error;
+      if (previousOutput.length > 0) continue;
+    }
+  }
+  throw lastError || new Error("AI draft generation failed after format retries");
 }
 
 async function generateImage(env, prompt) {
