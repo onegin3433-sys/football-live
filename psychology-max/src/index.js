@@ -252,6 +252,7 @@ async function preparePublication(env, slot, referenceDate = new Date()) {
     return {
       prepared: true, publicationKey, chatId, title: existing.title, body: existing.body,
       imageUrl: String(env.MEDIA_BASE_URL || "https://psychology-max-channel-test.onegin343.workers.dev") + "/media/" + publicationKey.replace(":", "-") + ".jpg",
+      imageBase64: (await env.DB.prepare("SELECT image FROM media_assets WHERE asset_key = ?").bind(publicationKey).first())?.image,
       scheduledAt: existing.scheduled_at,
       idempotencyKey: await stableIdempotencyKey(publicationKey)
     };
@@ -274,6 +275,7 @@ async function preparePublication(env, slot, referenceDate = new Date()) {
     return {
       prepared: true, publicationKey, chatId, title: draft.title, body: draft.body,
       imageUrl: String(env.MEDIA_BASE_URL || "https://psychology-max-channel-test.onegin343.workers.dev") + "/media/" + publicationKey.replace(":", "-") + ".jpg",
+      imageBase64: imageBytesToBase64(bytes),
       scheduledAt: scheduledIso,
       idempotencyKey: await stableIdempotencyKey(publicationKey)
     };
