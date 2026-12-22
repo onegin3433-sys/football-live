@@ -18,41 +18,9 @@
     }
   },
   "subscriptions": {
-    "checkedAt": "2026-12-13T18:32:21.890Z",
-    "updates": [
-      {
-        "updateType": "bot_started",
-        "chatId": "604971117",
-        "isChannel": null,
-        "timestamp": 1797179539597
-      },
-      {
-        "updateType": "bot_added",
-        "chatId": "-82360586150528",
-        "isChannel": true,
-        "timestamp": 1797179612983
-      },
-      {
-        "updateType": "bot_admin_permissions_changed",
-        "chatId": "-82360586150528",
-        "isChannel": true,
-        "timestamp": 1797179630716
-      },
-      {
-        "updateType": "bot_admin_permissions_changed",
-        "chatId": "-82360586150528",
-        "isChannel": true,
-        "timestamp": 1797184476159
-      },
-      {
-        "updateType": "bot_admin_permissions_changed",
-        "chatId": "-82360586150528",
-        "isChannel": true,
-        "timestamp": 1797184481731
-      }
-    ],
-    "recovered": true,
-    "recoveredChatId": "-82360586150528",
+    "checkedAt": "2026-12-22T07:49:49.036Z",
+    "updates": [],
+    "recovered": false,
     "webhookRestored": true
   }
 }
