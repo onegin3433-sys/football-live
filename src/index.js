@@ -4310,10 +4310,10 @@ export default {
           method: "POST", headers: { "content-type": "application/json" },
           body: JSON.stringify(meta)
         });
-        if ((update.update_type === "bot_added" || update.update_type === "bot_removed") && update.is_channel === true && update.chat_id) {
+        if ((update.update_type === "bot_added" || update.update_type === "bot_removed" || update.update_type === "bot_admin_permissions_changed") && update.is_channel === true && update.chat_id) {
           const incomingChatId = String(update.chat_id);
           const currentStatus = await (await stub.fetch("https://poller/max/status")).json();
-          if (update.update_type === "bot_added") {
+          if (update.update_type !== "bot_removed") {
             if (!currentStatus.chatId) {
               // Preserve the legacy first-link behavior for PRO Football.
               const linked = await stub.fetch("https://poller/max/set-channel", {
@@ -4329,7 +4329,7 @@ export default {
                   const forwarded = await fetch(env.PSYCHOLOGY_EVENT_FORWARD_URL, {
                     method: "POST",
                     headers: { "content-type": "application/json", "authorization": "Bearer " + env.PSYCHOLOGY_FORWARD_SECRET },
-                    body: JSON.stringify({ update_type: update.update_type, is_channel: true, chat_id: incomingChatId }),
+                    body: JSON.stringify({ update_type: update.update_type === "bot_removed" ? "bot_removed" : "bot_added", is_channel: true, chat_id: incomingChatId }),
                     signal: AbortSignal.timeout(5000)
                   });
                   if (!forwarded.ok) console.error("Psychology MAX channel event forwarding failed", forwarded.status);
@@ -4348,7 +4348,7 @@ export default {
               const forwarded = await fetch(env.PSYCHOLOGY_EVENT_FORWARD_URL, {
                 method: "POST",
                 headers: { "content-type": "application/json", "authorization": "Bearer " + env.PSYCHOLOGY_FORWARD_SECRET },
-                body: JSON.stringify({ update_type: update.update_type, is_channel: true, chat_id: incomingChatId }),
+                body: JSON.stringify({ update_type: update.update_type === "bot_removed" ? "bot_removed" : "bot_added", is_channel: true, chat_id: incomingChatId }),
                 signal: AbortSignal.timeout(5000)
               });
               if (!forwarded.ok) console.error("Psychology MAX channel removal forwarding failed", forwarded.status);
