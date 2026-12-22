@@ -1,6 +1,6 @@
 import { Image } from "imagescript";
 const MOSCOW = "Europe/Moscow";
-const TEXT_MODEL = "@cf/meta/llama-3.1-8b-instruct";
+const TEXT_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast";
 const IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
 
 function json(data, status = 200) {
