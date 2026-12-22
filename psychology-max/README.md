@@ -24,7 +24,7 @@ From this directory, create a new D1 database and save its returned ID:
 npx wrangler d1 create psychology-max-test
 ```
 
-Replace the placeholder `database_id` in `wrangler.jsonc` with that new ID. Then initialize only this database:
+Save the returned ID as the GitHub Actions secret `PSYCHOLOGY_D1_DATABASE_ID`. The isolated deployment workflow injects it into this Worker config. Then initialize only this database:
 
 ```sh
 npx wrangler d1 execute psychology-max-test --remote --file=./schema.sql
@@ -53,6 +53,10 @@ Do not deploy the root `wrangler.jsonc` or run the root production deploy workfl
 ## Manual smoke test
 
 `GET /health` reports configuration presence only. Authenticated `POST /admin/run` publishes a real post, so do not call it until the test channel has been linked and bot permissions have been verified.
+
+## Free-tier limits
+
+Text and image generation use Cloudflare Workers AI. Cloudflare currently includes 10,000 Neurons per day at no charge; this worker generates at most two scheduled posts per day. The allowance is shared across Workers in the same Cloudflare account, including PRO Football. On a Cloudflare Free plan, requests stop when the daily free allocation is exhausted; on a paid plan, usage above the free allocation can be billed. Check account usage before enabling this Worker.
 
 ## Editorial safeguards
 
