@@ -174,7 +174,7 @@ import tls from "node:tls";
             if (!prepared.prepared || !prepared.chatId || !prepared.imageUrl || !prepared.idempotencyKey) throw new Error("Worker returned incomplete prepared post: " + preparedText);
             const imageToken = await uploadImage(prepared.imageUrl);
             const result = await maxPost("/scheduled-messages?chat_id=" + encodeURIComponent(prepared.chatId), {
-              text: "<b>" + escapeHtml(prepared.title) + "</b>\\n\\n" + escapeHtml(prepared.body),
+              text: "<b>" + escapeHtml(prepared.title) + "</b>\n\n" + escapeHtml(prepared.body),
               format: "html", notify: true, scheduled_at: new Date(prepared.scheduledAt).getTime(),
               attachments: [{ type: "image", payload: { token: imageToken } }]
             }, prepared.idempotencyKey);
