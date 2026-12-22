@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/test/psychology-max-channel'
+    if: github.ref == 'refs/heads/test/psychology-max-channel' && github.event.head_commit.message != 'QUEUE-PSYCHOLOGY-DEC29-2026'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -64,7 +64,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.PSYCHOLOGY_CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.PSYCHOLOGY_CLOUDFLARE_ACCOUNT_ID }}
       - name: Correct linked Psychology MAX channel ID
-        run: npx wrangler d1 execute psychology-max-db --remote --command "INSERT OR REPLACE INTO settings (setting_key, setting_value, updated_at) VALUES ('max_channel_id', '-82360586150528', datetime('now'))" --config=./psychology-max/wrangler.jsonc
+        run: npx wrangler d1 execute psychology-max-db --remote --command "INSERT OR REPLACE INTO settings (setting_key, setting_value, updated_at) VALUES ('max_channel_id', '-76855273923200', datetime('now'))" --config=./psychology-max/wrangler.jsonc
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.PSYCHOLOGY_CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.PSYCHOLOGY_CLOUDFLARE_ACCOUNT_ID }}
@@ -176,7 +176,7 @@ jobs:
             if (prepared.skipped) {
               // The D1 ledger is not proof that MAX has a native scheduled message.
               // Verify the exact Moscow slot in the linked channel before skipping it.
-              const targetChatId = "-82360586150528";
+              const targetChatId = "-76855273923200";
               const expectedAt = Date.UTC(Number(item.date.slice(0,4)), Number(item.date.slice(5,7))-1, Number(item.date.slice(8,10)), item.slot === "morning" ? 7 : 16);
               const listing = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent(targetChatId) + "&count=100", "GET", { Authorization: process.env.MAX_BOT_TOKEN });
               const listingRaw = listing.body.toString("utf8");
@@ -206,7 +206,7 @@ jobs:
               if (prepared.skipped) throw new Error("Missing MAX slot remains skipped after reopening " + publicationKey + ": " + retryText);
             }
             if (!prepared.prepared || !prepared.chatId || !prepared.imageBase64 || !prepared.idempotencyKey) throw new Error("Worker returned incomplete prepared post: " + JSON.stringify(prepared));
-            if (prepared.chatId !== "-82360586150528") throw new Error("Refusing to schedule to an unlinked/obsolete MAX channel: " + prepared.chatId);
+            if (prepared.chatId !== "-76855273923200") throw new Error("Refusing to schedule to an unlinked/obsolete MAX channel: " + prepared.chatId);
             const memberCheck = await httpsRequest("https://platform-api2.max.ru/chats/" + encodeURIComponent(prepared.chatId) + "/members/me", "GET", { Authorization: process.env.MAX_BOT_TOKEN });
             const memberRaw = memberCheck.body.toString("utf8");
             console.log("MAX bot channel membership:", memberCheck.status, memberRaw.slice(0, 1200));
@@ -255,7 +255,7 @@ jobs:
           }
 
           // Read-only audit of every currently scheduled MAX post.
-          const auditListing = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent("-82360586150528") + "&count=100", "GET", { Authorization: process.env.MAX_BOT_TOKEN });
+          const auditListing = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent("-76855273923200") + "&count=100", "GET", { Authorization: process.env.MAX_BOT_TOKEN });
           const auditRaw = auditListing.body.toString("utf8");
           if (auditListing.status < 200 || auditListing.status >= 300) throw new Error("MAX duplicate audit failed: HTTP " + auditListing.status + " " + auditRaw.slice(0, 500));
           const auditJson = JSON.parse(auditRaw || "{}");
@@ -318,7 +318,7 @@ jobs:
             if (!preparedResponse.ok) throw new Error("Could not prepare replacement for " + publicationKey + ": " + preparedText);
             const prepared = JSON.parse(preparedText);
             if (!prepared.prepared || !prepared.chatId || !prepared.imageBase64) throw new Error("Replacement preparation incomplete for " + publicationKey + ": " + preparedText.slice(0, 500));
-            if (prepared.chatId !== "-82360586150528") throw new Error("Refusing duplicate repair in an unlinked MAX channel: " + prepared.chatId);
+            if (prepared.chatId !== "-76855273923200") throw new Error("Refusing duplicate repair in an unlinked MAX channel: " + prepared.chatId);
             const normalizedReplacement = (prepared.title + " " + prepared.body).toLocaleLowerCase("ru-RU").replace(/\s+/g, " ").trim();
             const conflicts = auditPosts.some(post => post.scheduled !== duplicate.scheduled && post.rawText.toLocaleLowerCase("ru-RU") === normalizedReplacement);
             if (conflicts) throw new Error("Generated replacement still duplicates another scheduled post for " + publicationKey + "; refusing to publish it");
@@ -361,7 +361,7 @@ jobs:
           }
 
           // Re-fetch MAX after all repairs and fail if any exact duplicates remain.
-          const finalListing = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent("-82360586150528") + "&count=100", "GET", { Authorization: process.env.MAX_BOT_TOKEN });
+          const finalListing = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent("-76855273923200") + "&count=100", "GET", { Authorization: process.env.MAX_BOT_TOKEN });
           const finalRaw = finalListing.body.toString("utf8");
           if (finalListing.status < 200 || finalListing.status >= 300) throw new Error("Final MAX duplicate audit failed: HTTP " + finalListing.status + " " + finalRaw.slice(0, 500));
           const finalJson = JSON.parse(finalRaw || "{}");
