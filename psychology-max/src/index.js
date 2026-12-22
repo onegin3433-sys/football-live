@@ -1,3 +1,4 @@
+// Deployment trigger: scheduled-post repair workflow now verifies the linked channel.
 import { Image } from "imagescript";
 const MOSCOW = "Europe/Moscow";
 const TEXT_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast";
