@@ -370,7 +370,7 @@ export default {
       try { input = await request.json(); } catch { return json({ error: "Invalid JSON body" }, 400); }
       const publicationKey = String(input?.publicationKey || "");
       const messageId = String(input?.messageId || "");
-      if (!/^\\d{4}-\\d{2}-\\d{2}:(morning|evening)$/.test(publicationKey) || !messageId) return json({ error: "Invalid publicationKey or messageId" }, 400);
+      if (!/^\d{4}-\d{2}-\d{2}:(morning|evening)$/.test(publicationKey) || !messageId) return json({ error: "Invalid publicationKey or messageId" }, 400);
       try { return json(await confirmPublication(env, publicationKey, messageId)); }
       catch (error) { return json({ ok: false, error: String(error?.message || error) }, 502); }
     }
