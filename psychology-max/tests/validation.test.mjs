@@ -21,8 +21,18 @@ test("accepts a complete Russian-language draft", () => {
 });
 
 test("worker health route is read-only", async () => {
-  const response = await worker.fetch(new Request("https://test/health"), { DB: {}, AI: {} });
+  const DB = { prepare() { return { first: async () => null }; } };
+  const response = await worker.fetch(new Request("https://test/health"), { DB, AI: {} });
   const data = await response.json();
   assert.equal(data.pinnedPosts, false);
   assert.equal(data.service, "psychology-max-channel-test");
+});
+
+test("channel event endpoint rejects requests without the forwarding secret", async () => {
+  const response = await worker.fetch(new Request("https://test/internal/max-event", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ update_type: "bot_added", is_channel: true, chat_id: "123" })
+  }), { DB: {}, PSYCHOLOGY_FORWARD_SECRET: "expected" });
+  assert.equal(response.status, 401);
 });
