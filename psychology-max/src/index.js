@@ -364,6 +364,15 @@ export default {
         return json({ ok: false, error: String(error?.message || error) }, 502);
       }
     }
+    if (url.pathname === "/admin/reopen" && request.method === "POST") {
+      if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
+      let input;
+      try { input = await request.json(); } catch { return json({ error: "Invalid JSON body" }, 400); }
+      const publicationKey = String(input?.publicationKey || "");
+      if (!/^\\d{4}-\\d{2}-\\d{2}:(morning|evening)$/.test(publicationKey)) return json({ error: "Invalid publicationKey" }, 400);
+      const result = await env.DB.prepare("UPDATE publications SET status='failed', error='Reopened after MAX scheduled-list verification found no matching post' WHERE publication_key=? AND status IN ('scheduled','unknown')").bind(publicationKey).run();
+      return json({ ok: true, publicationKey, changed: result.meta?.changes || 0 });
+    }
     if (url.pathname === "/admin/confirm" && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
       let input;
