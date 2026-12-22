@@ -9,7 +9,7 @@ This is a separate Cloudflare Worker project. It is intentionally not wired into
 - Separate Worker secrets and variables
 - No Telegram bindings, no PRO Football D1, no PRO Durable Objects
 - No webhook subscription or recovery action is run by this project
-- Every MAX send uses the explicit `MAX_CHANNEL_ID`; there is no fallback to PRO Football settings
+- The Psychology destination is stored only in this Worker’s own D1 settings table after an authenticated channel event; there is no fallback to PRO Football settings
 - Forecasts/scheduled pins are not used; posts are never pinned
 
 ## Schedule
@@ -35,9 +35,12 @@ Set secrets on this Worker only:
 ```sh
 npx wrangler secret put MAX_BOT_TOKEN
 npx wrangler secret put ADMIN_KEY
+npx wrangler secret put PSYCHOLOGY_FORWARD_SECRET
 ```
 
-Set `MAX_CHANNEL_ID` only after a safe channel-link procedure has been completed. Do not add the existing PRO Football bot to the test channel yet: the current production webhook writes every channel-add event into a single `max-channel-id` key.
+The test Worker receives channel add/remove events only through its authenticated `/internal/max-event` endpoint. After this Worker is deployed, configure the production repository secrets `PSYCHOLOGY_EVENT_FORWARD_URL` (the full Worker URL plus `/internal/max-event`) and `PSYCHOLOGY_FORWARD_SECRET` (the same random value as the test Worker secret). The production webhook change in this branch preserves the existing PRO Football channel and forwards only additional channel events when both values are configured. It does not create a second MAX webhook subscription.
+
+Do not add the bot to the test channel until both Workers are deployed with the same forwarding secret. The PRO Football Worker must first be updated from this branch through the reviewed production deployment path.
 
 Deploy explicitly from this directory:
 
@@ -49,7 +52,7 @@ Do not deploy the root `wrangler.jsonc` or run the root production deploy workfl
 
 ## Manual smoke test
 
-`GET /health` reports configuration presence only. Authenticated `POST /admin/run` publishes a real post, so do not call it until the test channel ID and bot permissions have been verified.
+`GET /health` reports configuration presence only. Authenticated `POST /admin/run` publishes a real post, so do not call it until the test channel has been linked and bot permissions have been verified.
 
 ## Editorial safeguards
 
