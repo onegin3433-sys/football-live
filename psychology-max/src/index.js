@@ -40,32 +40,35 @@ function cleanJson(raw) {
 
 function ensurePostEmojis(value) {
   const emojiPattern = /\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?)*/gu;
-  let body = String(value || "").trim();
-  const count = () => [...body.matchAll(emojiPattern)].length;
+  let paragraphs = String(value || "").trim().split(/\n\s*\n/u).map(part => part.trim()).filter(Boolean);
+  const count = () => [...paragraphs.join("\n\n").matchAll(emojiPattern)].length;
   if (count() > 4) {
     let kept = 0;
-    body = body.replace(emojiPattern, emoji => (++kept <= 4 ? emoji : ""));
+    paragraphs = paragraphs.map(paragraph => paragraph.replace(emojiPattern, emoji => (++kept <= 4 ? emoji : "")));
   }
   if (count() < 2) {
-    const sentences = body.split(/(?<=[.!?])\s+/u);
     const addToSentence = (pattern, emoji) => {
       if (count() >= 2) return;
-      const index = sentences.findIndex(sentence => pattern.test(sentence) && !/\p{Extended_Pictographic}/u.test(sentence));
-      emojiPattern.lastIndex = 0;
-      if (index >= 0) sentences[index] = sentences[index].replace(/([.!?…])?$/u, (ending) => ending + " " + emoji);
+      for (let p = 0; p < paragraphs.length && count() < 2; p++) {
+        const sentences = paragraphs[p].split(/(?<=[.!?])\s+/u);
+        const index = sentences.findIndex(sentence => pattern.test(sentence) && !/\p{Extended_Pictographic}/u.test(sentence));
+        emojiPattern.lastIndex = 0;
+        if (index >= 0) {
+          sentences[index] = sentences[index].replace(/([.!?…])?$/u, ending => ending + " " + emoji);
+          paragraphs[p] = sentences.join(" ");
+        }
+      }
     };
     addToSentence(/мысл|чувств|тревог|сомнен|вниман|напряж|устал|разговор|оцен|сравнен|пережив/iu, "💭");
     addToSentence(/попроб|выбер|запиш|сдел|спрос|начн|план|пау|шаг|отмет|решен|действ/iu, "🧭");
     if (count() < 2) {
-      const index = sentences.findIndex(sentence => sentence.trim().length > 45 && !/\p{Extended_Pictographic}/u.test(sentence));
-      emojiPattern.lastIndex = 0;
-      if (index >= 0) sentences[index] = sentences[index].replace(/([.!?…])?$/u, ending => ending + " 🌿");
+      for (let p = 0; p < paragraphs.length && count() < 2; p++) {
+        if (paragraphs[p].length > 45 && !/\p{Extended_Pictographic}/u.test(paragraphs[p])) paragraphs[p] += " 🌿";
+      }
     }
-    body = sentences.join(" ");
   }
-  return body;
+  return paragraphs.join("\n\n");
 }
-
 function validateDraft(draft) {
   const title = String(draft?.title || "").trim();
   const body = ensurePostEmojis(draft?.body || "");
