@@ -54,7 +54,7 @@ jobs:
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           GH_ACTIONS_TOKEN: ${{ secrets.GH_ACTIONS_TOKEN }}
-          PSYCHOLOGY_EVENT_FORWARD_URL: ${{ secrets.PSYCHOLOGY_EVENT_FORWARD_URL }}
+          PSYCHOLOGY_EVENT_FORWARD_URL: https://psychology-max-channel-test.onegin343.workers.dev/internal/max-event
           PSYCHOLOGY_FORWARD_SECRET: ${{ secrets.PSYCHOLOGY_FORWARD_SECRET }}
 
       - name: Deploy Worker
