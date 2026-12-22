@@ -2650,6 +2650,18 @@ function buildSinglePostCaption(title, articleText, hashtags) {
   }
   return caption;
 }
+async function getNewsMatchInterval(env) {
+  try {
+    const stub = env.POLLER.get(env.POLLER.idFromName("football-live-main"));
+    const response = await stub.fetch("https://poller/news-interval-state");
+    if (!response.ok) throw new Error("schedule state HTTP " + response.status);
+    const state = await response.json();
+    return { minutes: state.liveMatches > 0 ? 17 : 30, liveMatches: state.liveMatches || 0, scheduledMatches: state.scheduledMatches || 0, source: "today_saved_schedule" };
+  } catch (error) {
+    console.error("Could not determine live matches from saved schedule; using conservative 30-minute interval", error.message);
+    return { minutes: 30, liveMatches: 0, scheduledMatches: 0, source: "safe_fallback" };
+  }
+}
 async function publishFootballNews(env) {
   // Quiet hours are Moscow time: do not publish from 02:00 inclusive to 07:00 exclusive.
   const moscowHour = Number(new Intl.DateTimeFormat("en-GB", {
@@ -2659,8 +2671,10 @@ async function publishFootballNews(env) {
     return { published: 0, reason: "quiet_hours_moscow_02_07" };
   }
 
+  const intervalState = await getNewsMatchInterval(env);
+  const minimumIntervalMs = intervalState.minutes * 60 * 1000;
   const latest = await env.DB.prepare("SELECT published_at FROM news_posts ORDER BY published_at DESC LIMIT 1").first();
-  const cooldownActive = !!(latest && Date.now() - Date.parse(latest.published_at) < 20 * 60 * 1000);
+  const cooldownActive = !!(latest && Date.now() - Date.parse(latest.published_at) < minimumIntervalMs);
   const today = newsDayKey();
 
   const feedResults = await Promise.allSettled(NEWS_FEEDS.map(async (url, index) => {
@@ -2725,7 +2739,7 @@ async function publishFootballNews(env) {
       break;
     }
     if (!hasBreakingResult) {
-      return { published: 0, reason: "minimum_news_interval", importanceChecked: candidates.length };
+      return { published: 0, reason: "minimum_news_interval", minimumIntervalMinutes: intervalState.minutes, liveMatches: intervalState.liveMatches, scheduledMatches: intervalState.scheduledMatches, importanceChecked: candidates.length };
     }
   }
   // Keep Russian domestic football to roughly one post in four.
@@ -4492,6 +4506,29 @@ export class Poller {
       const report = await request.json();
       await this.ctx.storage.put("last-hourly-deep-diagnosis", report);
       return json({ ok: true, recorded: true });
+    }
+    if (path === "/news-interval-state" && request.method === "GET") {
+      const fixtures = await this.ctx.storage.get("daily-schedule-fixtures") || [];
+      const scheduleDate = await this.ctx.storage.get("daily-schedule-date") || null;
+      const todayParts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+      const part = type => todayParts.find(item => item.type === type).value;
+      const today = part("year") + "-" + part("month") + "-" + part("day");
+      if (scheduleDate !== today || !fixtures.length) return json({ liveMatches: 0, scheduledMatches: 0, scheduleDate, reason: "no_current_saved_schedule" });
+      const byLeague = new Map();
+      for (const fixture of fixtures) {
+        const leagueId = fixture.leagueId || fixture.league_id;
+        if (!leagueId || !fixture.id) continue;
+        if (!byLeague.has(leagueId)) byLeague.set(leagueId, new Set());
+        byLeague.get(leagueId).add(String(fixture.id));
+      }
+      let liveMatches = 0;
+      const checks = await Promise.allSettled([...byLeague.entries()].map(async ([leagueId, ids]) => {
+        const board = await getJson(ESPN + "/" + leagueId + "/scoreboard");
+        return (board.events || []).filter(event => ids.has(String(event.id)) && event.status?.type?.state === "in").length;
+      }));
+      for (const check of checks) if (check.status === "fulfilled") liveMatches += check.value;
+      else console.error("Live schedule interval check failed", check.reason?.message || check.reason);
+      return json({ liveMatches, scheduledMatches: fixtures.length, scheduleDate, checkedLeagues: byLeague.size });
     }
     if (path === "/sync-schedule-context" && request.method === "POST") {
       try {
