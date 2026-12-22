@@ -38,7 +38,7 @@ function cleanJson(raw) {
 }
 
 function ensurePostEmojis(value) {
-  const emojiPattern = /\\p{Extended_Pictographic}(?:\\uFE0F|\\uFE0E)?(?:\\u200D\\p{Extended_Pictographic}(?:\\uFE0F|\\uFE0E)?)*/gu;
+  const emojiPattern = /\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?)*/gu;
   let body = String(value || "").trim();
   const count = () => [...body.matchAll(emojiPattern)].length;
   if (count() > 4) {
@@ -46,17 +46,17 @@ function ensurePostEmojis(value) {
     body = body.replace(emojiPattern, emoji => (++kept <= 4 ? emoji : ""));
   }
   if (count() < 2) {
-    const sentences = body.split(/(?<=[.!?])\\s+/u);
+    const sentences = body.split(/(?<=[.!?])\s+/u);
     const addToSentence = (pattern, emoji) => {
       if (count() >= 2) return;
-      const index = sentences.findIndex(sentence => pattern.test(sentence) && !emojiPattern.test(sentence));
+      const index = sentences.findIndex(sentence => pattern.test(sentence) && !/\p{Extended_Pictographic}/u.test(sentence));
       emojiPattern.lastIndex = 0;
       if (index >= 0) sentences[index] = sentences[index].replace(/([.!?…])?$/u, (ending) => ending + " " + emoji);
     };
     addToSentence(/мысл|чувств|тревог|сомнен|вниман|напряж|устал|разговор|оцен|сравнен|пережив/iu, "💭");
     addToSentence(/попроб|выбер|запиш|сдел|спрос|начн|план|пау|шаг|отмет|решен|действ/iu, "🧭");
     if (count() < 2) {
-      const index = sentences.findIndex(sentence => sentence.trim().length > 45 && !emojiPattern.test(sentence));
+      const index = sentences.findIndex(sentence => sentence.trim().length > 45 && !/\p{Extended_Pictographic}/u.test(sentence));
       emojiPattern.lastIndex = 0;
       if (index >= 0) sentences[index] = sentences[index].replace(/([.!?…])?$/u, ending => ending + " 🌿");
     }
