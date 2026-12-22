@@ -504,3 +504,4 @@ jobs:
 # [publish-consensus-prediction] retry scored-N-times evidence parser
 
 # [publish-consensus-prediction] retry manual forecast after translation fallback deployment
+# Re-register MAX webhook and recover pending channel events [setup-max]
