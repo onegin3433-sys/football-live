@@ -34,29 +34,58 @@ jobs:
           node <<'NODE'
           import https from "node:https";
           import fs from "node:fs";
-          const ca = fs.readFileSync(process.env.MAX_CA_FILE);
-          function maxPost(path, body, idempotencyKey) {
+import tls from "node:tls";
+          const ca = [...tls.rootCertificates, fs.readFileSync(process.env.MAX_CA_FILE)];
+          function httpsRequest(url, method, headers = {}, body) {
             return new Promise((resolve, reject) => {
-              const data = Buffer.from(JSON.stringify(body));
-              const req = https.request({
-                hostname: "platform-api2.max.ru", path, method: "POST", ca,
-                headers: { Authorization: process.env.MAX_BOT_TOKEN, "content-type": "application/json", "content-length": data.length, "Idempotency-key": idempotencyKey },
-                timeout: 30000
-              }, res => {
-                let raw = "";
-                res.setEncoding("utf8");
-                res.on("data", chunk => raw += chunk);
-                res.on("end", () => {
-                  let parsed = {};
-                  try { parsed = JSON.parse(raw); } catch {}
-                  if (res.statusCode < 200 || res.statusCode >= 300 || parsed.success === false) reject(new Error("MAX API HTTP " + res.statusCode + ": " + raw.slice(0, 800)));
-                  else resolve(parsed);
-                });
+              const target = new URL(url);
+              const req = https.request(target, { method, ca, headers, timeout: 30000 }, res => {
+                const chunks = [];
+                res.on("data", chunk => chunks.push(Buffer.from(chunk)));
+                res.on("end", () => resolve({ status: res.statusCode, body: Buffer.concat(chunks) }));
               });
-              req.on("timeout", () => req.destroy(new Error("MAX API timeout")));
+              req.on("timeout", () => req.destroy(new Error("MAX HTTPS request timeout")));
               req.on("error", reject);
-              req.end(data);
+              if (body) req.end(body); else req.end();
             });
+          }
+          async function maxPost(path, body, idempotencyKey) {
+            const data = Buffer.from(JSON.stringify(body));
+            const response = await httpsRequest("https://platform-api2.max.ru" + path, "POST", {
+              Authorization: process.env.MAX_BOT_TOKEN, "content-type": "application/json",
+              "content-length": data.length, "Idempotency-key": idempotencyKey
+            }, data);
+            const raw = response.body.toString("utf8");
+            let parsed = {};
+            try { parsed = JSON.parse(raw); } catch {}
+            if (response.status < 200 || response.status >= 300 || parsed.success === false) throw new Error("MAX API HTTP " + response.status + ": " + raw.slice(0, 800));
+            return parsed;
+          }
+          async function uploadImage(imageUrl) {
+            const imageResponse = await fetch(imageUrl);
+            if (!imageResponse.ok) throw new Error("Worker image URL returned HTTP " + imageResponse.status);
+            const imageBytes = Buffer.from(await imageResponse.arrayBuffer());
+            const endpointResponse = await httpsRequest("https://platform-api2.max.ru/uploads?type=image", "POST", {
+              Authorization: process.env.MAX_BOT_TOKEN
+            });
+            const endpointRaw = endpointResponse.body.toString("utf8");
+            let endpoint = {};
+            try { endpoint = JSON.parse(endpointRaw); } catch {}
+            if (endpointResponse.status < 200 || endpointResponse.status >= 300 || !endpoint.url) throw new Error("MAX upload URL request failed: HTTP " + endpointResponse.status + " " + endpointRaw.slice(0, 500));
+            const boundary = "----PsychologyMax" + Date.now().toString(16);
+            const prefix = Buffer.from("--" + boundary + "\r\nContent-Disposition: form-data; name=\"data\"; filename=\"psychology-post.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n");
+            const suffix = Buffer.from("\r\n--" + boundary + "--\r\n");
+            const multipart = Buffer.concat([prefix, imageBytes, suffix]);
+            const uploadResponse = await httpsRequest(endpoint.url, "POST", {
+              "content-type": "multipart/form-data; boundary=" + boundary,
+              "content-length": multipart.length
+            }, multipart);
+            const uploadRaw = uploadResponse.body.toString("utf8");
+            let uploaded = {};
+            try { uploaded = JSON.parse(uploadRaw); } catch {}
+            const imageToken = uploaded.token || uploaded.photos?.["0"]?.token || uploaded.photos?.[0]?.token || endpoint.token;
+            if (uploadResponse.status < 200 || uploadResponse.status >= 300 || !imageToken) throw new Error("MAX image upload failed: HTTP " + uploadResponse.status + " " + uploadRaw.slice(0, 500));
+            return imageToken;
           }
           function escapeHtml(value) {
             return String(value).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
@@ -83,10 +112,11 @@ jobs:
             const prepared = JSON.parse(preparedText);
             if (prepared.skipped) { console.log(item.date + " " + item.slot + ": skipped (" + (prepared.reason || "already processed") + ")"); continue; }
             if (!prepared.prepared || !prepared.chatId || !prepared.imageUrl || !prepared.idempotencyKey) throw new Error("Worker returned incomplete prepared post: " + preparedText);
+            const imageToken = await uploadImage(prepared.imageUrl);
             const result = await maxPost("/scheduled-messages?chat_id=" + encodeURIComponent(prepared.chatId), {
               text: "<b>" + escapeHtml(prepared.title) + "</b>\n\n" + escapeHtml(prepared.body),
               format: "html", notify: true, scheduled_at: new Date(prepared.scheduledAt).getTime(),
-              attachments: [{ type: "image", payload: { url: prepared.imageUrl } }]
+              attachments: [{ type: "image", payload: { token: imageToken } }]
             }, prepared.idempotencyKey);
             const messageId = String(result.message?.body?.mid || result.message?.mid || result.message_id || result.mid || "");
             if (!messageId) throw new Error("MAX returned no scheduled message ID: " + JSON.stringify(result).slice(0, 800));
