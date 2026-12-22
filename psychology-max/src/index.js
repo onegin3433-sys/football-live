@@ -153,25 +153,6 @@ async function generateImage(env, prompt) {
   return landscape.encodeJPEG({ quality: 90 });
 }
 
-async function uploadImage(token, bytes) {
-  const endpointResponse = await fetch("https://platform-api2.max.ru/uploads?type=image", {
-    headers: { Authorization: token }, signal: AbortSignal.timeout(20000)
-  });
-  const endpointText = await endpointResponse.text();
-  let endpoint;
-  try { endpoint = JSON.parse(endpointText); } catch { endpoint = {}; }
-  if (!endpointResponse.ok || !endpoint.url) throw new Error("MAX image upload URL failed: " + endpointResponse.status);
-  const form = new FormData();
-  form.append("data", new Blob([bytes], { type: "image/jpeg" }), "psychology-post.jpg");
-  const uploadResponse = await fetch(endpoint.url, { method: "POST", body: form, signal: AbortSignal.timeout(30000) });
-  const uploadText = await uploadResponse.text();
-  let uploaded;
-  try { uploaded = JSON.parse(uploadText); } catch { uploaded = {}; }
-  const imageToken = uploaded.token || uploaded.photos?.["0"]?.token || uploaded.photos?.[0]?.token;
-  if (!uploadResponse.ok || !imageToken) throw new Error("MAX image upload failed: " + uploadResponse.status);
-  return imageToken;
-}
-
 async function stableIdempotencyKey(value) {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
   digest[6] = (digest[6] & 0x0f) | 0x40;
@@ -194,7 +175,7 @@ async function schedulePost(env, draft, bytes, publicationKey, scheduledAt) {
   const chatId = channel?.setting_value;
   if (!token || !chatId) throw new Error("MAX token or Psychology channel is not configured");
   if (scheduledAt <= Date.now()) throw new Error("Scheduled time must be in the future; refusing immediate publication");
-  const imageToken = await uploadImage(token, bytes);
+  const imageUrl = String(env.MEDIA_BASE_URL || "https://psychology-max-channel-test.onegin343.workers.dev") + "/media/" + encodeURIComponent(publicationKey) + ".jpg";
   const response = await fetch("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent(chatId), {
     method: "POST",
     headers: {
@@ -207,7 +188,7 @@ async function schedulePost(env, draft, bytes, publicationKey, scheduledAt) {
       format: "html",
       notify: true,
       scheduled_at: scheduledAt,
-      attachments: [{ type: "image", payload: { token: imageToken } }]
+      attachments: [{ type: "image", payload: { url: imageUrl } }]
     }),
     signal: AbortSignal.timeout(25000)
   });
@@ -247,6 +228,8 @@ async function runPublication(env, slot, referenceDate = new Date()) {
     }
     if (!draft) throw lastError || new Error("Draft generation failed");
     const bytes = await generateImage(env, draft.imagePrompt);
+    await env.DB.prepare("INSERT OR REPLACE INTO media_assets (asset_key, image, created_at) VALUES (?, ?, ?)")
+      .bind(publicationKey, bytes, new Date().toISOString()).run();
     const messageId = await schedulePost(env, draft, bytes, publicationKey, scheduledAt);
     await env.DB.prepare(
       "UPDATE publications SET status='scheduled', title=?, body=?, image_prompt=?, max_message_id=?, scheduled_at=?, published_at=? WHERE publication_key=?"
@@ -278,6 +261,17 @@ export default {
   },
   async fetch(request, env) {
     const url = new URL(request.url);
+    const mediaMatch = url.pathname.match(/^\/media\/(\d{4}-\d{2}-\d{2})-(morning|evening)\.jpg$/);
+    if (request.method === "GET" && mediaMatch) {
+      const assetKey = mediaMatch[1] + ":" + mediaMatch[2];
+      const asset = await env.DB.prepare("SELECT image FROM media_assets WHERE asset_key = ?").bind(assetKey).first();
+      if (!asset?.image) return new Response("Not found", { status: 404 });
+      return new Response(asset.image, { headers: {
+        "content-type": "image/jpeg",
+        "cache-control": "public, max-age=31536000, immutable",
+        "x-content-type-options": "nosniff"
+      }});
+    }
     if (url.pathname === "/health") {
       const channel = env.DB ? await env.DB.prepare("SELECT setting_value FROM settings WHERE setting_key='max_channel_id'").first() : null;
       return json({ service: "psychology-max-channel-test", ok: true, maxTokenConfigured: !!env.MAX_BOT_TOKEN, channelConfigured: !!channel?.setting_value, databaseConfigured: !!env.DB, scheduleMoscow: ["10:00", "19:00"], preparationMoscow: ["09:00", "12:00"], deliveryMode: "max_scheduled_messages", pinnedPosts: false });
