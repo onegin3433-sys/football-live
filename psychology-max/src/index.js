@@ -1,3 +1,4 @@
+import { Image } from "imagescript";
 const MOSCOW = "Europe/Moscow";
 const TEXT_MODEL = "@cf/meta/llama-3.1-8b-instruct";
 const IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
@@ -57,15 +58,24 @@ async function generateDraft(env, recentTopics) {
 
 async function generateImage(env, prompt) {
   const result = await env.AI.run(IMAGE_MODEL, {
-    prompt: prompt + ". Wide landscape composition, 16:9 aspect ratio, refined editorial photography, natural light, no text, no typography, no logo, no watermark.",
-    width: 1024,
-    height: 576,
-    num_steps: 4
+    prompt: prompt.slice(0, 1700) + ". Wide landscape composition, panoramic 16:9 framing, refined editorial photography, natural light, no text, no typography, no logo, no watermark.",
+    steps: 4
   });
-  if (result instanceof ReadableStream) return new Response(result).arrayBuffer();
-  if (result?.image) return result.image instanceof ArrayBuffer ? result.image : Uint8Array.from(atob(result.image), c => c.charCodeAt(0));
-  if (result instanceof ArrayBuffer || result instanceof Uint8Array) return result;
-  throw new Error("Image model returned an unsupported image payload");
+  if (!result?.image || typeof result.image !== "string") throw new Error("Image model returned no base64 image");
+  const binary = atob(result.image);
+  const bytes = Uint8Array.from(binary, ch => ch.charCodeAt(0));
+  const source = await Image.decode(bytes);
+  const targetRatio = 16 / 9;
+  let cropWidth = source.width;
+  let cropHeight = Math.round(cropWidth / targetRatio);
+  if (cropHeight > source.height) {
+    cropHeight = source.height;
+    cropWidth = Math.round(cropHeight * targetRatio);
+  }
+  const left = Math.max(0, Math.floor((source.width - cropWidth) / 2));
+  const top = Math.max(0, Math.floor((source.height - cropHeight) / 2));
+  const landscape = source.region(left, top, cropWidth, cropHeight).resize(1024, 576);
+  return landscape.encodeJPEG({ quality: 90 });
 }
 
 async function uploadImage(token, bytes) {
