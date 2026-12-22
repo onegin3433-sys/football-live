@@ -1,0 +1,279 @@
+name: Queue Psychology MAX posts for December 30 without AI
+
+on:
+  push:
+    branches:
+      - test/psychology-max-channel
+    paths:
+      - ".github/workflows/queue-psychology-dec30-manual.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: psychology-dec30-queue
+  cancel-in-progress: false
+
+jobs:
+  queue:
+    if: github.ref == 'refs/heads/test/psychology-max-channel'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Checkout isolated test branch
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Wrangler
+        run: npm install
+      - name: Configure the dedicated Psychology D1
+        shell: bash
+        env:
+          PSYCHOLOGY_D1_DATABASE_ID: ${{ secrets.PSYCHOLOGY_D1_DATABASE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PSYCHOLOGY_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.PSYCHOLOGY_CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$PSYCHOLOGY_D1_DATABASE_ID"
+          sed -i "s/REPLACE_WITH_NEW_DEDICATED_D1_DATABASE_ID/$PSYCHOLOGY_D1_DATABASE_ID/g" psychology-max/wrangler.jsonc
+          npx wrangler d1 execute psychology-max-db --remote --command "INSERT OR REPLACE INTO settings (setting_key, setting_value, updated_at) VALUES ('max_channel_id', '-76855273923200', datetime('now'))" --config=./psychology-max/wrangler.jsonc
+      - name: Schedule and verify only December 30 in Psychology MAX
+        timeout-minutes: 6
+        env:
+          ADMIN_KEY: ${{ secrets.PSYCHOLOGY_ADMIN_KEY }}
+          MAX_BOT_TOKEN: ${{ secrets.MAX_BOT_TOKEN }}
+          WORKER_URL: https://psychology-max-channel-test.onegin343.workers.dev
+          PSYCHOLOGY_D1_DATABASE_ID: ${{ secrets.PSYCHOLOGY_D1_DATABASE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PSYCHOLOGY_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.PSYCHOLOGY_CLOUDFLARE_ACCOUNT_ID }}
+          MAX_CA_FILE: /tmp/max-russian-root-ca.pem
+          NODE_EXTRA_CA_CERTS: /tmp/max-russian-root-ca.pem
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt" -o "$MAX_CA_FILE"
+          node --input-type=module <<'NODE'
+          import https from "node:https";
+          import fs from "node:fs";
+          import tls from "node:tls";
+          import { randomUUID } from "node:crypto";
+          import { execFileSync } from "node:child_process";
+
+          const CHAT_ID = "-76855273923200";
+          const DATE = "2026-12-30";
+          const ca = [...tls.rootCertificates, fs.readFileSync(process.env.MAX_CA_FILE)];
+          const posts = [
+  {
+    slot: "morning",
+    title: "Почему после общения иногда хочется побыть в тишине",
+    body: "После встречи с приятными людьми иногда всё равно хочется тишины. Это не обязательно означает, что общение было неприятным или отношения стали хуже. Внимание, эмоции и необходимость реагировать на других требуют сил — даже когда разговор приносит радость. 🌿\n\nНе заставляйте себя сразу отвечать на сообщения, продолжать разговор или соглашаться на новые планы. Можно заранее оставить после встречи немного свободного времени, пройтись одному, побыть без звука и уведомлений. ☕\n\nПолезно различать желание отдалиться от конкретного человека и обычную потребность восстановиться. Если дать себе паузу без чувства вины, возвращаться к общению часто становится легче. ✨",
+    imagePrompt: "Quiet peaceful landscape with a solitary person walking along a green coastal path, soft natural light, calm reflective mood, no text, 16:9",
+    imageUrl: "https://images.unsplash.com/photo-1500534623283-312aade485b7?auto=format&fit=crop&fm=jpg&ixlib=rb-4.1.0&q=80&w=1600&h=900"
+  },
+  {
+    slot: "evening",
+    title: "Как подвести итоги года, не превращая их в экзамен",
+    body: "К концу года легко смотреть на список несделанного и решать, что год прошёл зря. Но планы меняются: появляются новые обстоятельства, часть целей перестаёт быть важной, а некоторые достижения не попадают в заметки и списки. 🎄\n\nВместо общего вердикта попробуйте вспомнить три конкретные вещи: с чем вы справились, чему научились и от чего смогли отказаться, потому что это больше вам не подходит. Не нужно превращать итоги в экзамен или искать исключительно большие победы. 📝\n\nГод не обязан соответствовать первоначальному плану, чтобы в нём было что-то ценное. Иногда честный итог — это понять, что изменилось в вас и что теперь хочется взять с собой дальше. ✨",
+    imagePrompt: "Warm peaceful sunrise over a quiet sea horizon, soft golden light, contemplative year-end atmosphere, no text, 16:9",
+    imageUrl: "https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?auto=format&fit=crop&fm=jpg&ixlib=rb-4.1.0&q=80&w=1600&h=900"
+  }
+];
+
+          function httpsRequest(url, method, headers = {}, body) {
+            return new Promise((resolve, reject) => {
+              const target = new URL(url);
+              const req = https.request(target, { method, ca, headers, timeout: 30000 }, res => {
+                const chunks = [];
+                res.on("data", chunk => chunks.push(Buffer.from(chunk)));
+                res.on("end", () => resolve({ status: res.statusCode, body: Buffer.concat(chunks) }));
+              });
+              req.on("timeout", () => req.destroy(new Error("MAX HTTPS request timeout")));
+              req.on("error", reject);
+              if (body) req.end(body); else req.end();
+            });
+          }
+
+          function slotTimestamp(slot) {
+            return Date.UTC(2026, 11, 30, slot === "morning" ? 7 : 16, 0, 0, 0);
+          }
+
+          async function listScheduled() {
+            const response = await httpsRequest(
+              "https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent(CHAT_ID) + "&count=100",
+              "GET",
+              { Authorization: process.env.MAX_BOT_TOKEN }
+            );
+            const raw = response.body.toString("utf8");
+            if (response.status < 200 || response.status >= 300) {
+              throw new Error("Cannot read Psychology scheduled posts: HTTP " + response.status + " " + raw.slice(0, 500));
+            }
+            const data = JSON.parse(raw || "{}");
+            return data.messages || data.items || [];
+          }
+
+          function findSlot(entries, slot) {
+            const expectedAt = slotTimestamp(slot);
+            return entries.find(entry => {
+              const body = entry.message || entry.body || {};
+              return Number(entry.scheduled_at || entry.scheduledAt || body.scheduled_at || 0) === expectedAt;
+            });
+          }
+
+          function sql(value) {
+            return "'" + String(value).replaceAll("'", "''") + "'";
+          }
+
+          async function workerPost(path, payload) {
+            const response = await fetch(process.env.WORKER_URL + path, {
+              method: "POST",
+              headers: { authorization: "Bearer " + process.env.ADMIN_KEY, "content-type": "application/json" },
+              body: JSON.stringify(payload)
+            });
+            const raw = await response.text();
+            if (!response.ok) throw new Error(path + " failed: HTTP " + response.status + " " + raw.slice(0, 700));
+            return JSON.parse(raw || "{}");
+          }
+
+          function escapeHtml(value) {
+            return String(value).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+          }
+
+          async function uploadImage(imageUrl) {
+            const downloaded = await httpsRequest(imageUrl, "GET");
+            if (downloaded.status < 200 || downloaded.status >= 300 || downloaded.body.length < 1000) {
+              throw new Error("Could not download the prepared Unsplash image: HTTP " + downloaded.status);
+            }
+            const endpointResponse = await httpsRequest(
+              "https://platform-api2.max.ru/uploads?type=image",
+              "POST",
+              { Authorization: process.env.MAX_BOT_TOKEN }
+            );
+            const endpointRaw = endpointResponse.body.toString("utf8");
+            const endpoint = JSON.parse(endpointRaw || "{}");
+            if (endpointResponse.status < 200 || endpointResponse.status >= 300 || !endpoint.url) {
+              throw new Error("MAX upload URL request failed: HTTP " + endpointResponse.status + " " + endpointRaw.slice(0, 500));
+            }
+            const form = new FormData();
+            form.append("data", new Blob([downloaded.body], { type: "image/jpeg" }), "psychology-post.jpg");
+            const uploadResponse = await fetch(endpoint.url, { method: "POST", body: form });
+            const uploadRaw = await uploadResponse.text();
+            let uploaded = {};
+            try { uploaded = JSON.parse(uploadRaw); } catch {}
+            const token = uploaded.token || uploaded.photos?.["0"]?.token || uploaded.photos?.[0]?.token || endpoint.token;
+            if (!uploadResponse.ok || !token) {
+              throw new Error("MAX image upload failed: HTTP " + uploadResponse.status + " " + uploadRaw.slice(0, 500));
+            }
+            return token;
+          }
+
+          async function schedulePost(post) {
+            const scheduledAt = slotTimestamp(post.slot);
+            const publicationKey = DATE + ":" + post.slot;
+            const createdAt = new Date().toISOString();
+            const scheduledIso = new Date(scheduledAt).toISOString();
+            const sqlText = "INSERT OR REPLACE INTO publications (publication_key, local_date, slot, status, title, body, image_prompt, scheduled_at, created_at) VALUES (" +
+              [publicationKey, DATE, post.slot, "reserved", post.title, post.body, post.imagePrompt, scheduledIso, createdAt].map(sql).join(", ") +
+              ");\n";
+            fs.writeFileSync("/tmp/psychology-dec30-seed.sql", sqlText);
+            execFileSync("npx", [
+              "wrangler", "d1", "execute", "psychology-max-db", "--remote",
+              "--file=/tmp/psychology-dec30-seed.sql",
+              "--config=./psychology-max/wrangler.jsonc"
+            ], { stdio: "inherit", env: process.env });
+
+            const imageToken = await uploadImage(post.imageUrl);
+            const payload = {
+              text: "<b>" + escapeHtml(post.title) + "</b>\n\n" + escapeHtml(post.body),
+              format: "html",
+              notify: true,
+              scheduled_at: scheduledAt,
+              attachments: [{ type: "image", payload: { token: imageToken } }]
+            };
+            const data = Buffer.from(JSON.stringify(payload));
+            const response = await httpsRequest(
+              "https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent(CHAT_ID),
+              "POST",
+              {
+                Authorization: process.env.MAX_BOT_TOKEN,
+                "content-type": "application/json",
+                "content-length": data.length,
+                "Idempotency-key": randomUUID()
+              },
+              data
+            );
+            const raw = response.body.toString("utf8");
+            let result = {};
+            try { result = JSON.parse(raw); } catch {}
+            if (response.status < 200 || response.status >= 300 || result.success === false) {
+              throw new Error("MAX scheduling failed for " + publicationKey + ": HTTP " + response.status + " " + raw.slice(0, 700));
+            }
+
+            let entries = [];
+            let verified = null;
+            for (let attempt = 1; attempt <= 6 && !verified; attempt++) {
+              const listing = await listScheduled();
+              entries = listing;
+              verified = listing.find(entry => {
+                const body = entry.message || entry.body || {};
+                const text = String(body.text || entry.text || "");
+                return Number(entry.scheduled_at || entry.scheduledAt || body.scheduled_at || 0) === scheduledAt && text.includes(post.title);
+              });
+              if (!verified && attempt < 6) await new Promise(resolve => setTimeout(resolve, 1200));
+            }
+            if (!verified) {
+              await execFileSync("npx", [
+                "wrangler", "d1", "execute", "psychology-max-db", "--remote",
+                "--command", "UPDATE publications SET status='unknown', error='MAX accepted request but scheduled-list verification did not find it' WHERE publication_key=" + sql(publicationKey),
+                "--config=./psychology-max/wrangler.jsonc"
+              ], { stdio: "inherit", env: process.env });
+              throw new Error("MAX accepted " + publicationKey + " but the scheduled post could not be verified; no blind retry was attempted");
+            }
+
+            const body = verified.message || verified.body || {};
+            const messageId = String(result.message?.body?.mid || result.message?.mid || result.message_id || result.mid || body.mid || verified.mid || verified.message_id || "");
+            if (!messageId) throw new Error("Scheduled post appeared in MAX but no message ID was returned for " + publicationKey);
+            const confirmed = await workerPost("/admin/confirm", { publicationKey, messageId });
+            console.log("CONFIRMED:", JSON.stringify({
+              date: DATE, slot: post.slot, title: post.title, messageId,
+              scheduledAt: scheduledIso, image: post.imageUrl, confirmed
+            }));
+          }
+
+          async function main() {
+            const membership = await httpsRequest(
+              "https://platform-api2.max.ru/chats/" + encodeURIComponent(CHAT_ID) + "/members/me",
+              "GET",
+              { Authorization: process.env.MAX_BOT_TOKEN }
+            );
+            const memberRaw = membership.body.toString("utf8");
+            if (membership.status < 200 || membership.status >= 300) {
+              throw new Error("Cannot verify Psychology bot membership: HTTP " + membership.status + " " + memberRaw.slice(0, 500));
+            }
+            const member = JSON.parse(memberRaw);
+            if (member.is_admin !== true || !Array.isArray(member.permissions) || !member.permissions.includes("write")) {
+              throw new Error("MAX bot is not an administrator with write permission in Psychology channel");
+            }
+
+            for (const post of posts) {
+              const existing = findSlot(await listScheduled(), post.slot);
+              if (existing) {
+                const body = existing.message || existing.body || {};
+                console.log("PRESERVED EXISTING SLOT:", DATE, post.slot, String(body.text || existing.text || "").slice(0, 100));
+                continue;
+              }
+              await schedulePost(post);
+            }
+
+            const finalEntries = await listScheduled();
+            for (const post of posts) {
+              const entry = findSlot(finalEntries, post.slot);
+              if (!entry) throw new Error("Final verification failed: " + DATE + " " + post.slot + " is missing");
+              const body = entry.message || entry.body || {};
+              console.log("FINAL VERIFIED:", DATE, post.slot, String(body.text || entry.text || "").slice(0, 140));
+            }
+          }
+
+          await main();
+          NODE
