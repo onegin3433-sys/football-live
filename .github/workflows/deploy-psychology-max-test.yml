@@ -369,10 +369,34 @@ jobs:
           const finalPosts = finalEntries.map(entry => {
             const msg = entry.message || entry.body || {};
             return {
+              id: String(msg.mid || entry.mid || entry.message_id || ""),
               scheduled: Number(entry.scheduled_at || entry.scheduledAt || msg.scheduled_at || 0),
               text: String(msg.text || entry.text || "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim()
             };
           }).filter(post => post.text);
+          // Enforce exactly one scheduled post per Moscow publication slot.
+          // Keep the first item returned by MAX, remove all other posts for that exact timestamp.
+          const bySlot = new Map();
+          for (const post of finalPosts) {
+            if (!post.scheduled) continue;
+            const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).formatToParts(new Date(post.scheduled)).map(p => [p.type, p.value]));
+            const hour = Number(parts.hour);
+            if (hour !== 10 && hour !== 19) continue;
+            const key = parts.year + "-" + parts.month + "-" + parts.day + ":" + hour;
+            if (!bySlot.has(key)) bySlot.set(key, []);
+            bySlot.get(key).push(post);
+          }
+          const slotDuplicates = [...bySlot.entries()].flatMap(([slot, posts]) => posts.slice(1).map(post => ({ slot, post })));
+          for (const duplicate of slotDuplicates) {
+            if (!duplicate.post.id) throw new Error("Multiple posts found in slot " + duplicate.slot + " but duplicate MAX message ID is missing; refusing unsafe deletion");
+            const removed = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?message_id=" + encodeURIComponent(duplicate.post.id), "DELETE", { Authorization: process.env.MAX_BOT_TOKEN });
+            const removedRaw = removed.body.toString("utf8");
+            let removedJson = {};
+            try { removedJson = JSON.parse(removedRaw); } catch {}
+            if (removed.status < 200 || removed.status >= 300 || removedJson.success === false) throw new Error("Could not remove extra post from slot " + duplicate.slot + ": HTTP " + removed.status + " " + removedRaw.slice(0, 500));
+            console.log("Removed extra post in occupied slot:", JSON.stringify({ slot: duplicate.slot, messageId: duplicate.post.id, title: duplicate.post.text.slice(0, 100) }));
+            await new Promise(resolve => setTimeout(resolve, 550));
+          }
           const finalDuplicates = [];
           for (let i = 0; i < finalPosts.length; i++) for (let j = i + 1; j < finalPosts.length; j++) {
             if (finalPosts[i].text.toLocaleLowerCase("ru-RU") === finalPosts[j].text.toLocaleLowerCase("ru-RU")) {
