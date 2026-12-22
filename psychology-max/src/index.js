@@ -97,19 +97,41 @@ async function uploadImage(token, bytes) {
   return imageToken;
 }
 
-async function publish(env, draft, bytes) {
+async function stableIdempotencyKey(value) {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
+  digest[6] = (digest[6] & 0x0f) | 0x40;
+  digest[8] = (digest[8] & 0x3f) | 0x80;
+  const hex = [...digest.slice(0, 16)].map(x => x.toString(16).padStart(2, "0")).join("");
+  return hex.slice(0, 8) + "-" + hex.slice(8, 12) + "-" + hex.slice(12, 16) + "-" + hex.slice(16, 20) + "-" + hex.slice(20);
+}
+
+export function scheduledAtMs(localDate, slot) {
+  const [year, month, day] = localDate.split("-").map(Number);
+  const hour = slot === "morning" ? 10 : slot === "evening" ? 19 : null;
+  if (!hour || !year || !month || !day) throw new Error("Invalid local date or publication slot");
+  // Europe/Moscow is UTC+3; MAX expects Unix time in milliseconds.
+  return Date.UTC(year, month - 1, day, hour - 3, 0, 0, 0);
+}
+
+async function schedulePost(env, draft, bytes, publicationKey, scheduledAt) {
   const token = env.MAX_BOT_TOKEN;
   const channel = await env.DB.prepare("SELECT setting_value FROM settings WHERE setting_key='max_channel_id'").first();
   const chatId = channel?.setting_value;
-  if (!token || !chatId) throw new Error("MAX token or safely linked Psychology test channel is not configured");
+  if (!token || !chatId) throw new Error("MAX token or Psychology channel is not configured");
+  if (scheduledAt <= Date.now()) throw new Error("Scheduled time must be in the future; refusing immediate publication");
   const imageToken = await uploadImage(token, bytes);
-  const response = await fetch("https://platform-api2.max.ru/messages?chat_id=" + encodeURIComponent(chatId), {
+  const response = await fetch("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent(chatId), {
     method: "POST",
-    headers: { Authorization: token, "content-type": "application/json" },
+    headers: {
+      Authorization: token,
+      "content-type": "application/json",
+      "Idempotency-key": await stableIdempotencyKey(publicationKey)
+    },
     body: JSON.stringify({
       text: "<b>" + escapeHtml(draft.title) + "</b>\n\n" + escapeHtml(draft.body),
       format: "html",
       notify: true,
+      scheduled_at: scheduledAt,
       attachments: [{ type: "image", payload: { token: imageToken } }]
     }),
     signal: AbortSignal.timeout(25000)
@@ -117,20 +139,24 @@ async function publish(env, draft, bytes) {
   const raw = await response.text();
   let result;
   try { result = JSON.parse(raw); } catch { result = {}; }
-  if (!response.ok || result.success === false) throw new Error("MAX message send failed: HTTP " + response.status + " " + raw.slice(0, 300));
-  return String(result.message?.body?.mid || result.message?.mid || result.message_id || result.mid || "");
+  if (!response.ok || result.success === false) throw new Error("MAX scheduled post creation failed: HTTP " + response.status + " " + raw.slice(0, 500));
+  const messageId = String(result.message?.body?.mid || result.message?.mid || result.message_id || result.mid || "");
+  if (!messageId) throw new Error("MAX accepted no identifiable scheduled message; refusing to mark it queued");
+  return messageId;
 }
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
 }
 
-async function runPublication(env, slot, forced = false) {
-  const parts = localParts();
+async function runPublication(env, slot, referenceDate = new Date()) {
+  const parts = localParts(referenceDate);
   const localDate = parts.year + "-" + parts.month + "-" + parts.day;
   const publicationKey = localDate + ":" + slot;
+  const scheduledAt = scheduledAtMs(localDate, slot);
+  if (scheduledAt <= Date.now()) return { skipped: true, reason: "scheduled_time_not_in_future" };
   const existing = await env.DB.prepare("SELECT status FROM publications WHERE publication_key = ?").bind(publicationKey).first();
-  if (existing?.status === "published" || existing?.status === "reserved" || existing?.status === "unknown") {
+  if (["scheduled", "published", "reserved", "unknown"].includes(existing?.status)) {
     return { skipped: true, reason: "already_processed", status: existing.status };
   }
   await env.DB.prepare(
@@ -146,13 +172,13 @@ async function runPublication(env, slot, forced = false) {
     }
     if (!draft) throw lastError || new Error("Draft generation failed");
     const bytes = await generateImage(env, draft.imagePrompt);
-    const messageId = await publish(env, draft, bytes);
+    const messageId = await schedulePost(env, draft, bytes, publicationKey, scheduledAt);
     await env.DB.prepare(
-      "UPDATE publications SET status='published', title=?, body=?, image_prompt=?, max_message_id=?, published_at=? WHERE publication_key=?"
-    ).bind(draft.title, draft.body, draft.imagePrompt, messageId || null, new Date().toISOString(), publicationKey).run();
+      "UPDATE publications SET status='scheduled', title=?, body=?, image_prompt=?, max_message_id=?, scheduled_at=?, published_at=? WHERE publication_key=?"
+    ).bind(draft.title, draft.body, draft.imagePrompt, messageId, new Date(scheduledAt).toISOString(), new Date().toISOString(), publicationKey).run();
     const topicKey = draft.title.toLocaleLowerCase("ru-RU").replace(/[^\p{L}\p{N}]+/gu, " ").trim().slice(0, 100);
     await env.DB.prepare("INSERT OR REPLACE INTO topic_history (topic_key, used_at) VALUES (?, ?)").bind(topicKey, new Date().toISOString()).run();
-    return { published: true, publicationKey, messageId };
+    return { scheduled: true, publicationKey, messageId, scheduledAt: new Date(scheduledAt).toISOString() };
   } catch (error) {
     const message = String(error?.message || error);
     const uncertain = /timeout|timed out|network|fetch failed/i.test(message);
@@ -166,9 +192,9 @@ async function handleScheduled(env, controller) {
   const p = localParts(controller?.scheduledTime ? new Date(controller.scheduledTime) : new Date());
   const minute = Number(p.minute);
   const hour = Number(p.hour);
-  const slot = hour === 10 && minute < 10 ? "morning" : hour === 19 && minute < 10 ? "evening" : null;
+  const slot = hour === 9 && minute < 10 ? "morning" : hour === 18 && minute < 10 ? "evening" : null;
   if (!slot) return { skipped: true, reason: "outside_moscow_schedule" };
-  return runPublication(env, slot);
+  return runPublication(env, slot, controller?.scheduledTime ? new Date(controller.scheduledTime) : new Date());
 }
 
 export default {
@@ -179,7 +205,7 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/health") {
       const channel = env.DB ? await env.DB.prepare("SELECT setting_value FROM settings WHERE setting_key='max_channel_id'").first() : null;
-      return json({ service: "psychology-max-channel-test", ok: true, maxTokenConfigured: !!env.MAX_BOT_TOKEN, channelConfigured: !!channel?.setting_value, databaseConfigured: !!env.DB, scheduleMoscow: ["10:00", "19:00"], pinnedPosts: false });
+      return json({ service: "psychology-max-channel-test", ok: true, maxTokenConfigured: !!env.MAX_BOT_TOKEN, channelConfigured: !!channel?.setting_value, databaseConfigured: !!env.DB, scheduleMoscow: ["10:00", "19:00"], preparationMoscow: ["09:00", "18:00"], deliveryMode: "max_scheduled_messages", pinnedPosts: false });
     }
     if (url.pathname === "/internal/max-event" && request.method === "POST") {
       if (!env.PSYCHOLOGY_FORWARD_SECRET || request.headers.get("authorization") !== "Bearer " + env.PSYCHOLOGY_FORWARD_SECRET) return json({ error: "Unauthorized" }, 401);
@@ -202,7 +228,7 @@ export default {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
       const slot = url.searchParams.get("slot");
       if (!["morning", "evening"].includes(slot)) return json({ error: "slot must be morning or evening" }, 400);
-      try { return json(await runPublication(env, slot, true)); }
+      try { return json({ error: "Manual publication is disabled; posts are queued automatically before their scheduled time" }, 403); }
       catch (error) { return json({ ok: false, error: String(error?.message || error) }, 500); }
     }
     return json({ error: "Not found" }, 404);
