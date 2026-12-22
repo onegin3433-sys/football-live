@@ -202,7 +202,7 @@ async function schedulePost(env, draft, bytes, publicationKey, scheduledAt) {
     headers: {
       Authorization: token,
       "content-type": "application/json",
-      "Idempotency-key": await stableIdempotencyKey(publicationKey)
+      "Idempotency-key": await stableIdempotencyKey(publicationKey + ":v2")
     },
     body: JSON.stringify({
       text: "<b>" + escapeHtml(draft.title) + "</b>\n\n" + escapeHtml(draft.body),
@@ -254,7 +254,7 @@ async function preparePublication(env, slot, referenceDate = new Date()) {
       imageUrl: String(env.MEDIA_BASE_URL || "https://psychology-max-channel-test.onegin343.workers.dev") + "/media/" + publicationKey.replace(":", "-") + ".jpg",
       imageBase64: (await env.DB.prepare("SELECT image FROM media_assets WHERE asset_key = ?").bind(publicationKey).first())?.image,
       scheduledAt: existing.scheduled_at,
-      idempotencyKey: await stableIdempotencyKey(publicationKey)
+      idempotencyKey: await stableIdempotencyKey(publicationKey + ":v2")
     };
   }
   await env.DB.prepare(
@@ -277,7 +277,7 @@ async function preparePublication(env, slot, referenceDate = new Date()) {
       imageUrl: String(env.MEDIA_BASE_URL || "https://psychology-max-channel-test.onegin343.workers.dev") + "/media/" + publicationKey.replace(":", "-") + ".jpg",
       imageBase64: imageBytesToBase64(bytes),
       scheduledAt: scheduledIso,
-      idempotencyKey: await stableIdempotencyKey(publicationKey)
+      idempotencyKey: await stableIdempotencyKey(publicationKey + ":v2")
     };
   } catch (error) {
     const message = String(error?.message || error);
