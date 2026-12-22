@@ -1,4 +1,4 @@
-// Deployment trigger: channel ID and paragraph-preserving formatter fixes.
+// Deployment trigger: reconcile every missing native MAX scheduled slot.
 import { Image } from "imagescript";
 const MOSCOW = "Europe/Moscow";
 const TEXT_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast";
