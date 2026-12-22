@@ -119,6 +119,7 @@ jobs:
             const raw = response.body.toString("utf8");
             let parsed = {};
             try { parsed = JSON.parse(raw); } catch {}
+            console.log("MAX scheduled POST response:", response.status, raw.slice(0, 1200));
             if (response.status < 200 || response.status >= 300 || parsed.success === false) throw new Error("MAX API HTTP " + response.status + ": " + raw.slice(0, 800));
             return parsed;
           }
@@ -176,10 +177,11 @@ jobs:
             }, prepared.idempotencyKey);
             let messageId = String(result.message?.body?.mid || result.message?.mid || result.message_id || result.mid || "");
             if (!messageId) {
-              const listing = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent(prepared.chatId) + "&count=100", "GET", { Authorization: process.env.MAX_BOT_TOKEN });
+              const listing = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent(prepared.chatId) + ", "GET", { Authorization: process.env.MAX_BOT_TOKEN });
               const listingRaw = listing.body.toString("utf8");
               let listingJson = {};
               try { listingJson = JSON.parse(listingRaw); } catch {}
+              console.log("MAX scheduled GET response:", listing.status, listingRaw.slice(0, 1800));
               if (listing.status < 200 || listing.status >= 300) throw new Error("MAX accepted POST but scheduled list verification failed: HTTP " + listing.status + " " + listingRaw.slice(0, 500));
               const entries = listingJson.messages || listingJson.items || [];
               const expectedAt = new Date(prepared.scheduledAt).getTime();
