@@ -1,6 +1,11 @@
 // Deployment trigger: reconcile every missing native MAX scheduled slot.
 import { Image } from "imagescript";
 const MOSCOW = "Europe/Moscow";
+// Hard destination allowlist: psychology content must never enter PRO Football.
+const PSYCHOLOGY_CHANNEL_ID = "-76855273923200";
+function assertPsychologyChannel(chatId) {
+  if (String(chatId || "") !== PSYCHOLOGY_CHANNEL_ID) throw new Error("Refusing to queue Psychology content: MAX destination is not the dedicated Psychology channel");
+}
 const TEXT_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast";
 const IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
 
@@ -288,6 +293,7 @@ async function schedulePost(env, draft, bytes, publicationKey, scheduledAt) {
   const channel = await env.DB.prepare("SELECT setting_value FROM settings WHERE setting_key='max_channel_id'").first();
   const chatId = channel?.setting_value;
   if (!token || !chatId) throw new Error("MAX token or Psychology channel is not configured");
+  assertPsychologyChannel(chatId);
   if (scheduledAt <= Date.now()) throw new Error("Scheduled time must be in the future; refusing immediate publication");
   const imageUrl = String(env.MEDIA_BASE_URL || "https://psychology-max-channel-test.onegin343.workers.dev") + "/media/" + publicationKey.replace(":", "-") + ".jpg";
   const response = await fetch("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent(chatId), {
@@ -327,6 +333,7 @@ async function preparePublication(env, slot, referenceDate = new Date()) {
   const channel = await env.DB.prepare("SELECT setting_value FROM settings WHERE setting_key='max_channel_id'").first();
   const chatId = channel?.setting_value;
   if (!chatId) throw new Error("Psychology MAX channel is not configured");
+  assertPsychologyChannel(chatId);
   if (scheduledAt <= Date.now()) return { skipped: true, reason: "scheduled_time_not_in_future" };
   const existing = await env.DB.prepare("SELECT status, title, body, image_prompt, scheduled_at FROM publications WHERE publication_key = ?").bind(publicationKey).first();
   if (["scheduled", "published", "unknown"].includes(existing?.status)) {
@@ -418,13 +425,14 @@ export default {
     }
     if (url.pathname === "/health") {
       const channel = env.DB ? await env.DB.prepare("SELECT setting_value FROM settings WHERE setting_key='max_channel_id'").first() : null;
-      return json({ service: "psychology-max-channel-test", ok: true, maxTokenConfigured: !!env.MAX_BOT_TOKEN, channelConfigured: !!channel?.setting_value, databaseConfigured: !!env.DB, scheduleMoscow: ["10:00", "19:00"], preparationMoscow: ["09:00", "12:00"], deliveryMode: "max_scheduled_messages", pinnedPosts: false });
+      return json({ service: "psychology-max-channel-test", ok: true, maxTokenConfigured: !!env.MAX_BOT_TOKEN, channelConfigured: channel?.setting_value === PSYCHOLOGY_CHANNEL_ID, expectedChannelId: PSYCHOLOGY_CHANNEL_ID, configuredChannelMatches: channel?.setting_value === PSYCHOLOGY_CHANNEL_ID, databaseConfigured: !!env.DB, scheduleMoscow: ["10:00", "19:00"], preparationMoscow: ["09:00", "12:00"], deliveryMode: "max_scheduled_messages", pinnedPosts: false });
     }
     if (url.pathname === "/internal/max-event" && request.method === "POST") {
       if (!env.PSYCHOLOGY_FORWARD_SECRET || request.headers.get("authorization") !== "Bearer " + env.PSYCHOLOGY_FORWARD_SECRET) return json({ error: "Unauthorized" }, 401);
       const event = await request.json();
       if (event?.is_channel !== true || !event.chat_id || !["bot_added", "bot_removed"].includes(event.update_type)) return json({ error: "Invalid channel event" }, 400);
       const chatId = String(event.chat_id);
+      if (chatId !== PSYCHOLOGY_CHANNEL_ID) return json({ error: "Rejected: event is not from the dedicated Psychology MAX channel", expectedChannelId: PSYCHOLOGY_CHANNEL_ID }, 403);
       const current = await env.DB.prepare("SELECT setting_value FROM settings WHERE setting_key='max_channel_id'").first();
       if (event.update_type === "bot_added") {
         if (current?.setting_value && current.setting_value !== chatId) return json({ error: "A Psychology channel is already linked; refusing to overwrite it" }, 409);
