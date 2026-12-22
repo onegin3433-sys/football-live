@@ -128,7 +128,7 @@ async function generateDraft(env, recentTopics, fallbackKey) {
     }
   }
   console.error("AI draft generation failed; using reviewed fallback draft", String(lastError?.message || lastError || "unknown").slice(0, 300));
-  return fallbackDraft(fallbackKey);
+  return validateDraft(fallbackDraft(fallbackKey));
 }
 
 async function generateImage(env, prompt) {
