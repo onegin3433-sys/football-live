@@ -177,7 +177,7 @@ jobs:
             }, prepared.idempotencyKey);
             let messageId = String(result.message?.body?.mid || result.message?.mid || result.message_id || result.mid || "");
             if (!messageId) {
-              const listing = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent(prepared.chatId) + ", "GET", { Authorization: process.env.MAX_BOT_TOKEN });
+              const listing = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent(prepared.chatId), "GET", { Authorization: process.env.MAX_BOT_TOKEN });
               const listingRaw = listing.body.toString("utf8");
               let listingJson = {};
               try { listingJson = JSON.parse(listingRaw); } catch {}
