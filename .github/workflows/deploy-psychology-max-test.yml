@@ -80,7 +80,7 @@ jobs:
         timeout-minutes: 8
         env:
           ADMIN_KEY: ${{ secrets.PSYCHOLOGY_ADMIN_KEY }}
-          WORKER_URL: https://psychology-max-channel-test.workers.dev
+          WORKER_URL: https://psychology-max-channel-test.onegin343.workers.dev
         run: |
           node <<'NODE'
           const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
@@ -99,7 +99,7 @@ jobs:
           const batch = slots.slice(0, 6);
           if (batch.length < 4) throw new Error("Could not calculate enough future Moscow publication slots");
           for (const item of batch) {
-            const response = await fetch(WORKER_URL + "/admin/queue", {
+            const response = await fetch(process.env.WORKER_URL + "/admin/queue", {
               method: "POST",
               headers: { authorization: "Bearer " + process.env.ADMIN_KEY, "content-type": "application/json" },
               body: JSON.stringify({ date: item.date, slot: item.slot })
