@@ -210,6 +210,9 @@ async function preparePublication(env, slot, referenceDate = new Date()) {
   const localDate = parts.year + "-" + parts.month + "-" + parts.day;
   const publicationKey = localDate + ":" + slot;
   const scheduledAt = scheduledAtMs(localDate, slot);
+  const channel = await env.DB.prepare("SELECT setting_value FROM settings WHERE setting_key='max_channel_id'").first();
+  const chatId = channel?.setting_value;
+  if (!chatId) throw new Error("Psychology MAX channel is not configured");
   if (scheduledAt <= Date.now()) return { skipped: true, reason: "scheduled_time_not_in_future" };
   const existing = await env.DB.prepare("SELECT status, title, body, image_prompt, scheduled_at FROM publications WHERE publication_key = ?").bind(publicationKey).first();
   if (["scheduled", "published", "unknown"].includes(existing?.status)) {
@@ -217,7 +220,7 @@ async function preparePublication(env, slot, referenceDate = new Date()) {
   }
   if (existing?.status === "reserved" && existing.title && existing.body && existing.image_prompt) {
     return {
-      prepared: true, publicationKey, title: existing.title, body: existing.body,
+      prepared: true, publicationKey, chatId, title: existing.title, body: existing.body,
       imageUrl: String(env.MEDIA_BASE_URL || "https://psychology-max-channel-test.onegin343.workers.dev") + "/media/" + publicationKey.replace(":", "-") + ".jpg",
       scheduledAt: existing.scheduled_at,
       idempotencyKey: await stableIdempotencyKey(publicationKey)
@@ -239,7 +242,7 @@ async function preparePublication(env, slot, referenceDate = new Date()) {
     const topicKey = draft.title.toLocaleLowerCase("ru-RU").replace(/[^\p{L}\p{N}]+/gu, " ").trim().slice(0, 100);
     await env.DB.prepare("INSERT OR REPLACE INTO topic_history (topic_key, used_at) VALUES (?, ?)").bind(topicKey, new Date().toISOString()).run();
     return {
-      prepared: true, publicationKey, title: draft.title, body: draft.body,
+      prepared: true, publicationKey, chatId, title: draft.title, body: draft.body,
       imageUrl: String(env.MEDIA_BASE_URL || "https://psychology-max-channel-test.onegin343.workers.dev") + "/media/" + publicationKey.replace(":", "-") + ".jpg",
       scheduledAt: scheduledIso,
       idempotencyKey: await stableIdempotencyKey(publicationKey)
