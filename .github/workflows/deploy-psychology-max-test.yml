@@ -176,6 +176,7 @@ jobs:
             const memberInfo = JSON.parse(memberRaw);
             if (memberInfo.is_admin !== true || !Array.isArray(memberInfo.permissions) || !memberInfo.permissions.includes("write")) throw new Error("MAX bot is not an administrator with write permission in the configured Psychology channel");
             const imageToken = await uploadImage(prepared.imageBase64);
+            console.log("Scheduling prepared Psychology post:", JSON.stringify({ chatId: prepared.chatId, scheduledAt: new Date(prepared.scheduledAt).getTime(), title: prepared.title, imageBytes: Buffer.from(prepared.imageBase64, "base64").length }));
             const result = await maxPost("/scheduled-messages?chat_id=" + encodeURIComponent(prepared.chatId), {
               text: "<b>" + escapeHtml(prepared.title) + "</b>\n\n" + escapeHtml(prepared.body),
               format: "html", notify: true, scheduled_at: new Date(prepared.scheduledAt).getTime(),
@@ -183,21 +184,28 @@ jobs:
             }, prepared.idempotencyKey);
             let messageId = String(result.message?.body?.mid || result.message?.mid || result.message_id || result.mid || "");
             if (!messageId) {
-              const listing = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent(prepared.chatId), "GET", { Authorization: process.env.MAX_BOT_TOKEN });
-              const listingRaw = listing.body.toString("utf8");
-              let listingJson = {};
-              try { listingJson = JSON.parse(listingRaw); } catch {}
-              console.log("MAX scheduled GET response:", listing.status, listingRaw.slice(0, 1800));
-              if (listing.status < 200 || listing.status >= 300) throw new Error("MAX accepted POST but scheduled list verification failed: HTTP " + listing.status + " " + listingRaw.slice(0, 500));
-              const entries = listingJson.messages || listingJson.items || [];
+              let listingRaw = "";
+              let listingStatus = 0;
+              let match = null;
               const expectedAt = new Date(prepared.scheduledAt).getTime();
-              const match = entries.find(entry => {
-                const body = entry.message || entry.body || {};
-                const at = Number(entry.scheduled_at || entry.scheduledAt || 0);
-                return at === expectedAt && String(body.text || entry.text || "").includes(String(prepared.title));
-              });
+              for (let attempt = 1; attempt <= 5 && !match; attempt++) {
+                const listing = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent(prepared.chatId), "GET", { Authorization: process.env.MAX_BOT_TOKEN });
+                listingStatus = listing.status;
+                listingRaw = listing.body.toString("utf8");
+                let listingJson = {};
+                try { listingJson = JSON.parse(listingRaw); } catch {}
+                if (listing.status < 200 || listing.status >= 300) throw new Error("MAX scheduled list verification failed: HTTP " + listing.status + " " + listingRaw.slice(0, 500));
+                const entries = listingJson.messages || listingJson.items || [];
+                match = entries.find(entry => {
+                  const body = entry.message || entry.body || {};
+                  const at = Number(entry.scheduled_at || entry.scheduledAt || 0);
+                  return at === expectedAt && String(body.text || entry.text || "").includes(String(prepared.title));
+                });
+                if (!match && attempt < 5) await new Promise(resolve => setTimeout(resolve, 1200));
+              }
+              console.log("MAX scheduled GET verification:", listingStatus, listingRaw.slice(0, 1800));
               messageId = String(match?.message?.mid || match?.body?.mid || match?.mid || "");
-              if (!messageId) throw new Error("MAX POST returned HTTP success but no matching scheduled post was found in GET /scheduled-messages. Response: " + listingRaw.slice(0, 1000));
+              if (!messageId) throw new Error("MAX returned HTTP success but no scheduled post appeared after five checks. Response: " + listingRaw.slice(0, 1000));
             }
             const confirmed = await fetch(process.env.WORKER_URL + "/admin/confirm", {
               method: "POST", headers: { authorization: "Bearer " + process.env.ADMIN_KEY, "content-type": "application/json" },
