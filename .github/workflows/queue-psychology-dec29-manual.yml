@@ -140,6 +140,34 @@ jobs:
             return String(value).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
           }
 
+          async function uploadImage(imageUrl) {
+            const downloaded = await httpsRequest(imageUrl, "GET");
+            if (downloaded.status < 200 || downloaded.status >= 300 || downloaded.body.length < 1000) {
+              throw new Error("Could not download the prepared Unsplash image: HTTP " + downloaded.status);
+            }
+            const endpointResponse = await httpsRequest(
+              "https://platform-api2.max.ru/uploads?type=image",
+              "POST",
+              { Authorization: process.env.MAX_BOT_TOKEN }
+            );
+            const endpointRaw = endpointResponse.body.toString("utf8");
+            const endpoint = JSON.parse(endpointRaw || "{}");
+            if (endpointResponse.status < 200 || endpointResponse.status >= 300 || !endpoint.url) {
+              throw new Error("MAX upload URL request failed: HTTP " + endpointResponse.status + " " + endpointRaw.slice(0, 500));
+            }
+            const form = new FormData();
+            form.append("data", new Blob([downloaded.body], { type: "image/jpeg" }), "psychology-post.jpg");
+            const uploadResponse = await fetch(endpoint.url, { method: "POST", body: form });
+            const uploadRaw = await uploadResponse.text();
+            let uploaded = {};
+            try { uploaded = JSON.parse(uploadRaw); } catch {}
+            const token = uploaded.token || uploaded.photos?.["0"]?.token || uploaded.photos?.[0]?.token || endpoint.token;
+            if (!uploadResponse.ok || !token) {
+              throw new Error("MAX image upload failed: HTTP " + uploadResponse.status + " " + uploadRaw.slice(0, 500));
+            }
+            return token;
+          }
+
           async function schedulePost(post) {
             const scheduledAt = slotTimestamp(post.slot);
             const publicationKey = DATE + ":" + post.slot;
@@ -155,12 +183,13 @@ jobs:
               "--config=./psychology-max/wrangler.jsonc"
             ], { stdio: "inherit", env: process.env });
 
+            const imageToken = await uploadImage(post.imageUrl);
             const payload = {
               text: "<b>" + escapeHtml(post.title) + "</b>\n\n" + escapeHtml(post.body),
               format: "html",
               notify: true,
               scheduled_at: scheduledAt,
-              attachments: [{ type: "image", payload: { url: post.imageUrl } }]
+              attachments: [{ type: "image", payload: { token: imageToken } }]
             };
             const data = Buffer.from(JSON.stringify(payload));
             const response = await httpsRequest(
