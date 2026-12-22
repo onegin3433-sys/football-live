@@ -175,8 +175,23 @@ jobs:
               format: "html", notify: true, scheduled_at: new Date(prepared.scheduledAt).getTime(),
               attachments: [{ type: "image", payload: { token: imageToken } }]
             }, prepared.idempotencyKey);
-            const messageId = String(result.message?.body?.mid || result.message?.mid || result.message_id || result.mid || "");
-            if (!messageId) throw new Error("MAX returned no scheduled message ID: " + JSON.stringify(result).slice(0, 800));
+            let messageId = String(result.message?.body?.mid || result.message?.mid || result.message_id || result.mid || "");
+            if (!messageId) {
+              const listing = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent(prepared.chatId) + "&count=100", "GET", { Authorization: process.env.MAX_BOT_TOKEN });
+              const listingRaw = listing.body.toString("utf8");
+              let listingJson = {};
+              try { listingJson = JSON.parse(listingRaw); } catch {}
+              if (listing.status < 200 || listing.status >= 300) throw new Error("MAX accepted POST but scheduled list verification failed: HTTP " + listing.status + " " + listingRaw.slice(0, 500));
+              const entries = listingJson.messages || listingJson.items || [];
+              const expectedAt = new Date(prepared.scheduledAt).getTime();
+              const match = entries.find(entry => {
+                const body = entry.message || entry.body || {};
+                const at = Number(entry.scheduled_at || entry.scheduledAt || 0);
+                return at === expectedAt && String(body.text || entry.text || "").includes(String(prepared.title));
+              });
+              messageId = String(match?.message?.mid || match?.body?.mid || match?.mid || "");
+              if (!messageId) throw new Error("MAX POST returned HTTP success but no matching scheduled post was found in GET /scheduled-messages. Response: " + listingRaw.slice(0, 1000));
+            }
             const confirmed = await fetch(process.env.WORKER_URL + "/admin/confirm", {
               method: "POST", headers: { authorization: "Bearer " + process.env.ADMIN_KEY, "content-type": "application/json" },
               body: JSON.stringify({ publicationKey: prepared.publicationKey, messageId })
