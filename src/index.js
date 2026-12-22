@@ -4307,10 +4307,7 @@ export default {
           chatId: update.chat_id == null ? null : String(update.chat_id),
           timestamp: Number(update.timestamp || Date.now())
         };
-        await stub.fetch("https://poller/max/record-webhook", {
-          method: "POST", headers: { "content-type": "application/json" },
-          body: JSON.stringify(meta)
-        });
+        let psychologyForward = null;
         if ((update.update_type === "bot_added" || update.update_type === "bot_removed" || update.update_type === "bot_admin_permissions_changed") && update.is_channel === true && update.chat_id) {
           const incomingChatId = String(update.chat_id);
           const currentStatus = await (await stub.fetch("https://poller/max/status")).json();
@@ -4333,8 +4330,11 @@ export default {
                     body: JSON.stringify({ update_type: update.update_type === "bot_removed" ? "bot_removed" : "bot_added", is_channel: true, chat_id: incomingChatId }),
                     signal: AbortSignal.timeout(5000)
                   });
-                  if (!forwarded.ok) console.error("Psychology MAX channel event forwarding failed", forwarded.status);
+                  const responseText = await forwarded.text();
+                  psychologyForward = { attempted: true, status: forwarded.status, ok: forwarded.ok, response: responseText.slice(0, 400) };
+                  if (!forwarded.ok) console.error("Psychology MAX channel event forwarding failed", forwarded.status, responseText.slice(0, 400));
                 } catch (forwardError) {
+                  psychologyForward = { attempted: true, error: String(forwardError?.message || forwardError) };
                   console.error("Psychology MAX channel event forwarding error", String(forwardError?.message || forwardError));
                 }
               } else {
@@ -4358,6 +4358,10 @@ export default {
             }
           }
         }
+        await stub.fetch("https://poller/max/record-webhook", {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ...meta, psychologyForward })
+        });
         return json({ ok: true });
       } catch (error) {
         console.error("MAX webhook processing failed", error);
