@@ -3,7 +3,13 @@
   "tokenConfigured": true,
   "linked": true,
   "chatId": "-82360586150528",
-  "lastWebhook": null,
+  "lastWebhook": {
+    "received": true,
+    "updateType": "bot_admin_permissions_changed",
+    "isChannel": true,
+    "hasChatId": true,
+    "timestamp": 1797925642779
+  },
   "setupResult": {
     "ok": true,
     "result": {
