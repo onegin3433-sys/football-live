@@ -92,7 +92,7 @@ jobs:
         run: |
           set -euo pipefail
           curl -fsSL "https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt" -o "$MAX_CA_FILE"
-          node <<'NODE'
+          node --input-type=module <<'NODE'
           import https from "node:https";
           import fs from "node:fs";
           import tls from "node:tls";
