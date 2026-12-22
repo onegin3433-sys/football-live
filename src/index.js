@@ -4324,7 +4324,7 @@ export default {
               // Forward it to the isolated Psychology Worker only when explicitly configured.
               if (env.PSYCHOLOGY_EVENT_FORWARD_URL && env.PSYCHOLOGY_FORWARD_SECRET) {
                 try {
-                  const forwarded = await fetch(env.PSYCHOLOGY_EVENT_FORWARD_URL, {
+                  const forwarded = await env.PSYCHOLOGY_WORKER.fetch(env.PSYCHOLOGY_EVENT_FORWARD_URL, {
                     method: "POST",
                     headers: { "content-type": "application/json", "authorization": "Bearer " + env.PSYCHOLOGY_FORWARD_SECRET },
                     body: JSON.stringify({ update_type: update.update_type === "bot_removed" ? "bot_removed" : "bot_added", is_channel: true, chat_id: incomingChatId }),
