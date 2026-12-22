@@ -192,7 +192,7 @@ async function handleScheduled(env, controller) {
   const p = localParts(controller?.scheduledTime ? new Date(controller.scheduledTime) : new Date());
   const minute = Number(p.minute);
   const hour = Number(p.hour);
-  const slot = hour === 9 && minute < 10 ? "morning" : hour === 18 && minute < 10 ? "evening" : null;
+  const slot = hour === 9 && minute < 10 ? "morning" : hour === 12 && minute < 10 ? "evening" : null;
   if (!slot) return { skipped: true, reason: "outside_moscow_schedule" };
   return runPublication(env, slot, controller?.scheduledTime ? new Date(controller.scheduledTime) : new Date());
 }
@@ -205,7 +205,7 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/health") {
       const channel = env.DB ? await env.DB.prepare("SELECT setting_value FROM settings WHERE setting_key='max_channel_id'").first() : null;
-      return json({ service: "psychology-max-channel-test", ok: true, maxTokenConfigured: !!env.MAX_BOT_TOKEN, channelConfigured: !!channel?.setting_value, databaseConfigured: !!env.DB, scheduleMoscow: ["10:00", "19:00"], preparationMoscow: ["09:00", "18:00"], deliveryMode: "max_scheduled_messages", pinnedPosts: false });
+      return json({ service: "psychology-max-channel-test", ok: true, maxTokenConfigured: !!env.MAX_BOT_TOKEN, channelConfigured: !!channel?.setting_value, databaseConfigured: !!env.DB, scheduleMoscow: ["10:00", "19:00"], preparationMoscow: ["09:00", "12:00"], deliveryMode: "max_scheduled_messages", pinnedPosts: false });
     }
     if (url.pathname === "/internal/max-event" && request.method === "POST") {
       if (!env.PSYCHOLOGY_FORWARD_SECRET || request.headers.get("authorization") !== "Bearer " + env.PSYCHOLOGY_FORWARD_SECRET) return json({ error: "Unauthorized" }, 401);
