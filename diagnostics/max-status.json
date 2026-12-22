@@ -8,7 +8,8 @@
     "updateType": "bot_admin_permissions_changed",
     "isChannel": true,
     "hasChatId": true,
-    "timestamp": 1797926267399
+    "chatId": "-76855273923200",
+    "timestamp": 1797926609921
   },
   "setupResult": {
     "ok": true,
