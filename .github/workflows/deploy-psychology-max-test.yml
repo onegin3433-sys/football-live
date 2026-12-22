@@ -174,20 +174,36 @@ jobs:
               let listingJson = {};
               try { listingJson = JSON.parse(listingRaw); } catch {}
               const entries = listingJson.messages || listingJson.items || [];
-              const exists = entries.some(entry => {
+              const eveningEntry = entries.find(entry => {
                 const at = Number(entry.scheduled_at || entry.scheduledAt || entry.message?.scheduled_at || 0);
-                const body = entry.message || entry.body || {};
-                return at === expectedAt && String(body.text || entry.text || "").length > 0;
+                return at === expectedAt;
               });
-              console.log("Repair check for 2026-12-23 evening:", JSON.stringify({ status: listing.status, exists, count: entries.length }));
+              const morningEntry = entries.find(entry => {
+                const at = Number(entry.scheduled_at || entry.scheduledAt || entry.message?.scheduled_at || 0);
+                return at === Date.UTC(2026, 11, 23, 7, 0, 0, 0);
+              });
+              const textOf = entry => String((entry?.message || entry?.body || {}).text || entry?.text || "").trim();
+              const sameContent = !!eveningEntry && !!morningEntry &&
+                textOf(eveningEntry).replace(/\\s+/g, " ") === textOf(morningEntry).replace(/\\s+/g, " ");
+              console.log("Repair check for 2026-12-23 evening:", JSON.stringify({ status: listing.status, exists: !!eveningEntry, sameAsMorning: sameContent, count: entries.length }));
               if (listing.status < 200 || listing.status >= 300) throw new Error("Cannot verify 2026-12-23 evening in MAX: HTTP " + listing.status + " " + listingRaw.slice(0, 500));
-              if (!exists) {
+              if (!eveningEntry || sameContent) {
+                if (sameContent) {
+                  const duplicateId = String(eveningEntry.message?.mid || eveningEntry.body?.mid || eveningEntry.mid || "");
+                  if (!duplicateId) throw new Error("Duplicate evening post found but MAX did not return its message ID");
+                  const removed = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?message_id=" + encodeURIComponent(duplicateId), "DELETE", { Authorization: process.env.MAX_BOT_TOKEN });
+                  const removedRaw = removed.body.toString("utf8");
+                  let removedJson = {};
+                  try { removedJson = JSON.parse(removedRaw); } catch {}
+                  if (removed.status < 200 || removed.status >= 300 || removedJson.success === false) throw new Error("Could not remove duplicate evening post: HTTP " + removed.status + " " + removedRaw.slice(0, 500));
+                  console.log("Removed duplicate evening scheduled post:", duplicateId);
+                }
                 const reopened = await fetch(process.env.WORKER_URL + "/admin/reopen", {
                   method: "POST", headers: { authorization: "Bearer " + process.env.ADMIN_KEY, "content-type": "application/json" },
                   body: JSON.stringify({ publicationKey: "2026-12-23:evening" })
                 });
                 const reopenedText = await reopened.text();
-                if (!reopened.ok) throw new Error("Could not reopen missing 2026-12-23 evening post: " + reopenedText);
+                if (!reopened.ok) throw new Error("Could not reopen 2026-12-23 evening post: " + reopenedText);
                 const retry = await fetch(process.env.WORKER_URL + "/admin/queue", {
                   method: "POST", headers: { authorization: "Bearer " + process.env.ADMIN_KEY, "content-type": "application/json" },
                   body: JSON.stringify(item)
@@ -196,10 +212,9 @@ jobs:
                 if (!retry.ok) throw new Error("Could not prepare replacement for 2026-12-23 evening: " + retryText);
                 prepared = JSON.parse(retryText);
               } else {
-                console.log("2026-12-23 evening already exists in MAX; keeping it unchanged.");
+                console.log("2026-12-23 evening already exists in MAX with distinct content; keeping it unchanged.");
                 continue;
-              }
-            } else if (prepared.skipped) {
+              }            } else if (prepared.skipped) {
               console.log(item.date + " " + item.slot + ": skipped (" + (prepared.reason || "already processed") + ")");
               continue;
             }
