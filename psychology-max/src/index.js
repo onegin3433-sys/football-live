@@ -1,0 +1,183 @@
+const MOSCOW = "Europe/Moscow";
+const TEXT_MODEL = "@cf/meta/llama-3.1-8b-instruct";
+const IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8" } });
+}
+
+function localParts(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: MOSCOW, year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  }).formatToParts(date);
+  return Object.fromEntries(parts.map(p => [p.type, p.value]));
+}
+
+function cleanJson(raw) {
+  const value = String(raw || "").trim().replace(/^\x60{3}(?:json)?\s*/i, "").replace(/\s*\x60{3}$/i, "");
+  const start = value.indexOf("{"), end = value.lastIndexOf("}");
+  if (start < 0 || end <= start) throw new Error("AI did not return a JSON object");
+  return JSON.parse(value.slice(start, end + 1));
+}
+
+function validateDraft(draft) {
+  const title = String(draft?.title || "").trim();
+  const body = String(draft?.body || "").trim();
+  const imagePrompt = String(draft?.image_prompt || "").trim();
+  if (title.length < 8 || title.length > 100) throw new Error("Invalid post title length");
+  if (body.length < 450 || body.length > 1800) throw new Error("Post body must be 450–1800 characters");
+  if (!imagePrompt || imagePrompt.length > 900) throw new Error("Invalid image prompt");
+  if (/https?:\/\/|#\w+|\b(?:диагноз|лечить|лекарств)\b/i.test(body)) throw new Error("Post contains disallowed link, hashtag, or medical claim wording");
+  return { title, body, imagePrompt };
+}
+
+async function generateDraft(env, recentTopics) {
+  const prompt = [
+    "Ты редактор русскоязычного канала «Психология Саморазвитие».",
+    "Создай одну самостоятельную, полезную публикацию на тему психологии повседневной жизни, саморазвития, привычек, общения, эмоциональной грамотности или мотивации.",
+    "Не ставь диагнозы, не обещай лечение, не выдавай спорные психологические утверждения за научный факт.",
+    "Избегай банальностей, давления, токсичной позитивности и псевдонаучных советов. Дай конкретную практику или пример.",
+    "Пиши естественно по-русски, с ясной структурой и умеренными эмодзи. Не добавляй хэштеги, ссылки и подпись.",
+    "Не повторяй темы из недавней истории: " + recentTopics.join("; "),
+    "Верни только JSON с полями title, body, image_prompt. image_prompt — подробное описание эстетичной фотореалистичной редакционной иллюстрации 16:9 без текста, букв, логотипов и водяных знаков.",
+    "body — 600–1200 знаков, не считай заголовок."
+  ].join("\n");
+  const result = await env.AI.run(TEXT_MODEL, {
+    messages: [
+      { role: "system", content: "Отвечай только корректным JSON. Не используй Markdown-ограждения." },
+      { role: "user", content: prompt }
+    ],
+    max_tokens: 1100,
+    temperature: 0.75
+  });
+  const raw = result?.response || result?.result || result?.output_text || "";
+  return validateDraft(cleanJson(raw));
+}
+
+async function generateImage(env, prompt) {
+  const result = await env.AI.run(IMAGE_MODEL, {
+    prompt: prompt + ". Wide landscape composition, 16:9 aspect ratio, refined editorial photography, natural light, no text, no typography, no logo, no watermark.",
+    width: 1024,
+    height: 576,
+    num_steps: 4
+  });
+  if (result instanceof ReadableStream) return new Response(result).arrayBuffer();
+  if (result?.image) return result.image instanceof ArrayBuffer ? result.image : Uint8Array.from(atob(result.image), c => c.charCodeAt(0));
+  if (result instanceof ArrayBuffer || result instanceof Uint8Array) return result;
+  throw new Error("Image model returned an unsupported image payload");
+}
+
+async function uploadImage(token, bytes) {
+  const endpointResponse = await fetch("https://platform-api2.max.ru/uploads?type=image", {
+    headers: { Authorization: token }, signal: AbortSignal.timeout(20000)
+  });
+  const endpointText = await endpointResponse.text();
+  let endpoint;
+  try { endpoint = JSON.parse(endpointText); } catch { endpoint = {}; }
+  if (!endpointResponse.ok || !endpoint.url) throw new Error("MAX image upload URL failed: " + endpointResponse.status);
+  const form = new FormData();
+  form.append("data", new Blob([bytes], { type: "image/jpeg" }), "psychology-post.jpg");
+  const uploadResponse = await fetch(endpoint.url, { method: "POST", body: form, signal: AbortSignal.timeout(30000) });
+  const uploadText = await uploadResponse.text();
+  let uploaded;
+  try { uploaded = JSON.parse(uploadText); } catch { uploaded = {}; }
+  const imageToken = uploaded.token || uploaded.photos?.["0"]?.token || uploaded.photos?.[0]?.token;
+  if (!uploadResponse.ok || !imageToken) throw new Error("MAX image upload failed: " + uploadResponse.status);
+  return imageToken;
+}
+
+async function publish(env, draft, bytes) {
+  const token = env.MAX_BOT_TOKEN;
+  const chatId = env.MAX_CHANNEL_ID;
+  if (!token || !chatId || chatId === "SET_ONLY_AFTER_SAFE_CHANNEL_LINK") throw new Error("MAX token or explicit test channel ID is not configured");
+  const imageToken = await uploadImage(token, bytes);
+  const response = await fetch("https://platform-api2.max.ru/messages?chat_id=" + encodeURIComponent(chatId), {
+    method: "POST",
+    headers: { Authorization: token, "content-type": "application/json" },
+    body: JSON.stringify({
+      text: "<b>" + escapeHtml(draft.title) + "</b>\n\n" + escapeHtml(draft.body),
+      format: "html",
+      notify: true,
+      attachments: [{ type: "image", payload: { token: imageToken } }]
+    }),
+    signal: AbortSignal.timeout(25000)
+  });
+  const raw = await response.text();
+  let result;
+  try { result = JSON.parse(raw); } catch { result = {}; }
+  if (!response.ok || result.success === false) throw new Error("MAX message send failed: HTTP " + response.status + " " + raw.slice(0, 300));
+  return String(result.message?.body?.mid || result.message?.mid || result.message_id || result.mid || "");
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+}
+
+async function runPublication(env, slot, forced = false) {
+  const parts = localParts();
+  const localDate = parts.year + "-" + parts.month + "-" + parts.day;
+  const publicationKey = localDate + ":" + slot;
+  const existing = await env.DB.prepare("SELECT status FROM publications WHERE publication_key = ?").bind(publicationKey).first();
+  if (existing?.status === "published" || existing?.status === "reserved" || existing?.status === "unknown") {
+    return { skipped: true, reason: "already_processed", status: existing.status };
+  }
+  await env.DB.prepare(
+    "INSERT INTO publications (publication_key, local_date, slot, status, created_at) VALUES (?, ?, ?, 'reserved', ?) ON CONFLICT(publication_key) DO UPDATE SET status='reserved', error=NULL"
+  ).bind(publicationKey, localDate, slot, new Date().toISOString()).run();
+
+  try {
+    const topics = await env.DB.prepare("SELECT topic_key FROM topic_history ORDER BY used_at DESC LIMIT 12").all();
+    let draft, lastError;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try { draft = await generateDraft(env, (topics.results || []).map(x => x.topic_key)); break; }
+      catch (error) { lastError = error; }
+    }
+    if (!draft) throw lastError || new Error("Draft generation failed");
+    const bytes = await generateImage(env, draft.imagePrompt);
+    const messageId = await publish(env, draft, bytes);
+    await env.DB.prepare(
+      "UPDATE publications SET status='published', title=?, body=?, image_prompt=?, max_message_id=?, published_at=? WHERE publication_key=?"
+    ).bind(draft.title, draft.body, draft.imagePrompt, messageId || null, new Date().toISOString(), publicationKey).run();
+    const topicKey = draft.title.toLocaleLowerCase("ru-RU").replace(/[^\p{L}\p{N}]+/gu, " ").trim().slice(0, 100);
+    await env.DB.prepare("INSERT OR REPLACE INTO topic_history (topic_key, used_at) VALUES (?, ?)").bind(topicKey, new Date().toISOString()).run();
+    return { published: true, publicationKey, messageId };
+  } catch (error) {
+    const message = String(error?.message || error);
+    const uncertain = /timeout|timed out|network|fetch failed/i.test(message);
+    await env.DB.prepare("UPDATE publications SET status=?, error=? WHERE publication_key=?")
+      .bind(uncertain ? "unknown" : "failed", message.slice(0, 1000), publicationKey).run();
+    throw error;
+  }
+}
+
+async function handleScheduled(env, controller) {
+  const p = localParts(controller?.scheduledTime ? new Date(controller.scheduledTime) : new Date());
+  const minute = Number(p.minute);
+  const hour = Number(p.hour);
+  const slot = hour === 10 && minute < 10 ? "morning" : hour === 19 && minute < 10 ? "evening" : null;
+  if (!slot) return { skipped: true, reason: "outside_moscow_schedule" };
+  return runPublication(env, slot);
+}
+
+export default {
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(handleScheduled(env, controller).catch(error => console.error("Psychology publication failed", error)));
+  },
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname === "/health") {
+      return json({ service: "psychology-max-channel-test", ok: true, maxTokenConfigured: !!env.MAX_BOT_TOKEN, channelConfigured: !!env.MAX_CHANNEL_ID && env.MAX_CHANNEL_ID !== "SET_ONLY_AFTER_SAFE_CHANNEL_LINK", databaseConfigured: !!env.DB, scheduleMoscow: ["10:00", "19:00"], pinnedPosts: false });
+    }
+    if (url.pathname === "/admin/run" && request.method === "POST") {
+      if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
+      const slot = url.searchParams.get("slot");
+      if (!["morning", "evening"].includes(slot)) return json({ error: "slot must be morning or evening" }, 400);
+      try { return json(await runPublication(env, slot, true)); }
+      catch (error) { return json({ ok: false, error: String(error?.message || error) }, 500); }
+    }
+    return json({ error: "Not found" }, 404);
+  }
+};
+
+export { cleanJson, validateDraft, localParts };
