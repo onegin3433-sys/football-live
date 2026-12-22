@@ -17,6 +17,7 @@
   ],
   "vars": {
     "TIME_ZONE": "Europe/Moscow",
-    "CHANNEL_LABEL": "Психология Саморазвитие"
+    "CHANNEL_LABEL": "Психология Саморазвитие",
+    "MEDIA_BASE_URL": "https://psychology-max-channel-test.onegin343.workers.dev"
   }
 }
