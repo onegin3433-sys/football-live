@@ -99,8 +99,9 @@ async function uploadImage(token, bytes) {
 
 async function publish(env, draft, bytes) {
   const token = env.MAX_BOT_TOKEN;
-  const chatId = env.MAX_CHANNEL_ID;
-  if (!token || !chatId || chatId === "SET_ONLY_AFTER_SAFE_CHANNEL_LINK") throw new Error("MAX token or explicit test channel ID is not configured");
+  const channel = await env.DB.prepare("SELECT setting_value FROM settings WHERE setting_key='max_channel_id'").first();
+  const chatId = channel?.setting_value;
+  if (!token || !chatId) throw new Error("MAX token or safely linked Psychology test channel is not configured");
   const imageToken = await uploadImage(token, bytes);
   const response = await fetch("https://platform-api2.max.ru/messages?chat_id=" + encodeURIComponent(chatId), {
     method: "POST",
@@ -177,7 +178,25 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/health") {
-      return json({ service: "psychology-max-channel-test", ok: true, maxTokenConfigured: !!env.MAX_BOT_TOKEN, channelConfigured: !!env.MAX_CHANNEL_ID && env.MAX_CHANNEL_ID !== "SET_ONLY_AFTER_SAFE_CHANNEL_LINK", databaseConfigured: !!env.DB, scheduleMoscow: ["10:00", "19:00"], pinnedPosts: false });
+      const channel = env.DB ? await env.DB.prepare("SELECT setting_value FROM settings WHERE setting_key='max_channel_id'").first() : null;
+      return json({ service: "psychology-max-channel-test", ok: true, maxTokenConfigured: !!env.MAX_BOT_TOKEN, channelConfigured: !!channel?.setting_value, databaseConfigured: !!env.DB, scheduleMoscow: ["10:00", "19:00"], pinnedPosts: false });
+    }
+    if (url.pathname === "/internal/max-event" && request.method === "POST") {
+      if (!env.PSYCHOLOGY_FORWARD_SECRET || request.headers.get("authorization") !== "Bearer " + env.PSYCHOLOGY_FORWARD_SECRET) return json({ error: "Unauthorized" }, 401);
+      const event = await request.json();
+      if (event?.is_channel !== true || !event.chat_id || !["bot_added", "bot_removed"].includes(event.update_type)) return json({ error: "Invalid channel event" }, 400);
+      const chatId = String(event.chat_id);
+      const current = await env.DB.prepare("SELECT setting_value FROM settings WHERE setting_key='max_channel_id'").first();
+      if (event.update_type === "bot_added") {
+        if (current?.setting_value && current.setting_value !== chatId) return json({ error: "A Psychology channel is already linked; refusing to overwrite it" }, 409);
+        await env.DB.prepare("INSERT OR REPLACE INTO settings (setting_key, setting_value, updated_at) VALUES ('max_channel_id', ?, ?)").bind(chatId, new Date().toISOString()).run();
+        return json({ ok: true, linked: true });
+      }
+      if (current?.setting_value === chatId) {
+        await env.DB.prepare("DELETE FROM settings WHERE setting_key='max_channel_id' AND setting_value=?").bind(chatId).run();
+        return json({ ok: true, linked: false });
+      }
+      return json({ ok: true, ignored: true, reason: "channel_id_does_not_match" });
     }
     if (url.pathname === "/admin/run" && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
