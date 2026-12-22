@@ -141,7 +141,12 @@ function imageBytesToBase64(value) {
 }
 
 function imageBase64ToBytes(value) {
-  const binary = atob(String(value || ""));
+  if (value instanceof Uint8Array) return value;
+  if (value instanceof ArrayBuffer) return new Uint8Array(value);
+  if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  const raw = String(value || "").trim();
+  if (!raw) return new Uint8Array();
+  const binary = atob(raw);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return bytes;
@@ -235,6 +240,15 @@ async function preparePublication(env, slot, referenceDate = new Date()) {
     return { skipped: true, reason: "already_processed", status: existing.status };
   }
   if (existing?.status === "reserved" && existing.title && existing.body && existing.image_prompt) {
+    const asset = await env.DB.prepare("SELECT image FROM media_assets WHERE asset_key = ?").bind(publicationKey).first();
+    let validImage = false;
+    try { validImage = imageBase64ToBytes(asset?.image).byteLength > 1000; } catch {}
+    if (!validImage) {
+      const repairedBytes = await generateImage(env, existing.image_prompt);
+      if (!repairedBytes || repairedBytes.byteLength < 1000) throw new Error("Regenerated Psychology image is empty");
+      await env.DB.prepare("INSERT OR REPLACE INTO media_assets (asset_key, image, created_at) VALUES (?, ?, ?)")
+        .bind(publicationKey, imageBytesToBase64(repairedBytes), new Date().toISOString()).run();
+    }
     return {
       prepared: true, publicationKey, chatId, title: existing.title, body: existing.body,
       imageUrl: String(env.MEDIA_BASE_URL || "https://psychology-max-channel-test.onegin343.workers.dev") + "/media/" + publicationKey.replace(":", "-") + ".jpg",
