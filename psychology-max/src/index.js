@@ -230,7 +230,7 @@ export default {
       try { input = await request.json(); } catch { return json({ error: "Invalid JSON body" }, 400); }
       const date = String(input?.date || "");
       const slot = input?.slot;
-      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !["morning", "evening"].includes(slot)) {
+      if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date) || !["morning", "evening"].includes(slot)) {
         return json({ error: "date must be YYYY-MM-DD and slot must be morning or evening" }, 400);
       }
       const referenceDate = new Date(date + "T12:00:00+03:00");
