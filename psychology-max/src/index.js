@@ -224,6 +224,29 @@ export default {
       }
       return json({ ok: true, ignored: true, reason: "channel_id_does_not_match" });
     }
+    if (url.pathname === "/admin/queue" && request.method === "POST") {
+      if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
+      let input;
+      try { input = await request.json(); } catch { return json({ error: "Invalid JSON body" }, 400); }
+      const date = String(input?.date || "");
+      const slot = input?.slot;
+      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !["morning", "evening"].includes(slot)) {
+        return json({ error: "date must be YYYY-MM-DD and slot must be morning or evening" }, 400);
+      }
+      const referenceDate = new Date(date + "T12:00:00+03:00");
+      if (localParts(referenceDate).year + "-" + localParts(referenceDate).month + "-" + localParts(referenceDate).day !== date) {
+        return json({ error: "Invalid Moscow calendar date" }, 400);
+      }
+      const scheduledAt = scheduledAtMs(date, slot);
+      if (scheduledAt <= Date.now() || scheduledAt > Date.now() + 365 * 24 * 60 * 60 * 1000) {
+        return json({ error: "Scheduled time must be in the future and within 365 days" }, 400);
+      }
+      try {
+        return json(await runPublication(env, slot, referenceDate));
+      } catch (error) {
+        return json({ ok: false, error: String(error?.message || error) }, 502);
+      }
+    }
     if (url.pathname === "/admin/run" && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
       const slot = url.searchParams.get("slot");
