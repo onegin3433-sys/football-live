@@ -15,6 +15,9 @@
     { "tag": "v2", "new_sqlite_classes": ["NewsPoller"] }
   ],
   "ai": { "binding": "AI" },
+  "services": [
+    { "binding": "PSYCHOLOGY_WORKER", "service": "psychology-max-channel-test" }
+  ],
   "d1_databases": [
     {
       "binding": "DB",
