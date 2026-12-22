@@ -158,7 +158,7 @@ jobs:
               if (at > now) slots.push({ date, slot });
             }
           }
-          const batch = slots.slice(0, 6);
+          const batch = slots.slice(0, 8);
           if (batch.length < 4) throw new Error("Could not calculate enough future Moscow publication slots");
           for (const item of batch) {
             const preparedResponse = await fetch(process.env.WORKER_URL + "/admin/queue", {
