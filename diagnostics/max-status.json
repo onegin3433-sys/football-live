@@ -9,7 +9,13 @@
     "isChannel": true,
     "hasChatId": true,
     "chatId": "-76855273923200",
-    "timestamp": 1797926609921
+    "timestamp": 1797926848323,
+    "psychologyForward": {
+      "attempted": true,
+      "status": 404,
+      "ok": false,
+      "response": "error code: 1042\n"
+    }
   },
   "setupResult": {
     "ok": true,
