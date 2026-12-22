@@ -4310,15 +4310,52 @@ export default {
           method: "POST", headers: { "content-type": "application/json" },
           body: JSON.stringify(meta)
         });
-        if (update.update_type === "bot_added" && update.is_channel === true && update.chat_id) {
-          const result = await stub.fetch("https://poller/max/set-channel", {
-            method: "POST", headers: { "content-type": "application/json" },
-            body: JSON.stringify({ chat_id: String(update.chat_id) })
-          });
-          if (!result.ok) throw new Error("Failed to persist MAX channel ID: " + result.status);
-        }
-        if (update.update_type === "bot_removed" && update.is_channel === true) {
-          await stub.fetch("https://poller/max/clear-channel", { method: "POST" });
+        if ((update.update_type === "bot_added" || update.update_type === "bot_removed") && update.is_channel === true && update.chat_id) {
+          const incomingChatId = String(update.chat_id);
+          const currentStatus = await (await stub.fetch("https://poller/max/status")).json();
+          if (update.update_type === "bot_added") {
+            if (!currentStatus.chatId) {
+              // Preserve the legacy first-link behavior for PRO Football.
+              const linked = await stub.fetch("https://poller/max/set-channel", {
+                method: "POST", headers: { "content-type": "application/json" },
+                body: JSON.stringify({ chat_id: incomingChatId })
+              });
+              if (!linked.ok) throw new Error("Failed to persist initial PRO Football MAX channel ID: " + linked.status);
+            } else if (String(currentStatus.chatId) !== incomingChatId) {
+              // A second channel must never replace the existing PRO Football destination.
+              // Forward it to the isolated Psychology Worker only when explicitly configured.
+              if (env.PSYCHOLOGY_EVENT_FORWARD_URL && env.PSYCHOLOGY_FORWARD_SECRET) {
+                try {
+                  const forwarded = await fetch(env.PSYCHOLOGY_EVENT_FORWARD_URL, {
+                    method: "POST",
+                    headers: { "content-type": "application/json", "authorization": "Bearer " + env.PSYCHOLOGY_FORWARD_SECRET },
+                    body: JSON.stringify({ update_type: update.update_type, is_channel: true, chat_id: incomingChatId }),
+                    signal: AbortSignal.timeout(5000)
+                  });
+                  if (!forwarded.ok) console.error("Psychology MAX channel event forwarding failed", forwarded.status);
+                } catch (forwardError) {
+                  console.error("Psychology MAX channel event forwarding error", String(forwardError?.message || forwardError));
+                }
+              } else {
+                console.log("Additional MAX channel detected; PRO Football channel preserved; Psychology forwarding is not configured");
+              }
+            }
+          } else if (String(currentStatus.chatId || "") === incomingChatId) {
+            // Removing PRO Football only clears its own channel; other channels are isolated.
+            await stub.fetch("https://poller/max/clear-channel", { method: "POST" });
+          } else if (env.PSYCHOLOGY_EVENT_FORWARD_URL && env.PSYCHOLOGY_FORWARD_SECRET) {
+            try {
+              const forwarded = await fetch(env.PSYCHOLOGY_EVENT_FORWARD_URL, {
+                method: "POST",
+                headers: { "content-type": "application/json", "authorization": "Bearer " + env.PSYCHOLOGY_FORWARD_SECRET },
+                body: JSON.stringify({ update_type: update.update_type, is_channel: true, chat_id: incomingChatId }),
+                signal: AbortSignal.timeout(5000)
+              });
+              if (!forwarded.ok) console.error("Psychology MAX channel removal forwarding failed", forwarded.status);
+            } catch (forwardError) {
+              console.error("Psychology MAX channel removal forwarding error", String(forwardError?.message || forwardError));
+            }
+          }
         }
         return json({ ok: true });
       } catch (error) {

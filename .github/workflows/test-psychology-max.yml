@@ -1,0 +1,31 @@
+name: Test Psychology MAX worker
+
+on:
+  push:
+    branches:
+      - test/psychology-max-channel
+    paths:
+      - "psychology-max/**"
+      - ".github/workflows/test-psychology-max.yml"
+  pull_request:
+    paths:
+      - "psychology-max/**"
+      - ".github/workflows/test-psychology-max.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/test/psychology-max-channel'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: node --check src/index.js
+      - run: node --check psychology-max/src/index.js
+      - run: node --test psychology-max/tests/*.test.mjs

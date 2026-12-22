@@ -1,0 +1,22 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "psychology-max-channel-test",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-22",
+  "workers_dev": true,
+  "triggers": {
+    "crons": ["0 7 * * *", "0 16 * * *"]
+  },
+  "ai": { "binding": "AI" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "psychology-max-test",
+      "database_id": "REPLACE_WITH_NEW_DEDICATED_D1_DATABASE_ID"
+    }
+  ],
+  "vars": {
+    "TIME_ZONE": "Europe/Moscow",
+    "CHANNEL_LABEL": "Психология Саморазвитие"
+  }
+}
