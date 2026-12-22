@@ -122,10 +122,9 @@ jobs:
             if (response.status < 200 || response.status >= 300 || parsed.success === false) throw new Error("MAX API HTTP " + response.status + ": " + raw.slice(0, 800));
             return parsed;
           }
-          async function uploadImage(imageUrl) {
-            const imageResponse = await fetch(imageUrl);
-            if (!imageResponse.ok) throw new Error("Worker image URL returned HTTP " + imageResponse.status);
-            const imageBytes = Buffer.from(await imageResponse.arrayBuffer());
+          async function uploadImage(imageBase64) {
+            if (!imageBase64 || typeof imageBase64 !== "string") throw new Error("Worker did not return prepared image bytes");
+            const imageBytes = Buffer.from(imageBase64, "base64");
             const endpointResponse = await httpsRequest("https://platform-api2.max.ru/uploads?type=image", "POST", {
               Authorization: process.env.MAX_BOT_TOKEN
             });
@@ -168,8 +167,8 @@ jobs:
             if (!preparedResponse.ok) throw new Error("Preparation failed for " + item.date + " " + item.slot + ": " + preparedText);
             const prepared = JSON.parse(preparedText);
             if (prepared.skipped) { console.log(item.date + " " + item.slot + ": skipped (" + (prepared.reason || "already processed") + ")"); continue; }
-            if (!prepared.prepared || !prepared.chatId || !prepared.imageUrl || !prepared.idempotencyKey) throw new Error("Worker returned incomplete prepared post: " + preparedText);
-            const imageToken = await uploadImage(prepared.imageUrl);
+            if (!prepared.prepared || !prepared.chatId || !prepared.imageBase64 || !prepared.idempotencyKey) throw new Error("Worker returned incomplete prepared post: " + preparedText);
+            const imageToken = await uploadImage(prepared.imageBase64);
             const result = await maxPost("/scheduled-messages?chat_id=" + encodeURIComponent(prepared.chatId), {
               text: "<b>" + escapeHtml(prepared.title) + "</b>\n\n" + escapeHtml(prepared.body),
               format: "html", notify: true, scheduled_at: new Date(prepared.scheduledAt).getTime(),
