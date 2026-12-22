@@ -265,4 +265,29 @@ jobs:
             if (!confirmed.ok) throw new Error("MAX accepted post but Worker confirmation failed: " + confirmedText);
             console.log(item.date + " " + item.slot + ": " + confirmedText);
           }
+
+          // Read-only audit of every currently scheduled MAX post.
+          const auditListing = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent("-76855273923200") + "&count=100", "GET", { Authorization: process.env.MAX_BOT_TOKEN });
+          const auditRaw = auditListing.body.toString("utf8");
+          if (auditListing.status < 200 || auditListing.status >= 300) throw new Error("MAX duplicate audit failed: HTTP " + auditListing.status + " " + auditRaw.slice(0, 500));
+          const auditJson = JSON.parse(auditRaw || "{}");
+          const auditEntries = auditJson.messages || auditJson.items || [];
+          const auditPosts = auditEntries.map(entry => {
+            const msg = entry.message || entry.body || {};
+            const rawText = String(msg.text || entry.text || "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\\s+/g, " ").trim();
+            const scheduled = Number(entry.scheduled_at || entry.scheduledAt || msg.scheduled_at || 0);
+            const title = (rawText.split(/\\s+/).slice(0, 12).join(" ")).slice(0, 110);
+            const words = new Set(rawText.toLocaleLowerCase("ru-RU").match(/[\\p{L}\\p{N}]{3,}/gu) || []);
+            return { scheduled, title, rawText, words };
+          }).filter(x => x.rawText);
+          const pairs = [];
+          for (let i = 0; i < auditPosts.length; i++) for (let j = i + 1; j < auditPosts.length; j++) {
+            const a = auditPosts[i], b = auditPosts[j];
+            const intersection = [...a.words].filter(w => b.words.has(w)).length;
+            const union = new Set([...a.words, ...b.words]).size;
+            const similarity = union ? intersection / union : 0;
+            const exact = a.rawText.toLocaleLowerCase("ru-RU") === b.rawText.toLocaleLowerCase("ru-RU");
+            if (exact || similarity >= 0.68) pairs.push({ first: new Date(a.scheduled).toISOString(), second: new Date(b.scheduled).toISOString(), similarity: Number(similarity.toFixed(3)), exact });
+          }
+          console.log("MAX SCHEDULED CONTENT AUDIT:", JSON.stringify({ count: auditPosts.length, posts: auditPosts.map(x => ({ scheduledAt: x.scheduled ? new Date(x.scheduled).toISOString() : null, title: x.title })), similarPairs: pairs }));
           NODE
