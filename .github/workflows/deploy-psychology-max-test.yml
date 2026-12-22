@@ -96,6 +96,7 @@ jobs:
           import https from "node:https";
           import fs from "node:fs";
           import tls from "node:tls";
+          import { randomUUID } from "node:crypto";
           const ca = [...tls.rootCertificates, fs.readFileSync(process.env.MAX_CA_FILE)];
           function httpsRequest(url, method, headers = {}, body) {
             return new Promise((resolve, reject) => {
@@ -278,7 +279,7 @@ jobs:
             const scheduled = Number(entry.scheduled_at || entry.scheduledAt || msg.scheduled_at || 0);
             const title = (rawText.split(/\s+/).slice(0, 12).join(" ")).slice(0, 110);
             const words = new Set(rawText.toLocaleLowerCase("ru-RU").match(/[\p{L}\p{N}]{3,}/gu) || []);
-            return { scheduled, title, rawText, words };
+            return { scheduled, title, rawText, words, entry };
           }).filter(x => x.rawText);
           const pairs = [];
           for (let i = 0; i < auditPosts.length; i++) for (let j = i + 1; j < auditPosts.length; j++) {
@@ -290,4 +291,85 @@ jobs:
             if (exact || similarity >= 0.68) pairs.push({ first: new Date(a.scheduled).toISOString(), second: new Date(b.scheduled).toISOString(), similarity: Number(similarity.toFixed(3)), exact });
           }
           console.log("MAX SCHEDULED CONTENT AUDIT:", JSON.stringify({ count: auditPosts.length, posts: auditPosts.map(x => ({ scheduledAt: x.scheduled ? new Date(x.scheduled).toISOString() : null, title: x.title })), similarPairs: pairs }));
+
+          // Automatically replace later exact duplicates, keeping the earliest scheduled copy.
+          const exactGroups = new Map();
+          for (const post of auditPosts) {
+            const key = post.rawText.toLocaleLowerCase("ru-RU");
+            if (!exactGroups.has(key)) exactGroups.set(key, []);
+            exactGroups.get(key).push(post);
+          }
+          const duplicateSlots = [];
+          for (const group of exactGroups.values()) {
+            if (group.length < 2) continue;
+            group.sort((a, b) => a.scheduled - b.scheduled);
+            for (const duplicate of group.slice(1)) duplicateSlots.push(duplicate);
+          }
+          duplicateSlots.sort((a, b) => a.scheduled - b.scheduled);
+          for (const duplicate of duplicateSlots) {
+            const msg = duplicate.entry.message || duplicate.entry.body || {};
+            const duplicateId = String(msg.mid || duplicate.entry.mid || "");
+            if (!duplicateId || !duplicate.scheduled) throw new Error("Exact duplicate found but MAX message ID or scheduled_at is missing");
+            const localParts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).formatToParts(new Date(duplicate.scheduled)).map(p => [p.type, p.value]));
+            const date = localParts.year + "-" + localParts.month + "-" + localParts.day;
+            const hour = Number(localParts.hour);
+            const slot = hour === 10 ? "morning" : hour === 19 ? "evening" : "";
+            if (!slot) throw new Error("Cannot map duplicate scheduled time to a Psychology slot: " + new Date(duplicate.scheduled).toISOString());
+            const publicationKey = date + ":" + slot;
+            console.log("Replacing exact duplicate:", JSON.stringify({ publicationKey, duplicateId, title: duplicate.title }));
+            const removed = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?message_id=" + encodeURIComponent(duplicateId), "DELETE", { Authorization: process.env.MAX_BOT_TOKEN });
+            const removedRaw = removed.body.toString("utf8");
+            let removedJson = {};
+            try { removedJson = JSON.parse(removedRaw); } catch {}
+            if (removed.status < 200 || removed.status >= 300 || removedJson.success === false) throw new Error("Could not remove exact duplicate " + publicationKey + ": HTTP " + removed.status + " " + removedRaw.slice(0, 500));
+
+            const reopened = await fetch(process.env.WORKER_URL + "/admin/reopen", {
+              method: "POST", headers: { authorization: "Bearer " + process.env.ADMIN_KEY, "content-type": "application/json" },
+              body: JSON.stringify({ publicationKey })
+            });
+            const reopenedText = await reopened.text();
+            if (!reopened.ok) throw new Error("Could not reopen duplicate slot " + publicationKey + ": " + reopenedText);
+            const preparedResponse = await fetch(process.env.WORKER_URL + "/admin/queue", {
+              method: "POST", headers: { authorization: "Bearer " + process.env.ADMIN_KEY, "content-type": "application/json" },
+              body: JSON.stringify({ date, slot })
+            });
+            const preparedText = await preparedResponse.text();
+            if (!preparedResponse.ok) throw new Error("Could not prepare replacement for " + publicationKey + ": " + preparedText);
+            const prepared = JSON.parse(preparedText);
+            if (!prepared.prepared || !prepared.chatId || !prepared.imageBase64) throw new Error("Replacement preparation incomplete for " + publicationKey + ": " + preparedText.slice(0, 500));
+            const normalizedReplacement = (prepared.title + " " + prepared.body).toLocaleLowerCase("ru-RU").replace(/\\s+/g, " ").trim();
+            const conflicts = auditPosts.some(post => post.scheduled !== duplicate.scheduled && post.rawText.toLocaleLowerCase("ru-RU") === normalizedReplacement);
+            if (conflicts) throw new Error("Generated replacement still duplicates another scheduled post for " + publicationKey + "; refusing to publish it");
+            const imageToken = await uploadImage(prepared.imageBase64);
+            const postResult = await maxPost("/scheduled-messages?chat_id=" + encodeURIComponent(prepared.chatId), {
+              text: "<b>" + escapeHtml(prepared.title) + "</b>\\n\\n" + escapeHtml(prepared.body),
+              format: "html", notify: true, scheduled_at: new Date(prepared.scheduledAt).getTime(),
+              attachments: [{ type: "image", payload: { token: imageToken } }]
+            }, randomUUID());
+            let replacementId = String(postResult.message?.body?.mid || postResult.message?.mid || postResult.message_id || postResult.mid || "");
+            if (!replacementId) {
+              let verified = null;
+              for (let attempt = 1; attempt <= 5 && !verified; attempt++) {
+                const check = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent(prepared.chatId) + "&count=100", "GET", { Authorization: process.env.MAX_BOT_TOKEN });
+                const checkRaw = check.body.toString("utf8");
+                if (check.status < 200 || check.status >= 300) throw new Error("Could not verify replacement in MAX for " + publicationKey + ": HTTP " + check.status + " " + checkRaw.slice(0, 500));
+                const checkJson = JSON.parse(checkRaw || "{}");
+                const checkEntries = checkJson.messages || checkJson.items || [];
+                verified = checkEntries.find(entry => {
+                  const body = entry.message || entry.body || {};
+                  return Number(entry.scheduled_at || entry.scheduledAt || 0) === new Date(prepared.scheduledAt).getTime() && String(body.text || entry.text || "").includes(String(prepared.title));
+                });
+                if (!verified && attempt < 5) await new Promise(resolve => setTimeout(resolve, 1200));
+              }
+              replacementId = String(verified?.message?.mid || verified?.body?.mid || verified?.mid || "");
+            }
+            if (!replacementId) throw new Error("Replacement was not confirmed in MAX for " + publicationKey);
+            const confirmed = await fetch(process.env.WORKER_URL + "/admin/confirm", {
+              method: "POST", headers: { authorization: "Bearer " + process.env.ADMIN_KEY, "content-type": "application/json" },
+              body: JSON.stringify({ publicationKey, messageId: replacementId })
+            });
+            const confirmedText = await confirmed.text();
+            if (!confirmed.ok) throw new Error("MAX replacement exists but Worker confirmation failed for " + publicationKey + ": " + confirmedText);
+            console.log("Replacement confirmed:", JSON.stringify({ publicationKey, title: prepared.title, messageId: replacementId, scheduledAt: prepared.scheduledAt }));
+          }
           NODE
