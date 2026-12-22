@@ -48,7 +48,7 @@ function validateDraft(draft) {
   return { title, body, imagePrompt };
 }
 
-function fallbackDraft(key) {
+function fallbackDraft(key, recentTopics = []) {
   const drafts = [
     {
       title: "Почему мы откладываем даже важные для себя дела",
@@ -81,9 +81,14 @@ function fallbackDraft(key) {
       image_prompt: "Фотореалистичная редакционная фотография человека на развилке городской пешеходной улицы, мягкий солнечный свет, спокойная уверенная поза, метафора собственного пути и выбора, современная эстетика, 16:9, без текста."
     }
   ];
+  const normalizeTopic = value => String(value || "").toLocaleLowerCase("ru-RU").replace(/[^\p{L}\p{N}]+/gu, " ").trim().slice(0, 100);
+  const excluded = new Set((recentTopics || []).map(normalizeTopic).filter(Boolean));
   const baseIndex = [...String(key)].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) >>> 0, 7) % drafts.length;
-  const index = (baseIndex + (String(key).endsWith(":evening") ? 1 : 0)) % drafts.length;
-  return drafts[index];
+  for (let offset = 0; offset < drafts.length; offset++) {
+    const candidate = drafts[(baseIndex + offset) % drafts.length];
+    if (!excluded.has(normalizeTopic(candidate.title))) return candidate;
+  }
+  throw new Error("All reviewed fallback topics were recently used; refusing to publish duplicate content");
 }
 
 async function generateDraft(env, recentTopics, fallbackKey) {
@@ -122,14 +127,18 @@ async function generateDraft(env, recentTopics, fallbackKey) {
       const raw = typeof result === "string" ? result :
         result?.response ?? result?.result ?? result?.output_text ?? result?.choices?.[0]?.message?.content ?? "";
       previousOutput = String(raw || "");
-      return validateDraft(cleanJson(previousOutput));
+      const candidate = validateDraft(cleanJson(previousOutput));
+      const normalizedTitle = candidate.title.toLocaleLowerCase("ru-RU").replace(/[^\p{L}\p{N}]+/gu, " ").trim().slice(0, 100);
+      const recent = new Set((recentTopics || []).map(value => String(value || "").toLocaleLowerCase("ru-RU").replace(/[^\p{L}\p{N}]+/gu, " ").trim().slice(0, 100)));
+      if (recent.has(normalizedTitle)) throw new Error("AI generated a recently used title; requesting a different topic");
+      return candidate;
     } catch (error) {
       lastError = error;
       if (previousOutput.length > 0) continue;
     }
   }
   console.error("AI draft generation failed; using reviewed fallback draft", String(lastError?.message || lastError || "unknown").slice(0, 300));
-  return validateDraft(fallbackDraft(fallbackKey));
+  return validateDraft(fallbackDraft(fallbackKey, recentTopics));
 }
 
 function imageBytesToBase64(value) {
