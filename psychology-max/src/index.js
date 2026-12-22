@@ -205,59 +205,65 @@ function escapeHtml(value) {
   return String(value).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
 }
 
-async function runPublication(env, slot, referenceDate = new Date()) {
+async function preparePublication(env, slot, referenceDate = new Date()) {
   const parts = localParts(referenceDate);
   const localDate = parts.year + "-" + parts.month + "-" + parts.day;
   const publicationKey = localDate + ":" + slot;
   const scheduledAt = scheduledAtMs(localDate, slot);
   if (scheduledAt <= Date.now()) return { skipped: true, reason: "scheduled_time_not_in_future" };
-  const existing = await env.DB.prepare("SELECT status FROM publications WHERE publication_key = ?").bind(publicationKey).first();
-  if (["scheduled", "published", "reserved", "unknown"].includes(existing?.status)) {
+  const existing = await env.DB.prepare("SELECT status, title, body, image_prompt, scheduled_at FROM publications WHERE publication_key = ?").bind(publicationKey).first();
+  if (["scheduled", "published", "unknown"].includes(existing?.status)) {
     return { skipped: true, reason: "already_processed", status: existing.status };
+  }
+  if (existing?.status === "reserved" && existing.title && existing.body && existing.image_prompt) {
+    return {
+      prepared: true, publicationKey, title: existing.title, body: existing.body,
+      imageUrl: String(env.MEDIA_BASE_URL || "https://psychology-max-channel-test.onegin343.workers.dev") + "/media/" + publicationKey.replace(":", "-") + ".jpg",
+      scheduledAt: existing.scheduled_at,
+      idempotencyKey: await stableIdempotencyKey(publicationKey)
+    };
   }
   await env.DB.prepare(
     "INSERT INTO publications (publication_key, local_date, slot, status, created_at) VALUES (?, ?, ?, 'reserved', ?) ON CONFLICT(publication_key) DO UPDATE SET status='reserved', error=NULL"
   ).bind(publicationKey, localDate, slot, new Date().toISOString()).run();
-
   try {
     const topics = await env.DB.prepare("SELECT topic_key FROM topic_history ORDER BY used_at DESC LIMIT 12").all();
-    let draft, lastError;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try { draft = await generateDraft(env, (topics.results || []).map(x => x.topic_key), publicationKey); break; }
-      catch (error) { lastError = error; }
-    }
-    if (!draft) throw lastError || new Error("Draft generation failed");
+    const draft = await generateDraft(env, (topics.results || []).map(x => x.topic_key), publicationKey);
     const bytes = await generateImage(env, draft.imagePrompt);
     await env.DB.prepare("INSERT OR REPLACE INTO media_assets (asset_key, image, created_at) VALUES (?, ?, ?)")
       .bind(publicationKey, bytes, new Date().toISOString()).run();
-    const messageId = await schedulePost(env, draft, bytes, publicationKey, scheduledAt);
+    const scheduledIso = new Date(scheduledAt).toISOString();
     await env.DB.prepare(
-      "UPDATE publications SET status='scheduled', title=?, body=?, image_prompt=?, max_message_id=?, scheduled_at=?, published_at=? WHERE publication_key=?"
-    ).bind(draft.title, draft.body, draft.imagePrompt, messageId, new Date(scheduledAt).toISOString(), new Date().toISOString(), publicationKey).run();
-    const topicKey = draft.title.toLocaleLowerCase("ru-RU").replace(/[^\p{L}\p{N}]+/gu, " ").trim().slice(0, 100);
+      "UPDATE publications SET title=?, body=?, image_prompt=?, scheduled_at=?, error=NULL WHERE publication_key=?"
+    ).bind(draft.title, draft.body, draft.imagePrompt, scheduledIso, publicationKey).run();
+    const topicKey = draft.title.toLocaleLowerCase("ru-RU").replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().slice(0, 100);
     await env.DB.prepare("INSERT OR REPLACE INTO topic_history (topic_key, used_at) VALUES (?, ?)").bind(topicKey, new Date().toISOString()).run();
-    return { scheduled: true, publicationKey, messageId, scheduledAt: new Date(scheduledAt).toISOString() };
+    return {
+      prepared: true, publicationKey, title: draft.title, body: draft.body,
+      imageUrl: String(env.MEDIA_BASE_URL || "https://psychology-max-channel-test.onegin343.workers.dev") + "/media/" + publicationKey.replace(":", "-") + ".jpg",
+      scheduledAt: scheduledIso,
+      idempotencyKey: await stableIdempotencyKey(publicationKey)
+    };
   } catch (error) {
     const message = String(error?.message || error);
-    const uncertain = /timeout|timed out|network|fetch failed/i.test(message);
-    await env.DB.prepare("UPDATE publications SET status=?, error=? WHERE publication_key=?")
-      .bind(uncertain ? "unknown" : "failed", message.slice(0, 1000), publicationKey).run();
+    await env.DB.prepare("UPDATE publications SET status='failed', error=? WHERE publication_key=?")
+      .bind(message.slice(0, 1000), publicationKey).run();
     throw error;
   }
 }
 
-async function handleScheduled(env, controller) {
-  const p = localParts(controller?.scheduledTime ? new Date(controller.scheduledTime) : new Date());
-  const minute = Number(p.minute);
-  const hour = Number(p.hour);
-  const slot = hour === 9 && minute < 10 ? "morning" : hour === 12 && minute < 10 ? "evening" : null;
-  if (!slot) return { skipped: true, reason: "outside_moscow_schedule" };
-  return runPublication(env, slot, controller?.scheduledTime ? new Date(controller.scheduledTime) : new Date());
+async function confirmPublication(env, publicationKey, messageId) {
+  await env.DB.prepare(
+    "UPDATE publications SET status='scheduled', max_message_id=?, published_at=?, error=NULL WHERE publication_key=? AND status='reserved'"
+  ).bind(messageId, new Date().toISOString(), publicationKey).run();
+  const row = await env.DB.prepare("SELECT status, scheduled_at FROM publications WHERE publication_key=?").bind(publicationKey).first();
+  if (row?.status !== "scheduled") throw new Error("Publication confirmation was not saved");
+  return { scheduled: true, publicationKey, messageId, scheduledAt: row.scheduled_at };
 }
 
 export default {
-  async scheduled(controller, env, ctx) {
-    ctx.waitUntil(handleScheduled(env, controller).catch(error => console.error("Psychology publication failed", error)));
+  async scheduled() {
+    console.error("MAX scheduling is handled by the trusted-CA GitHub runner");
   },
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -311,10 +317,20 @@ export default {
         return json({ error: "Scheduled time must be in the future and within 365 days" }, 400);
       }
       try {
-        return json(await runPublication(env, slot, referenceDate));
+        return json(await preparePublication(env, slot, referenceDate));
       } catch (error) {
         return json({ ok: false, error: String(error?.message || error) }, 502);
       }
+    }
+    if (url.pathname === "/admin/confirm" && request.method === "POST") {
+      if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
+      let input;
+      try { input = await request.json(); } catch { return json({ error: "Invalid JSON body" }, 400); }
+      const publicationKey = String(input?.publicationKey || "");
+      const messageId = String(input?.messageId || "");
+      if (!/^\\d{4}-\\d{2}-\\d{2}:(morning|evening)$/.test(publicationKey) || !messageId) return json({ error: "Invalid publicationKey or messageId" }, 400);
+      try { return json(await confirmPublication(env, publicationKey, messageId)); }
+      catch (error) { return json({ ok: false, error: String(error?.message || error) }, 502); }
     }
     if (url.pathname === "/admin/run" && request.method === "POST") {
       if (!env.ADMIN_KEY || request.headers.get("authorization") !== "Bearer " + env.ADMIN_KEY) return json({ error: "Unauthorized" }, 401);
