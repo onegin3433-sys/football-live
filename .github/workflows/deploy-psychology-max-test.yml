@@ -337,12 +337,12 @@ jobs:
             if (!preparedResponse.ok) throw new Error("Could not prepare replacement for " + publicationKey + ": " + preparedText);
             const prepared = JSON.parse(preparedText);
             if (!prepared.prepared || !prepared.chatId || !prepared.imageBase64) throw new Error("Replacement preparation incomplete for " + publicationKey + ": " + preparedText.slice(0, 500));
-            const normalizedReplacement = (prepared.title + " " + prepared.body).toLocaleLowerCase("ru-RU").replace(/\\s+/g, " ").trim();
+            const normalizedReplacement = (prepared.title + " " + prepared.body).toLocaleLowerCase("ru-RU").replace(/\s+/g, " ").trim();
             const conflicts = auditPosts.some(post => post.scheduled !== duplicate.scheduled && post.rawText.toLocaleLowerCase("ru-RU") === normalizedReplacement);
             if (conflicts) throw new Error("Generated replacement still duplicates another scheduled post for " + publicationKey + "; refusing to publish it");
             const imageToken = await uploadImage(prepared.imageBase64);
             const postResult = await maxPost("/scheduled-messages?chat_id=" + encodeURIComponent(prepared.chatId), {
-              text: "<b>" + escapeHtml(prepared.title) + "</b>\\n\\n" + escapeHtml(prepared.body),
+              text: "<b>" + escapeHtml(prepared.title) + "</b>\n\n" + escapeHtml(prepared.body),
               format: "html", notify: true, scheduled_at: new Date(prepared.scheduledAt).getTime(),
               attachments: [{ type: "image", payload: { token: imageToken } }]
             }, randomUUID());
