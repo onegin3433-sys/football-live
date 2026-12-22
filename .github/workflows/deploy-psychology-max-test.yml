@@ -170,7 +170,7 @@ jobs:
             let prepared = JSON.parse(preparedText);
             if (prepared.skipped && item.date === "2026-12-23" && item.slot === "evening") {
               const expectedAt = Date.UTC(2026, 11, 23, 16, 0, 0, 0);
-              const listing = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent("-76855273923200"), "GET", { Authorization: process.env.MAX_BOT_TOKEN });
+              const listing = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent("-82360586150528"), "GET", { Authorization: process.env.MAX_BOT_TOKEN });
               const listingRaw = listing.body.toString("utf8");
               let listingJson = {};
               try { listingJson = JSON.parse(listingRaw); } catch {}
@@ -215,7 +215,35 @@ jobs:
               } else {
                 console.log("2026-12-23 evening already exists in MAX with distinct content; keeping it unchanged.");
                 continue;
-              }            } else if (prepared.skipped) {
+              }            } else if (prepared.skipped && item.date === "2026-12-26" && item.slot === "morning") {
+              // Verify the actual linked Psychology channel, not the obsolete channel ID.
+              const targetChatId = "-82360586150528";
+              const expectedAt = Date.UTC(2026, 11, 26, 7, 0, 0, 0);
+              const listing = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent(targetChatId) + "&count=100", "GET", { Authorization: process.env.MAX_BOT_TOKEN });
+              const listingRaw = listing.body.toString("utf8");
+              if (listing.status < 200 || listing.status >= 300) throw new Error("Cannot verify 2026-12-26 morning in the linked MAX channel: HTTP " + listing.status + " " + listingRaw.slice(0, 500));
+              const listingJson = JSON.parse(listingRaw || "{}");
+              const entries = listingJson.messages || listingJson.items || [];
+              const existingMorning = entries.find(entry => Number(entry.scheduled_at || entry.scheduledAt || entry.message?.scheduled_at || 0) === expectedAt);
+              console.log("Repair check for 2026-12-26 morning in linked channel:", JSON.stringify({ chatId: targetChatId, exists: !!existingMorning, count: entries.length }));
+              if (existingMorning) {
+                console.log("2026-12-26 morning already exists in the linked MAX channel; leaving it unchanged.");
+                continue;
+              }
+              const reopened = await fetch(process.env.WORKER_URL + "/admin/reopen", {
+                method: "POST", headers: { authorization: "Bearer " + process.env.ADMIN_KEY, "content-type": "application/json" },
+                body: JSON.stringify({ publicationKey: "2026-12-26:morning" })
+              });
+              const reopenedText = await reopened.text();
+              if (!reopened.ok) throw new Error("Could not reopen missing 2026-12-26 morning post: " + reopenedText);
+              const retry = await fetch(process.env.WORKER_URL + "/admin/queue", {
+                method: "POST", headers: { authorization: "Bearer " + process.env.ADMIN_KEY, "content-type": "application/json" },
+                body: JSON.stringify(item)
+              });
+              const retryText = await retry.text();
+              if (!retry.ok) throw new Error("Could not prepare missing 2026-12-26 morning post: " + retryText);
+              prepared = JSON.parse(retryText);
+            } else if (prepared.skipped) {
               console.log(item.date + " " + item.slot + ": skipped (" + (prepared.reason || "already processed") + ")");
               continue;
             }
@@ -268,7 +296,7 @@ jobs:
           }
 
           // Read-only audit of every currently scheduled MAX post.
-          const auditListing = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent("-76855273923200") + "&count=100", "GET", { Authorization: process.env.MAX_BOT_TOKEN });
+          const auditListing = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent("-82360586150528") + "&count=100", "GET", { Authorization: process.env.MAX_BOT_TOKEN });
           const auditRaw = auditListing.body.toString("utf8");
           if (auditListing.status < 200 || auditListing.status >= 300) throw new Error("MAX duplicate audit failed: HTTP " + auditListing.status + " " + auditRaw.slice(0, 500));
           const auditJson = JSON.parse(auditRaw || "{}");
@@ -373,7 +401,7 @@ jobs:
           }
 
           // Re-fetch MAX after all repairs and fail if any exact duplicates remain.
-          const finalListing = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent("-76855273923200") + "&count=100", "GET", { Authorization: process.env.MAX_BOT_TOKEN });
+          const finalListing = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent("-82360586150528") + "&count=100", "GET", { Authorization: process.env.MAX_BOT_TOKEN });
           const finalRaw = finalListing.body.toString("utf8");
           if (finalListing.status < 200 || finalListing.status >= 300) throw new Error("Final MAX duplicate audit failed: HTTP " + finalListing.status + " " + finalRaw.slice(0, 500));
           const finalJson = JSON.parse(finalRaw || "{}");
