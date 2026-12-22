@@ -19,7 +19,22 @@ function cleanJson(raw) {
   const value = String(raw || "").trim().replace(/^\x60{3}(?:json)?\s*/i, "").replace(/\s*\x60{3}$/i, "");
   const start = value.indexOf("{"), end = value.lastIndexOf("}");
   if (start < 0 || end <= start) throw new Error("AI did not return a JSON object");
-  return JSON.parse(value.slice(start, end + 1));
+  const source = value.slice(start, end + 1);
+  let repaired = "", inString = false, escaped = false;
+  for (const ch of source) {
+    const code = ch.charCodeAt(0);
+    if (inString && code < 0x20) {
+      repaired += code === 10 ? "\\n" : code === 13 ? "\\r" : code === 9 ? "\\t" : " ";
+      continue;
+    }
+    repaired += ch;
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\\\") escaped = true;
+      else if (ch === '"') inString = false;
+    } else if (ch === '"') inString = true;
+  }
+  return JSON.parse(repaired);
 }
 
 function validateDraft(draft) {
