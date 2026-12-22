@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker, { cleanJson, validateDraft, localParts } from "../src/index.js";
+import worker, { cleanJson, validateDraft, localParts, scheduledAtMs } from "../src/index.js";
 
 test("parses JSON wrapped in markdown fences", () => {
   assert.deepEqual(cleanJson('```json\n{"title":"Тест"}\n```'), { title: "Тест" });
@@ -35,4 +35,10 @@ test("channel event endpoint rejects requests without the forwarding secret", as
     body: JSON.stringify({ update_type: "bot_added", is_channel: true, chat_id: "123" })
   }), { DB: {}, PSYCHOLOGY_FORWARD_SECRET: "expected" });
   assert.equal(response.status, 401);
+});
+
+test("maps Moscow scheduled slots to exact UTC milliseconds", () => {
+  assert.equal(new Date(scheduledAtMs("2026-12-22", "morning")).toISOString(), "2026-12-22T07:00:00.000Z");
+  assert.equal(new Date(scheduledAtMs("2026-12-22", "evening")).toISOString(), "2026-12-22T16:00:00.000Z");
+  assert.throws(() => scheduledAtMs("2026-12-22", "invalid"));
 });
