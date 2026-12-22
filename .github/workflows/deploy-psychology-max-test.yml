@@ -28,13 +28,13 @@ jobs:
         shell: bash
         env:
           D1_ID: ${{ secrets.PSYCHOLOGY_D1_DATABASE_ID }}
-          MAX_CHANNEL_ID: ${{ secrets.PSYCHOLOGY_MAX_CHANNEL_ID }}
+          FORWARD_SECRET: ${{ secrets.PSYCHOLOGY_FORWARD_SECRET }}
           MAX_BOT_TOKEN: ${{ secrets.MAX_BOT_TOKEN }}
           ADMIN_KEY: ${{ secrets.PSYCHOLOGY_ADMIN_KEY }}
         run: |
           set -euo pipefail
           test -n "$D1_ID"
-          test -n "$MAX_CHANNEL_ID"
+          test -n "$FORWARD_SECRET"
           test -n "$MAX_BOT_TOKEN"
           test -n "$ADMIN_KEY"
           if [ "$D1_ID" = "REPLACE_WITH_NEW_DEDICATED_D1_DATABASE_ID" ]; then
@@ -56,12 +56,12 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           MAX_BOT_TOKEN: ${{ secrets.MAX_BOT_TOKEN }}
           ADMIN_KEY: ${{ secrets.PSYCHOLOGY_ADMIN_KEY }}
-          MAX_CHANNEL_ID: ${{ secrets.PSYCHOLOGY_MAX_CHANNEL_ID }}
+          FORWARD_SECRET: ${{ secrets.PSYCHOLOGY_FORWARD_SECRET }}
         run: |
           set -euo pipefail
           printf '%s' "$MAX_BOT_TOKEN" | npx wrangler secret put MAX_BOT_TOKEN --config=./psychology-max/wrangler.jsonc
           printf '%s' "$ADMIN_KEY" | npx wrangler secret put ADMIN_KEY --config=./psychology-max/wrangler.jsonc
-          printf '%s' "$MAX_CHANNEL_ID" | npx wrangler secret put MAX_CHANNEL_ID --config=./psychology-max/wrangler.jsonc
+          printf '%s' "$FORWARD_SECRET" | npx wrangler secret put PSYCHOLOGY_FORWARD_SECRET --config=./psychology-max/wrangler.jsonc
       - name: Deploy Psychology test Worker only
         run: npx wrangler deploy --config=./psychology-max/wrangler.jsonc
         env:
