@@ -32,8 +32,8 @@ jobs:
           set -euo pipefail
           curl -fsSL "https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt" -o "$MAX_CA_FILE"
           node <<'NODE'
-          const https = require("node:https");
-          const fs = require("node:fs");
+          import https from "node:https";
+          import fs from "node:fs";
           const ca = fs.readFileSync(process.env.MAX_CA_FILE);
           function maxPost(path, body, idempotencyKey) {
             return new Promise((resolve, reject) => {
