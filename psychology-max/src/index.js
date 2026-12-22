@@ -240,6 +240,13 @@ async function preparePublication(env, slot, referenceDate = new Date()) {
     return { skipped: true, reason: "already_processed", status: existing.status };
   }
   if (existing?.status === "reserved" && existing.title && existing.body && existing.image_prompt) {
+    const effectiveScheduledAt = existing.scheduled_at && Number.isFinite(Date.parse(existing.scheduled_at))
+      ? existing.scheduled_at
+      : new Date(scheduledAt).toISOString();
+    if (existing.scheduled_at !== effectiveScheduledAt) {
+      await env.DB.prepare("UPDATE publications SET scheduled_at=? WHERE publication_key=?")
+        .bind(effectiveScheduledAt, publicationKey).run();
+    }
     const asset = await env.DB.prepare("SELECT image FROM media_assets WHERE asset_key = ?").bind(publicationKey).first();
     let validImage = false;
     try { validImage = imageBase64ToBytes(asset?.image).byteLength > 1000; } catch {}
@@ -253,7 +260,7 @@ async function preparePublication(env, slot, referenceDate = new Date()) {
       prepared: true, publicationKey, chatId, title: existing.title, body: existing.body,
       imageUrl: String(env.MEDIA_BASE_URL || "https://psychology-max-channel-test.onegin343.workers.dev") + "/media/" + publicationKey.replace(":", "-") + ".jpg",
       imageBase64: (await env.DB.prepare("SELECT image FROM media_assets WHERE asset_key = ?").bind(publicationKey).first())?.image,
-      scheduledAt: existing.scheduled_at,
+      scheduledAt: effectiveScheduledAt,
       idempotencyKey: await stableIdempotencyKey(publicationKey + ":v2")
     };
   }
