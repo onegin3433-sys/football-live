@@ -16,4 +16,9 @@ CREATE TABLE IF NOT EXISTS topic_history (
   topic_key TEXT PRIMARY KEY,
   used_at TEXT NOT NULL
 );
-\nCREATE TABLE IF NOT EXISTS settings (\n  setting_key TEXT PRIMARY KEY,\n  setting_value TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n);\n
+
+CREATE TABLE IF NOT EXISTS settings (
+  setting_key TEXT PRIMARY KEY,
+  setting_value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
