@@ -76,3 +76,38 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.PSYCHOLOGY_CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.PSYCHOLOGY_CLOUDFLARE_ACCOUNT_ID }}
+      - name: Queue six upcoming Psychology posts in MAX
+        timeout-minutes: 8
+        env:
+          ADMIN_KEY: ${{ secrets.PSYCHOLOGY_ADMIN_KEY }}
+          WORKER_URL: https://psychology-max-channel-test.workers.dev
+        run: |
+          node <<'NODE'
+          const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
+            timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit"
+          }).formatToParts(new Date()).map(p => [p.type, p.value]));
+          const base = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day));
+          const now = Date.now();
+          const slots = [];
+          for (let offset = 0; offset < 5; offset++) {
+            const date = new Date(base + offset * 86400000).toISOString().slice(0, 10);
+            for (const [slot, hour] of [["morning", 10], ["evening", 19]]) {
+              const at = Date.UTC(Number(date.slice(0,4)), Number(date.slice(5,7))-1, Number(date.slice(8,10)), hour - 3);
+              if (at > now) slots.push({ date, slot, at });
+            }
+          }
+          const batch = slots.slice(0, 6);
+          if (batch.length < 4) throw new Error("Could not calculate enough future Moscow publication slots");
+          for (const item of batch) {
+            const response = await fetch(WORKER_URL + "/admin/queue", {
+              method: "POST",
+              headers: { authorization: "Bearer " + process.env.ADMIN_KEY, "content-type": "application/json" },
+              body: JSON.stringify({ date: item.date, slot: item.slot })
+            });
+            const body = await response.text();
+            if (!response.ok) throw new Error("Queue failed for " + item.date + " " + item.slot + ": HTTP " + response.status + " " + body);
+            const result = JSON.parse(body);
+            if (!result.scheduled && !result.skipped) throw new Error("MAX did not confirm queueing " + item.date + " " + item.slot + ": " + body);
+            console.log(item.date + " " + item.slot + ": " + body);
+          }
+          NODE
