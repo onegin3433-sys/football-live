@@ -88,6 +88,7 @@ jobs:
           MAX_BOT_TOKEN: ${{ secrets.MAX_BOT_TOKEN }}
           WORKER_URL: https://psychology-max-channel-test.onegin343.workers.dev
           MAX_CA_FILE: /tmp/max-russian-root-ca.pem
+          NODE_EXTRA_CA_CERTS: /tmp/max-russian-root-ca.pem
         run: |
           set -euo pipefail
           curl -fsSL "https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt" -o "$MAX_CA_FILE"
@@ -132,19 +133,15 @@ jobs:
             let endpoint = {};
             try { endpoint = JSON.parse(endpointRaw); } catch {}
             if (endpointResponse.status < 200 || endpointResponse.status >= 300 || !endpoint.url) throw new Error("MAX upload URL request failed: HTTP " + endpointResponse.status + " " + endpointRaw.slice(0, 500));
-            const boundary = "----PsychologyMax" + Date.now().toString(16);
-            const prefix = Buffer.from("--" + boundary + "\r\nContent-Disposition: form-data; name=\"data\"; filename=\"psychology-post.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n");
-            const suffix = Buffer.from("\r\n--" + boundary + "--\r\n");
-            const multipart = Buffer.concat([prefix, imageBytes, suffix]);
-            const uploadResponse = await httpsRequest(endpoint.url, "POST", {
-              "content-type": "multipart/form-data; boundary=" + boundary,
-              "content-length": multipart.length
-            }, multipart);
-            const uploadRaw = uploadResponse.body.toString("utf8");
+            if (imageBytes.length < 1000) throw new Error("Worker returned an empty or invalid image: " + imageBytes.length + " bytes");
+            const form = new FormData();
+            form.append("data", new Blob([imageBytes], { type: "image/jpeg" }), "psychology-post.jpg");
+            const uploadResponse = await fetch(endpoint.url, { method: "POST", body: form });
+            const uploadRaw = await uploadResponse.text();
             let uploaded = {};
             try { uploaded = JSON.parse(uploadRaw); } catch {}
             const imageToken = uploaded.token || uploaded.photos?.["0"]?.token || uploaded.photos?.[0]?.token || endpoint.token;
-            if (uploadResponse.status < 200 || uploadResponse.status >= 300 || !imageToken) throw new Error("MAX image upload failed: HTTP " + uploadResponse.status + " " + uploadRaw.slice(0, 500));
+            if (!uploadResponse.ok || !imageToken) throw new Error("MAX image upload failed: HTTP " + uploadResponse.status + " " + uploadRaw.slice(0, 500));
             return imageToken;
           }
           function escapeHtml(value) {
