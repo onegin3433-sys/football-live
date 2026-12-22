@@ -166,9 +166,44 @@ jobs:
             });
             const preparedText = await preparedResponse.text();
             if (!preparedResponse.ok) throw new Error("Preparation failed for " + item.date + " " + item.slot + ": " + preparedText);
-            const prepared = JSON.parse(preparedText);
-            if (prepared.skipped) { console.log(item.date + " " + item.slot + ": skipped (" + (prepared.reason || "already processed") + ")"); continue; }
-            if (!prepared.prepared || !prepared.chatId || !prepared.imageBase64 || !prepared.idempotencyKey) throw new Error("Worker returned incomplete prepared post: " + preparedText);
+            let prepared = JSON.parse(preparedText);
+            if (prepared.skipped && item.date === "2026-12-23" && item.slot === "evening") {
+              const expectedAt = Date.UTC(2026, 11, 23, 16, 0, 0, 0);
+              const listing = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent("-76855273923200"), "GET", { Authorization: process.env.MAX_BOT_TOKEN });
+              const listingRaw = listing.body.toString("utf8");
+              let listingJson = {};
+              try { listingJson = JSON.parse(listingRaw); } catch {}
+              const entries = listingJson.messages || listingJson.items || [];
+              const exists = entries.some(entry => {
+                const at = Number(entry.scheduled_at || entry.scheduledAt || entry.message?.scheduled_at || 0);
+                const body = entry.message || entry.body || {};
+                return at === expectedAt && String(body.text || entry.text || "").length > 0;
+              });
+              console.log("Repair check for 2026-12-23 evening:", JSON.stringify({ status: listing.status, exists, count: entries.length }));
+              if (listing.status < 200 || listing.status >= 300) throw new Error("Cannot verify 2026-12-23 evening in MAX: HTTP " + listing.status + " " + listingRaw.slice(0, 500));
+              if (!exists) {
+                const reopened = await fetch(process.env.WORKER_URL + "/admin/reopen", {
+                  method: "POST", headers: { authorization: "Bearer " + process.env.ADMIN_KEY, "content-type": "application/json" },
+                  body: JSON.stringify({ publicationKey: "2026-12-23:evening" })
+                });
+                const reopenedText = await reopened.text();
+                if (!reopened.ok) throw new Error("Could not reopen missing 2026-12-23 evening post: " + reopenedText);
+                const retry = await fetch(process.env.WORKER_URL + "/admin/queue", {
+                  method: "POST", headers: { authorization: "Bearer " + process.env.ADMIN_KEY, "content-type": "application/json" },
+                  body: JSON.stringify(item)
+                });
+                const retryText = await retry.text();
+                if (!retry.ok) throw new Error("Could not prepare replacement for 2026-12-23 evening: " + retryText);
+                prepared = JSON.parse(retryText);
+              } else {
+                console.log("2026-12-23 evening already exists in MAX; keeping it unchanged.");
+                continue;
+              }
+            } else if (prepared.skipped) {
+              console.log(item.date + " " + item.slot + ": skipped (" + (prepared.reason || "already processed") + ")");
+              continue;
+            }
+            if (!prepared.prepared || !prepared.chatId || !prepared.imageBase64 || !prepared.idempotencyKey) throw new Error("Worker returned incomplete prepared post: " + JSON.stringify(prepared));
             const memberCheck = await httpsRequest("https://platform-api2.max.ru/chats/" + encodeURIComponent(prepared.chatId) + "/members/me", "GET", { Authorization: process.env.MAX_BOT_TOKEN });
             const memberRaw = memberCheck.body.toString("utf8");
             console.log("MAX bot channel membership:", memberCheck.status, memberRaw.slice(0, 1200));
