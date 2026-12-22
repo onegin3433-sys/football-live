@@ -317,12 +317,6 @@ jobs:
             if (!slot) throw new Error("Cannot map duplicate scheduled time to a Psychology slot: " + new Date(duplicate.scheduled).toISOString());
             const publicationKey = date + ":" + slot;
             console.log("Replacing exact duplicate:", JSON.stringify({ publicationKey, duplicateId, title: duplicate.title }));
-            const removed = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?message_id=" + encodeURIComponent(duplicateId), "DELETE", { Authorization: process.env.MAX_BOT_TOKEN });
-            const removedRaw = removed.body.toString("utf8");
-            let removedJson = {};
-            try { removedJson = JSON.parse(removedRaw); } catch {}
-            if (removed.status < 200 || removed.status >= 300 || removedJson.success === false) throw new Error("Could not remove exact duplicate " + publicationKey + ": HTTP " + removed.status + " " + removedRaw.slice(0, 500));
-
             const reopened = await fetch(process.env.WORKER_URL + "/admin/reopen", {
               method: "POST", headers: { authorization: "Bearer " + process.env.ADMIN_KEY, "content-type": "application/json" },
               body: JSON.stringify({ publicationKey })
@@ -370,6 +364,11 @@ jobs:
             });
             const confirmedText = await confirmed.text();
             if (!confirmed.ok) throw new Error("MAX replacement exists but Worker confirmation failed for " + publicationKey + ": " + confirmedText);
-            console.log("Replacement confirmed:", JSON.stringify({ publicationKey, title: prepared.title, messageId: replacementId, scheduledAt: prepared.scheduledAt }));
+            const removed = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?message_id=" + encodeURIComponent(duplicateId), "DELETE", { Authorization: process.env.MAX_BOT_TOKEN });
+            const removedRaw = removed.body.toString("utf8");
+            let removedJson = {};
+            try { removedJson = JSON.parse(removedRaw); } catch {}
+            if (removed.status < 200 || removed.status >= 300 || removedJson.success === false) throw new Error("Replacement confirmed but old duplicate could not be removed for " + publicationKey + ": HTTP " + removed.status + " " + removedRaw.slice(0, 500));
+            console.log("Replacement confirmed and old duplicate removed:", JSON.stringify({ publicationKey, title: prepared.title, messageId: replacementId, removedDuplicateId: duplicateId, scheduledAt: prepared.scheduledAt }));
           }
           NODE
