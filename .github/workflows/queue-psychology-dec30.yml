@@ -88,7 +88,7 @@ jobs:
           }
 
           function slotTimestamp(slot) {
-            return Date.UTC(2026, 11, 29, slot === "morning" ? 7 : 16);
+            return Date.UTC(2026, 11, 30, slot === "morning" ? 7 : 16);
           }
 
           function findSlot(entries, slot, title = "") {
