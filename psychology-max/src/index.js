@@ -37,9 +37,37 @@ function cleanJson(raw) {
   return JSON.parse(repaired);
 }
 
+function ensurePostEmojis(value) {
+  const emojiPattern = /\\p{Extended_Pictographic}(?:\\uFE0F|\\uFE0E)?(?:\\u200D\\p{Extended_Pictographic}(?:\\uFE0F|\\uFE0E)?)*/gu;
+  let body = String(value || "").trim();
+  const count = () => [...body.matchAll(emojiPattern)].length;
+  if (count() > 4) {
+    let kept = 0;
+    body = body.replace(emojiPattern, emoji => (++kept <= 4 ? emoji : ""));
+  }
+  if (count() < 2) {
+    const sentences = body.split(/(?<=[.!?])\\s+/u);
+    const addToSentence = (pattern, emoji) => {
+      if (count() >= 2) return;
+      const index = sentences.findIndex(sentence => pattern.test(sentence) && !emojiPattern.test(sentence));
+      emojiPattern.lastIndex = 0;
+      if (index >= 0) sentences[index] = sentences[index].replace(/([.!?…])?$/u, (ending) => ending + " " + emoji);
+    };
+    addToSentence(/мысл|чувств|тревог|сомнен|вниман|напряж|устал|разговор|оцен|сравнен|пережив/iu, "💭");
+    addToSentence(/попроб|выбер|запиш|сдел|спрос|начн|план|пау|шаг|отмет|решен|действ/iu, "🧭");
+    if (count() < 2) {
+      const index = sentences.findIndex(sentence => sentence.trim().length > 45 && !emojiPattern.test(sentence));
+      emojiPattern.lastIndex = 0;
+      if (index >= 0) sentences[index] = sentences[index].replace(/([.!?…])?$/u, ending => ending + " 🌿");
+    }
+    body = sentences.join(" ");
+  }
+  return body;
+}
+
 function validateDraft(draft) {
   const title = String(draft?.title || "").trim();
-  const body = String(draft?.body || "").trim();
+  const body = ensurePostEmojis(draft?.body || "");
   const imagePrompt = String(draft?.image_prompt || "").trim();
   if (title.length < 8 || title.length > 100) throw new Error("Invalid post title length");
   if (body.length < 450 || body.length > 1800) throw new Error("Post body must be 450–1800 characters");
@@ -148,7 +176,7 @@ async function generateDraft(env, recentTopics, fallbackKey) {
     "Создай одну самостоятельную, полезную публикацию на тему психологии повседневной жизни, саморазвития, привычек, общения, эмоциональной грамотности или мотивации.",
     "Не ставь диагнозы, не обещай лечение, не выдавай спорные психологические утверждения за научный факт.",
     "Избегай банальностей, давления, токсичной позитивности и псевдонаучных советов. Дай конкретную практику или пример.",
-    "Пиши естественно по-русски, с ясной структурой. Используй всего 2–4 эмодзи на весь пост: ставь их внутри текста рядом с конкретной фразой, которую они по смыслу подчёркивают (эмоцию, важный вывод, поддержку или практический шаг). Эмодзи должны органично дополнять предложение, а не заменять слова. Не ставь эмодзи автоматически в начале каждого абзаца, не делай отдельные строки из эмодзи и не используй декоративные цепочки. Если подходящих мест меньше, используй меньше эмодзи. Не добавляй хэштеги, ссылки и подпись.",
+    "Пиши естественно по-русски, с ясной структурой. Используй всего 2–4 эмодзи на весь пост: ставь их внутри текста рядом с конкретной фразой, которую они по смыслу подчёркивают (эмоцию, важный вывод, поддержку или практический шаг). Эмодзи должны органично дополнять предложение, а не заменять слова. Не ставь эмодзи автоматически в начале каждого абзаца, не делай отдельные строки из эмодзи и не используй декоративные цепочки. Обязательно используй не менее 2 и не более 4 эмодзи на весь пост; это строгое требование. Не добавляй хэштеги, ссылки и подпись.",
     "Не повторяй темы из недавней истории: " + recentTopics.join("; "),
     "Верни строго один JSON-объект с тремя строковыми полями: title, body, image_prompt.",
     "title — короткий заголовок; body — 600–1200 знаков; image_prompt — подробное описание эстетичной фотореалистичной редакционной иллюстрации 16:9 без текста, букв, логотипов и водяных знаков.",
@@ -158,7 +186,7 @@ async function generateDraft(env, recentTopics, fallbackKey) {
   let previousOutput = "";
   for (let attempt = 0; attempt < 3; attempt++) {
     const messages = [
-      { role: "system", content: "Ты API-генератор русскоязычных публикаций. Единственный допустимый ответ — валидный JSON-объект. Эмодзи используй сдержанно: обычно 2–4 на весь пост, только рядом с конкретными словами или предложениями, которые они смыслово усиливают; не начинай ими каждый абзац. Никакого Markdown и обычного текста вне JSON." },
+      { role: "system", content: "Ты API-генератор русскоязычных публикаций. Единственный допустимый ответ — валидный JSON-объект. Используй строго 2–4 эмодзи на весь пост, органично внутри текста рядом с конкретными мыслями или практическими шагами; не начинай ими каждый абзац. Никакого Markdown и обычного текста вне JSON." },
       { role: "user", content: attempt === 0 ? prompt : [
         "Предыдущий ответ не прошёл проверку формата.",
         "Создай заново публикацию и верни только валидный JSON-объект с полями title, body, image_prompt.",
