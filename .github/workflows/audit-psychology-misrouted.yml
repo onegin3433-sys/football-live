@@ -1,0 +1,61 @@
+name: Audit misrouted Psychology MAX posts
+
+on:
+  push:
+    branches:
+      - test/psychology-max-channel
+    paths:
+      - ".github/workflows/audit-psychology-misrouted.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Install trusted MAX CA
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt" -o /tmp/max-ca.pem
+      - name: List scheduled posts in PRO Football channel (read-only)
+        env:
+          MAX_BOT_TOKEN: ${{ secrets.MAX_BOT_TOKEN }}
+          MAX_CA_FILE: /tmp/max-ca.pem
+        run: |
+          node <<'NODE'
+          import https from "node:https";
+          import fs from "node:fs";
+          import tls from "node:tls";
+          const ca = [...tls.rootCertificates, fs.readFileSync(process.env.MAX_CA_FILE)];
+          const req = https.request("https://platform-api2.max.ru/scheduled-messages?chat_id=-82360586150528&count=100", {
+            method: "GET", ca, headers: { Authorization: process.env.MAX_BOT_TOKEN }, timeout: 25000
+          }, res => {
+            const chunks = [];
+            res.on("data", c => chunks.push(Buffer.from(c)));
+            res.on("end", () => {
+              const raw = Buffer.concat(chunks).toString("utf8");
+              if (res.statusCode < 200 || res.statusCode >= 300) {
+                console.error("MAX scheduled-list failed:", res.statusCode, raw.slice(0, 1000));
+                process.exit(1);
+              }
+              const data = JSON.parse(raw);
+              const entries = data.messages || data.scheduled_messages || data.items || [];
+              console.log("TOTAL_SCHEDULED:", entries.length);
+              for (const entry of entries) {
+                const body = entry.message || entry.body || {};
+                const recipient = entry.recipient || {};
+                console.log("SCHEDULED_ENTRY:", JSON.stringify({
+                  id: body.mid || entry.mid || entry.message_id || entry.id || null,
+                  scheduledAt: entry.scheduled_at || entry.scheduledAt || body.scheduled_at || null,
+                  recipientChatId: recipient.chat_id || null,
+                  text: String(body.text || entry.text || "").slice(0, 1800)
+                }));
+              }
+            });
+          });
+          req.on("timeout", () => req.destroy(new Error("MAX request timeout")));
+          req.on("error", e => { console.error(e); process.exit(1); });
+          req.end();
+          NODE
