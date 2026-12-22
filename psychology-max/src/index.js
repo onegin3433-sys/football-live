@@ -369,7 +369,7 @@ export default {
       let input;
       try { input = await request.json(); } catch { return json({ error: "Invalid JSON body" }, 400); }
       const publicationKey = String(input?.publicationKey || "");
-      if (!/^\\d{4}-\\d{2}-\\d{2}:(morning|evening)$/.test(publicationKey)) return json({ error: "Invalid publicationKey" }, 400);
+      if (!/^\d{4}-\d{2}-\d{2}:(morning|evening)$/.test(publicationKey)) return json({ error: "Invalid publicationKey" }, 400);
       const result = await env.DB.prepare("UPDATE publications SET status='failed', error='Reopened after MAX scheduled-list verification found no matching post' WHERE publication_key=? AND status IN ('scheduled','unknown')").bind(publicationKey).run();
       return json({ ok: true, publicationKey, changed: result.meta?.changes || 0 });
     }
