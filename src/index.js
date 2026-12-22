@@ -4304,6 +4304,7 @@ export default {
           updateType: String(update.update_type || ""),
           isChannel: typeof update.is_channel === "boolean" ? update.is_channel : null,
           hasChatId: update.chat_id !== undefined && update.chat_id !== null,
+          chatId: update.chat_id == null ? null : String(update.chat_id),
           timestamp: Number(update.timestamp || Date.now())
         };
         await stub.fetch("https://poller/max/record-webhook", {
