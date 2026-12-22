@@ -175,7 +175,7 @@ async function schedulePost(env, draft, bytes, publicationKey, scheduledAt) {
   const chatId = channel?.setting_value;
   if (!token || !chatId) throw new Error("MAX token or Psychology channel is not configured");
   if (scheduledAt <= Date.now()) throw new Error("Scheduled time must be in the future; refusing immediate publication");
-  const imageUrl = String(env.MEDIA_BASE_URL || "https://psychology-max-channel-test.onegin343.workers.dev") + "/media/" + encodeURIComponent(publicationKey) + ".jpg";
+  const imageUrl = String(env.MEDIA_BASE_URL || "https://psychology-max-channel-test.onegin343.workers.dev") + "/media/" + publicationKey.replace(":", "-") + ".jpg";
   const response = await fetch("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent(chatId), {
     method: "POST",
     headers: {
