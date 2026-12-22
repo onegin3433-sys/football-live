@@ -26,4 +26,6 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - run: node --check src/index.js
+      - run: node --check psychology-max/src/index.js
       - run: node --test psychology-max/tests/*.test.mjs
