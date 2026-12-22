@@ -173,84 +173,37 @@ jobs:
             const preparedText = await preparedResponse.text();
             if (!preparedResponse.ok) throw new Error("Preparation failed for " + item.date + " " + item.slot + ": " + preparedText);
             let prepared = JSON.parse(preparedText);
-            if (prepared.skipped && item.date === "2026-12-23" && item.slot === "evening") {
-              const expectedAt = Date.UTC(2026, 11, 23, 16, 0, 0, 0);
-              const listing = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent("-82360586150528"), "GET", { Authorization: process.env.MAX_BOT_TOKEN });
-              const listingRaw = listing.body.toString("utf8");
-              let listingJson = {};
-              try { listingJson = JSON.parse(listingRaw); } catch {}
-              const entries = listingJson.messages || listingJson.items || [];
-              const eveningEntry = entries.find(entry => {
-                const at = Number(entry.scheduled_at || entry.scheduledAt || entry.message?.scheduled_at || 0);
-                return at === expectedAt;
-              });
-              const morningEntry = entries.find(entry => {
-                const at = Number(entry.scheduled_at || entry.scheduledAt || entry.message?.scheduled_at || 0);
-                return at === Date.UTC(2026, 11, 23, 7, 0, 0, 0);
-              });
-              const textOf = entry => String((entry?.message || entry?.body || {}).text || entry?.text || "").trim();
-              const sameContent = !!eveningEntry && !!morningEntry &&
-                textOf(eveningEntry).replace(/\s+/g, " ") === textOf(morningEntry).replace(/\s+/g, " ");
-              console.log("Repair check for 2026-12-23 evening:", JSON.stringify({ status: listing.status, exists: !!eveningEntry, sameAsMorning: sameContent, count: entries.length }));
-              if (listing.status < 200 || listing.status >= 300) throw new Error("Cannot verify 2026-12-23 evening in MAX: HTTP " + listing.status + " " + listingRaw.slice(0, 500));
-              if (!eveningEntry || sameContent) {
-                if (sameContent) {
-                  const duplicateId = String(eveningEntry.message?.mid || eveningEntry.body?.mid || eveningEntry.mid || "");
-                  if (!duplicateId) throw new Error("Duplicate evening post found but MAX did not return its message ID");
-                  const removed = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?message_id=" + encodeURIComponent(duplicateId), "DELETE", { Authorization: process.env.MAX_BOT_TOKEN });
-                  const removedRaw = removed.body.toString("utf8");
-                  let removedJson = {};
-                  try { removedJson = JSON.parse(removedRaw); } catch {}
-                  if (removed.status < 200 || removed.status >= 300 || removedJson.success === false) throw new Error("Could not remove duplicate evening post: HTTP " + removed.status + " " + removedRaw.slice(0, 500));
-                  console.log("Removed duplicate evening scheduled post:", duplicateId);
-                }
-                const reopened = await fetch(process.env.WORKER_URL + "/admin/reopen", {
-                  method: "POST", headers: { authorization: "Bearer " + process.env.ADMIN_KEY, "content-type": "application/json" },
-                  body: JSON.stringify({ publicationKey: "2026-12-23:evening" })
-                });
-                const reopenedText = await reopened.text();
-                if (!reopened.ok) throw new Error("Could not reopen 2026-12-23 evening post: " + reopenedText);
-                const retry = await fetch(process.env.WORKER_URL + "/admin/queue", {
-                  method: "POST", headers: { authorization: "Bearer " + process.env.ADMIN_KEY, "content-type": "application/json" },
-                  body: JSON.stringify(item)
-                });
-                const retryText = await retry.text();
-                if (!retry.ok) throw new Error("Could not prepare replacement for 2026-12-23 evening: " + retryText);
-                prepared = JSON.parse(retryText);
-              } else {
-                console.log("2026-12-23 evening already exists in MAX with distinct content; keeping it unchanged.");
-                continue;
-              }            } else if (prepared.skipped && item.date === "2026-12-26" && item.slot === "morning") {
-              // Verify the actual linked Psychology channel, not the obsolete channel ID.
+            if (prepared.skipped) {
+              // The D1 ledger is not proof that MAX has a native scheduled message.
+              // Verify the exact Moscow slot in the linked channel before skipping it.
               const targetChatId = "-82360586150528";
-              const expectedAt = Date.UTC(2026, 11, 26, 7, 0, 0, 0);
+              const expectedAt = Date.UTC(Number(item.date.slice(0,4)), Number(item.date.slice(5,7))-1, Number(item.date.slice(8,10)), item.slot === "morning" ? 7 : 16);
               const listing = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent(targetChatId) + "&count=100", "GET", { Authorization: process.env.MAX_BOT_TOKEN });
               const listingRaw = listing.body.toString("utf8");
-              if (listing.status < 200 || listing.status >= 300) throw new Error("Cannot verify 2026-12-26 morning in the linked MAX channel: HTTP " + listing.status + " " + listingRaw.slice(0, 500));
+              if (listing.status < 200 || listing.status >= 300) throw new Error("Cannot verify " + item.date + " " + item.slot + " in linked MAX channel: HTTP " + listing.status + " " + listingRaw.slice(0, 500));
               const listingJson = JSON.parse(listingRaw || "{}");
               const entries = listingJson.messages || listingJson.items || [];
-              const existingMorning = entries.find(entry => Number(entry.scheduled_at || entry.scheduledAt || entry.message?.scheduled_at || 0) === expectedAt);
-              console.log("Repair check for 2026-12-26 morning in linked channel:", JSON.stringify({ chatId: targetChatId, exists: !!existingMorning, count: entries.length }));
-              if (existingMorning) {
-                console.log("2026-12-26 morning already exists in the linked MAX channel; leaving it unchanged.");
+              const existing = entries.find(entry => Number(entry.scheduled_at || entry.scheduledAt || entry.message?.scheduled_at || entry.body?.scheduled_at || 0) === expectedAt);
+              console.log("MAX slot reconciliation:", JSON.stringify({ date: item.date, slot: item.slot, exists: !!existing, count: entries.length }));
+              if (existing) {
+                console.log(item.date + " " + item.slot + ": already exists in MAX; keeping it.");
                 continue;
               }
+              const publicationKey = item.date + ":" + item.slot;
               const reopened = await fetch(process.env.WORKER_URL + "/admin/reopen", {
                 method: "POST", headers: { authorization: "Bearer " + process.env.ADMIN_KEY, "content-type": "application/json" },
-                body: JSON.stringify({ publicationKey: "2026-12-26:morning" })
+                body: JSON.stringify({ publicationKey })
               });
               const reopenedText = await reopened.text();
-              if (!reopened.ok) throw new Error("Could not reopen missing 2026-12-26 morning post: " + reopenedText);
+              if (!reopened.ok) throw new Error("Could not reopen missing MAX slot " + publicationKey + ": " + reopenedText);
               const retry = await fetch(process.env.WORKER_URL + "/admin/queue", {
                 method: "POST", headers: { authorization: "Bearer " + process.env.ADMIN_KEY, "content-type": "application/json" },
                 body: JSON.stringify(item)
               });
               const retryText = await retry.text();
-              if (!retry.ok) throw new Error("Could not prepare missing 2026-12-26 morning post: " + retryText);
+              if (!retry.ok) throw new Error("Could not prepare missing MAX slot " + publicationKey + ": " + retryText);
               prepared = JSON.parse(retryText);
-            } else if (prepared.skipped) {
-              console.log(item.date + " " + item.slot + ": skipped (" + (prepared.reason || "already processed") + ")");
-              continue;
+              if (prepared.skipped) throw new Error("Missing MAX slot remains skipped after reopening " + publicationKey + ": " + retryText);
             }
             if (!prepared.prepared || !prepared.chatId || !prepared.imageBase64 || !prepared.idempotencyKey) throw new Error("Worker returned incomplete prepared post: " + JSON.stringify(prepared));
             if (prepared.chatId !== "-82360586150528") throw new Error("Refusing to schedule to an unlinked/obsolete MAX channel: " + prepared.chatId);
@@ -426,6 +379,12 @@ jobs:
               finalDuplicates.push({ first: new Date(finalPosts[i].scheduled).toISOString(), second: new Date(finalPosts[j].scheduled).toISOString() });
             }
           }
+          const missingSlots = batch.filter(item => {
+            const expectedAt = Date.UTC(Number(item.date.slice(0,4)), Number(item.date.slice(5,7))-1, Number(item.date.slice(8,10)), item.slot === "morning" ? 7 : 16);
+            return !finalPosts.some(post => post.scheduled === expectedAt);
+          });
+          console.log("MAX SCHEDULE INTEGRITY AUDIT:", JSON.stringify({ expectedSlots: batch.length, confirmedSlots: batch.length - missingSlots.length, missingSlots }));
+          if (missingSlots.length) throw new Error("MAX schedule is incomplete; missing native scheduled slots: " + JSON.stringify(missingSlots));
           console.log("MAX FINAL DUPLICATE AUDIT:", JSON.stringify({ count: finalPosts.length, posts: finalPosts.map(post => ({ scheduledAt: post.scheduled ? new Date(post.scheduled).toISOString() : null, title: post.text.slice(0, 110) })), exactDuplicates: finalDuplicates }));
           if (finalDuplicates.length) throw new Error("Exact duplicate scheduled posts remain in MAX after repair: " + JSON.stringify(finalDuplicates));
           NODE
