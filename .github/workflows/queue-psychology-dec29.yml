@@ -30,7 +30,11 @@ jobs:
       - name: Install Wrangler
         run: npm install
       - name: Set the confirmed Psychology channel in its dedicated D1
-        run: npx wrangler d1 execute psychology-max-db --remote --command "INSERT OR REPLACE INTO settings (setting_key, setting_value, updated_at) VALUES ('max_channel_id', '-76855273923200', datetime('now'))" --config=./psychology-max/wrangler.jsonc
+        run: |
+          set -euo pipefail
+          test -n "$PSYCHOLOGY_D1_DATABASE_ID"
+          sed -i "s/REPLACE_WITH_NEW_DEDICATED_D1_DATABASE_ID/$PSYCHOLOGY_D1_DATABASE_ID/g" psychology-max/wrangler.jsonc
+          npx wrangler d1 execute psychology-max-db --remote --command "INSERT OR REPLACE INTO settings (setting_key, setting_value, updated_at) VALUES ('max_channel_id', '-76855273923200', datetime('now'))" --config=./psychology-max/wrangler.jsonc
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.PSYCHOLOGY_CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.PSYCHOLOGY_CLOUDFLARE_ACCOUNT_ID }}
