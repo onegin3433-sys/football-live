@@ -131,6 +131,22 @@ async function generateDraft(env, recentTopics, fallbackKey) {
   return validateDraft(fallbackDraft(fallbackKey));
 }
 
+function imageBytesToBase64(value) {
+  const bytes = value instanceof Uint8Array ? value : new Uint8Array(value);
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
+  }
+  return btoa(binary);
+}
+
+function imageBase64ToBytes(value) {
+  const binary = atob(String(value || ""));
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
 async function generateImage(env, prompt) {
   const result = await env.AI.run(IMAGE_MODEL, {
     prompt: prompt.slice(0, 1700) + ". Wide landscape composition, panoramic 16:9 framing, refined editorial photography, natural light, no text, no typography, no logo, no watermark.",
@@ -234,7 +250,7 @@ async function preparePublication(env, slot, referenceDate = new Date()) {
     const draft = await generateDraft(env, (topics.results || []).map(x => x.topic_key), publicationKey);
     const bytes = await generateImage(env, draft.imagePrompt);
     await env.DB.prepare("INSERT OR REPLACE INTO media_assets (asset_key, image, created_at) VALUES (?, ?, ?)")
-      .bind(publicationKey, bytes, new Date().toISOString()).run();
+      .bind(publicationKey, imageBytesToBase64(bytes), new Date().toISOString()).run();
     const scheduledIso = new Date(scheduledAt).toISOString();
     await env.DB.prepare(
       "UPDATE publications SET title=?, body=?, image_prompt=?, scheduled_at=?, error=NULL WHERE publication_key=?"
@@ -275,7 +291,7 @@ export default {
       const assetKey = mediaMatch[1] + ":" + mediaMatch[2];
       const asset = await env.DB.prepare("SELECT image FROM media_assets WHERE asset_key = ?").bind(assetKey).first();
       if (!asset?.image) return new Response("Not found", { status: 404 });
-      return new Response(asset.image, { headers: {
+      return new Response(imageBase64ToBytes(asset.image), { headers: {
         "content-type": "image/jpeg",
         "cache-control": "public, max-age=31536000, immutable",
         "x-content-type-options": "nosniff"
