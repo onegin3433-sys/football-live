@@ -2442,6 +2442,20 @@ async function diagnoseFootballNews(env) {
 function buildSinglePostCaption(title, articleText, hashtags) {
   const cleanTitle = String(title || "").replace(/\s+/g, " ").trim();
   const cleanBody = String(articleText || "").replace(/\s+/g, " ").trim().replace(/([»”"])\s*,\s*([–—-])/g, "$1 $2");
+  // Never publish a news caption with unmatched quotation marks. In particular,
+  // nested team/person quotes must not hide a missing closing outer guillemet.
+  const validateQuotePairs = (value, label) => {
+    const pairs = [["«", "»"], ["„", "“"], ["“", "”"]];
+    for (const [open, close] of pairs) {
+      const opens = [...value].filter(ch => ch === open).length;
+      const closes = [...value].filter(ch => ch === close).length;
+      if (opens !== closes) throw new Error("unbalanced_quotation_marks_" + label + ":" + open + "=" + opens + "," + close + "=" + closes);
+    }
+    const straightQuotes = [...value].filter(ch => ch === String.fromCharCode(34)).length;
+    if (straightQuotes % 2 !== 0) throw new Error("unbalanced_straight_quotes_" + label);
+  };
+  validateQuotePairs(cleanTitle, "title");
+  validateQuotePairs(cleanBody, "body");
   const footer = '<b><a href="https://t.me/ProFbNews">PRO Футбол</a></b>';
   const safeTitle = cleanTitle.slice(0, 180);
   const titleHtml = "<b>" + escapeHtml(safeTitle) + "</b>";
