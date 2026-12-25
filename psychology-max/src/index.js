@@ -6,7 +6,7 @@ function assertPsychologyChannel(chatId) {
   if (String(chatId || "") !== PSYCHOLOGY_CHANNEL_ID) throw new Error("Refusing to queue Psychology content: MAX destination is not the dedicated Psychology channel");
 }
 const TEXT_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast";
-const IMAGE_MODEL = "@cf/bytedance/stable-diffusion-xl-lightning";
+const IMAGE_MODEL = "@cf/black-forest-labs/flux-2-klein-4b";
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8" } });
@@ -250,15 +250,19 @@ function imageBase64ToBytes(value) {
 }
 
 async function generateImage(env, prompt) {
-  // SDXL-Lightning emits a native 16:9 image stream. Avoid ImageScript/WASM
-  // decoding and re-encoding inside the Worker: that was causing resource-limit
-  // failures during multi-post queue fills.
+  // FLUX.2 Klein accepts native 16:9 dimensions and returns an image stream.
+  // Avoid ImageScript/WASM decoding and re-encoding inside the Worker.
+  const form = new FormData();
+  form.append("prompt", prompt.slice(0, 1700) + ". Wide landscape composition, panoramic 16:9 framing, refined editorial photography, natural light, no text, no typography, no logo, no watermark.");
+  form.append("width", "1024");
+  form.append("height", "576");
+  form.append("seed", String(crypto.getRandomValues(new Uint32Array(1))[0]));
+  const serialized = new Response(form);
   const result = await env.AI.run(IMAGE_MODEL, {
-    prompt: prompt.slice(0, 1700) + ". Wide landscape composition, panoramic 16:9 framing, refined editorial photography, natural light, no text, no typography, no logo, no watermark.",
-    width: 1024,
-    height: 576,
-    num_steps: 4,
-    negative_prompt: "text, letters, captions, logos, watermarks, blurry, low quality, distorted anatomy"
+    multipart: {
+      body: serialized.body,
+      contentType: serialized.headers.get("content-type")
+    }
   });
   let bytes;
   if (result instanceof ReadableStream) {
