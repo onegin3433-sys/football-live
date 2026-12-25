@@ -123,9 +123,16 @@ function findContentConflict(candidate, previousPosts) {
 async function loadExistingChannelPosts(env, currentPublicationKey, externalPosts = []) {
   const stored = await env.DB.prepare("SELECT title, body FROM publications WHERE body IS NOT NULL AND publication_key != ?").bind(currentPublicationKey).all();
   const posts = (stored.results || []).map(row => ({ title: row.title || "", body: row.body || "" }));
-  const keyParts = String(currentPublicationKey || "").match(/^(\d{4}-\d{2}-\d{2}):(morning|evening)$/);
-  if (!keyParts) throw new Error("Invalid publication key while checking channel content");
-  const targetAt = scheduledAtMs(keyParts[1], keyParts[2]);
+  const key = String(currentPublicationKey || "");
+  const separator = key.lastIndexOf(":");
+  const datePart = separator >= 0 ? key.slice(0, separator) : "";
+  const slotPart = separator >= 0 ? key.slice(separator + 1) : "";
+  const validDate = datePart.length === 10 && datePart[4] === "-" && datePart[7] === "-"
+    && [...datePart].every((ch, index) => index === 4 || index === 7 || (ch >= "0" && ch <= "9"));
+  if (!validDate || !["morning", "evening"].includes(slotPart)) {
+    throw new Error("Invalid publication key while checking channel content: " + JSON.stringify(key));
+  }
+  const targetAt = scheduledAtMs(datePart, slotPart);
   for (const post of externalPosts || []) {
     const scheduledAt = Number(post?.scheduledAt || post?.scheduled_at || 0);
     if (scheduledAt && scheduledAt === targetAt) continue;
