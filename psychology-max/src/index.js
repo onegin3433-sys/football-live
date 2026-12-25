@@ -123,7 +123,7 @@ function findContentConflict(candidate, previousPosts) {
 async function loadExistingChannelPosts(env, currentPublicationKey, externalPosts = []) {
   const stored = await env.DB.prepare("SELECT title, body FROM publications WHERE body IS NOT NULL AND publication_key != ?").bind(currentPublicationKey).all();
   const posts = (stored.results || []).map(row => ({ title: row.title || "", body: row.body || "" }));
-  const keyParts = String(currentPublicationKey || "").match(/^(\\d{4}-\\d{2}-\\d{2}):(morning|evening)$/);
+  const keyParts = String(currentPublicationKey || "").match(/^(\d{4}-\d{2}-\d{2}):(morning|evening)$/);
   if (!keyParts) throw new Error("Invalid publication key while checking channel content");
   const targetAt = scheduledAtMs(keyParts[1], keyParts[2]);
   for (const post of externalPosts || []) {
