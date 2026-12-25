@@ -164,11 +164,31 @@ jobs:
               if (at > now) slots.push({ date, slot });
             }
           }
+          async function fetchVerifiedHistory() {
+            const published = await httpsRequest("https://platform-api2.max.ru/messages?chat_id=" + encodeURIComponent("-76855273923200") + "&count=100", "GET", { Authorization: process.env.MAX_BOT_TOKEN });
+            if (published.status < 200 || published.status >= 300) throw new Error("Could not read published MAX history: HTTP " + published.status + " " + published.body.toString("utf8").slice(0, 300));
+            const publishedJson = JSON.parse(published.body.toString("utf8") || "{}");
+            const publishedPosts = (publishedJson.messages || []).map(entry => {
+              const body = entry.message || entry.body || {};
+              return { title: "", body: String(body.text || entry.text || ""), scheduledAt: Number(entry.timestamp || 0) };
+            }).filter(post => post.body.trim());
+            const scheduled = await httpsRequest("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent("-76855273923200") + "&count=100", "GET", { Authorization: process.env.MAX_BOT_TOKEN });
+            if (scheduled.status < 200 || scheduled.status >= 300) throw new Error("Could not read scheduled MAX history: HTTP " + scheduled.status + " " + scheduled.body.toString("utf8").slice(0, 300));
+            const scheduledJson = JSON.parse(scheduled.body.toString("utf8") || "{}");
+            const scheduledPosts = (scheduledJson.messages || scheduledJson.items || []).map(entry => {
+              const body = entry.message || entry.body || {};
+              return { title: "", body: String(body.text || entry.text || ""), scheduledAt: Number(entry.scheduled_at || entry.scheduledAt || body.scheduled_at || 0) };
+            }).filter(post => post.body.trim());
+            const all = [...publishedPosts, ...scheduledPosts];
+            if (all.length > 300) throw new Error("MAX history exceeds 300 items; refusing to generate without complete verification");
+            return all;
+          }
           const batch = slots.slice(0, 11);
           if (batch.length < 4) throw new Error("Could not calculate enough future Moscow publication slots");
+          let previousPosts = await fetchVerifiedHistory();
           for (const item of batch) {
             const preparedResponse = await fetch(process.env.WORKER_URL + "/admin/queue", {
-              method: "POST", headers: { authorization: "Bearer " + process.env.ADMIN_KEY, "content-type": "application/json" }, body: JSON.stringify(item)
+              method: "POST", headers: { authorization: "Bearer " + process.env.ADMIN_KEY, "content-type": "application/json" }, body: JSON.stringify({ ...item, previousPosts })
             });
             const preparedText = await preparedResponse.text();
             if (!preparedResponse.ok) throw new Error("Preparation failed for " + item.date + " " + item.slot + ": " + preparedText);
@@ -320,7 +340,7 @@ jobs:
             if (!reopened.ok) throw new Error("Could not reopen duplicate slot " + publicationKey + ": " + reopenedText);
             const preparedResponse = await fetch(process.env.WORKER_URL + "/admin/queue", {
               method: "POST", headers: { authorization: "Bearer " + process.env.ADMIN_KEY, "content-type": "application/json" },
-              body: JSON.stringify({ date, slot })
+              body: JSON.stringify({ date, slot, previousPosts: await fetchVerifiedHistory() })
             });
             const preparedText = await preparedResponse.text();
             if (!preparedResponse.ok) throw new Error("Could not prepare replacement for " + publicationKey + ": " + preparedText);
