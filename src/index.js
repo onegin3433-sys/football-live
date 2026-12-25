@@ -42,7 +42,7 @@ function decodeXml(value) {
         const code = parseInt(n, 16);
         return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "�";
       })
-      .replace(/&#(\\d+);/g, (_, n) => {
+      .replace(/&#(\d+);/g, (_, n) => {
         const code = Number(n);
         return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "�";
       })
