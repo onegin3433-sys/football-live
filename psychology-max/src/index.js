@@ -114,7 +114,7 @@ function findContentConflict(candidate, previousPosts) {
     const wordScore = setSimilarity(current.words, prior.words);
     const phraseScore = setSimilarity(current.shingles, prior.shingles);
     const titleScore = setSimilarity(titleFingerprint.words, contentFingerprint(post.title || "").words);
-    if (wordScore >= 0.52 || phraseScore >= 0.24 || titleScore >= 0.68) {
+    if (wordScore >= 0.68 || phraseScore >= 0.40 || titleScore >= 0.82) {
       return { title: String(post.title || "").slice(0, 100), reason: "similarity", wordScore: Number(wordScore.toFixed(3)), phraseScore: Number(phraseScore.toFixed(3)), titleScore: Number(titleScore.toFixed(3)) };
     }
   }
@@ -451,7 +451,7 @@ async function preparePublication(env, slot, referenceDate = new Date(), externa
     "INSERT INTO publications (publication_key, local_date, slot, status, created_at) VALUES (?, ?, ?, 'reserved', ?) ON CONFLICT(publication_key) DO UPDATE SET status='reserved', error=NULL"
   ).bind(publicationKey, localDate, slot, new Date().toISOString()).run();
   try {
-    const topics = await env.DB.prepare("SELECT topic_key FROM topic_history ORDER BY used_at DESC LIMIT 40").all();
+    const topics = await env.DB.prepare("SELECT topic_key FROM topic_history ORDER BY used_at DESC LIMIT 8").all();
     const morning = slot === "evening" ? await env.DB.prepare("SELECT title FROM publications WHERE local_date=? AND slot='morning' AND status IN ('scheduled','published','unknown') LIMIT 1").bind(localDate).first() : null;
     const recentTopics = (topics.results || []).map(x => x.topic_key);
     if (morning?.title) recentTopics.unshift(morning.title.toLocaleLowerCase("ru-RU").replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().slice(0, 100));
