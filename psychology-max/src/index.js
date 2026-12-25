@@ -455,7 +455,7 @@ async function preparePublication(env, slot, referenceDate = new Date(), externa
     const morning = slot === "evening" ? await env.DB.prepare("SELECT title FROM publications WHERE local_date=? AND slot='morning' AND status IN ('scheduled','published','unknown') LIMIT 1").bind(localDate).first() : null;
     const recentTopics = (topics.results || []).map(x => x.topic_key);
     if (morning?.title) recentTopics.unshift(morning.title.toLocaleLowerCase("ru-RU").replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().slice(0, 100));
-    const previousPosts = await loadExistingChannelPosts(env, publicationKey);
+    const previousPosts = await loadExistingChannelPosts(env, publicationKey, externalPosts);
     const draft = await generateDraft(env, recentTopics, publicationKey, previousPosts);
     const bytes = await generateImage(env, draft.imagePrompt);
     await env.DB.prepare("INSERT OR REPLACE INTO media_assets (asset_key, image, created_at) VALUES (?, ?, ?)")
