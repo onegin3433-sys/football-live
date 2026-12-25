@@ -248,17 +248,16 @@ function isIncompletePlayerRanking(item, articleText = "") {
   const feed = String(item && item.description || "");
   const body = String(articleText || "");
   const headlineAndFeed = title + " " + feed;
-  const fullText = headlineAndFeed + " " + body;
-  const rankingStory = /рейтин\w*|топ\\s*[-–]?\\s*\\d+|сам(?:ых|ого)\\s+дорог\\w*\\s+(?:футболист|игрок)|рыночн\\w*\\s+стоимост\\w*|most\\s+(?:valuable|expensive)|market\\s+values|rank(?:ing|ed)?/i.test(headlineAndFeed);
+  const rankingStory = /рейтин\w*|топ\s*[-–]?\s*\d+|сам(?:ых|ого)\s+дорог\w*\s+(?:футболист|игрок)|рыночн\w*\s+стоимост\w*|most\s+(?:valuable|expensive)|market\s+values|rank(?:ing|ed)?/i.test(headlineAndFeed);
   if (!rankingStory) return false;
 
   // A ranking article is complete only when places 1, 2 and 3 are actually
   // present in the extracted article text. A teaser mentioning only "second"
   // or "top five" is not enough to publish a useful ranking story.
   const placePatterns = [
-    /(?:перв(?:ое|ого|ом)\\s+место|на\\s+первом\\s+месте|1\\s*[-.)]?\\s*(?:е\\s*)?(?:место)?|лидирует|возглавил\\s+(?:рейтинг|список)|ranked\\s+(?:number\\s+)?one|first\\s+place|top\\s+spot)/i,
-    /(?:втор(?:ое|ого|ом)\\s+место|на\\s+втором\\s+месте|2\\s*[-.)]?\\s*(?:е\\s*)?(?:место)?|ranked\\s+(?:number\\s+)?two|second\\s+place)/i,
-    /(?:трет(?:ье|ьего|ьем)\\s+место|на\\s+третьем\\s+месте|3\\s*[-.)]?\\s*(?:е\\s*)?(?:место)?|ranked\\s+(?:number\\s+)?three|third\\s+place)/i
+    /(?:перв(?:ое|ого|ом)\s+место|на\s+первом\s+месте|1\s*[-.)]?\s*(?:е\s*)?(?:место)?|лидирует|возглавил\s+(?:рейтинг|список)|ranked\s+(?:number\s+)?one|first\s+place|top\s+spot)/i,
+    /(?:втор(?:ое|ого|ом)\s+место|на\s+втором\s+месте|2\s*[-.)]?\s*(?:е\s*)?(?:место)?|ranked\s+(?:number\s+)?two|second\s+place)/i,
+    /(?:трет(?:ье|ьего|ьем)\s+место|на\s+третьем\s+месте|3\s*[-.)]?\s*(?:е\s*)?(?:место)?|ranked\s+(?:number\s+)?three|third\s+place)/i
   ];
   return placePatterns.some(pattern => !pattern.test(body));
 }
