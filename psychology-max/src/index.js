@@ -134,6 +134,24 @@ async function loadExistingChannelPosts(env, currentPublicationKey) {
     const text = String(body.text || entry.text || "");
     if (text.trim()) posts.push({ title: "", body: text });
   }
+  // Also compare against every current native scheduled post, excluding only
+  // the exact slot being regenerated so its old copy can be safely replaced.
+  const keyParts = String(currentPublicationKey || "").match(/^(\\d{4}-\\d{2}-\\d{2}):(morning|evening)$/);
+  if (!keyParts) throw new Error("Invalid publication key while checking scheduled content");
+  const targetAt = scheduledAtMs(keyParts[1], keyParts[2]);
+  const scheduledResponse = await fetch("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent("-76855273923200") + "&count=100", {
+    headers: { Authorization: env.MAX_BOT_TOKEN }, signal: AbortSignal.timeout(15000)
+  });
+  const scheduledRaw = await scheduledResponse.text();
+  if (!scheduledResponse.ok) throw new Error("Cannot verify scheduled MAX history before drafting: HTTP " + scheduledResponse.status + " " + scheduledRaw.slice(0, 300));
+  const scheduledPayload = JSON.parse(scheduledRaw || "{}");
+  for (const entry of scheduledPayload.messages || scheduledPayload.items || []) {
+    const scheduledAt = Number(entry.scheduled_at || entry.scheduledAt || entry.message?.scheduled_at || entry.body?.scheduled_at || 0);
+    if (scheduledAt === targetAt) continue;
+    const body = entry.message || entry.body || {};
+    const text = String(body.text || entry.text || "");
+    if (text.trim()) posts.push({ title: "", body: text });
+  }
   return posts;
 }
 
