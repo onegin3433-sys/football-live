@@ -173,7 +173,19 @@ jobs:
           const horizon = now + 14 * 86400000;
           const existing = await getScheduledMessages(now - 60000, horizon + 86400000);
           const scheduledTimes = new Set(existing.map(item => Number(item.scheduled_at ?? item.message?.scheduled_at ?? item.body?.scheduled_at)).filter(Number.isFinite));
-          console.log("MAX audit: channel=" + channelId + ", scheduled posts in horizon=" + scheduledTimes.size);
+          const publishedResponse = await httpsRequest("https://platform-api2.max.ru/messages?chat_id=" + encodeURIComponent(channelId) + "&count=100", "GET", { Authorization: process.env.MAX_BOT_TOKEN });
+          const publishedPayload = parseJson(publishedResponse, "MAX published-history audit");
+          const publishedPosts = (publishedPayload.messages || []).map(entry => {
+            const body = entry.message || entry.body || {};
+            return { title: "", body: String(body.text || entry.text || ""), scheduledAt: Number(entry.timestamp || 0) };
+          }).filter(post => post.body.trim());
+          const scheduledPosts = existing.map(entry => {
+            const body = entry.message || entry.body || {};
+            return { title: "", body: String(body.text || entry.text || ""), scheduledAt: Number(entry.scheduled_at ?? entry.scheduledAt ?? body.scheduled_at ?? 0) };
+          }).filter(post => post.body.trim());
+          const verifiedHistory = [...publishedPosts, ...scheduledPosts];
+          if (verifiedHistory.length > 300) throw new Error("MAX history exceeds the safe payload limit; refusing to generate without complete verification");
+          console.log("MAX audit: channel=" + channelId + ", scheduled posts in horizon=" + scheduledTimes.size + ", published history=" + publishedPosts.length);
 
           const slots = [];
           for (let offset = 0; offset < 14; offset++) {
@@ -200,7 +212,7 @@ jobs:
             const reopened = await workerPost("/admin/reopen", { publicationKey });
             if (reopened.changed) console.log(publicationKey + ": reopened stale DB state after MAX absence check");
 
-            const prepared = await workerPost("/admin/queue", { date: item.date, slot: item.slot });
+            const prepared = await workerPost("/admin/queue", { date: item.date, slot: item.slot, previousPosts: verifiedHistory });
             if (prepared.skipped) {
               throw new Error(publicationKey + " still skipped after MAX absence audit/reopen: " + (prepared.reason || "unknown") + " status=" + (prepared.status || "n/a"));
             }
