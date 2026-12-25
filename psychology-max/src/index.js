@@ -120,38 +120,20 @@ function findContentConflict(candidate, previousPosts) {
   }
   return null;
 }
-async function loadExistingChannelPosts(env, currentPublicationKey) {
+async function loadExistingChannelPosts(env, currentPublicationKey, externalPosts = []) {
   const stored = await env.DB.prepare("SELECT title, body FROM publications WHERE body IS NOT NULL AND publication_key != ?").bind(currentPublicationKey).all();
   const posts = (stored.results || []).map(row => ({ title: row.title || "", body: row.body || "" }));
-  const response = await fetch("https://platform-api2.max.ru/messages?chat_id=" + encodeURIComponent("-76855273923200") + "&count=100", {
-    headers: { Authorization: env.MAX_BOT_TOKEN }, signal: AbortSignal.timeout(15000)
-  });
-  const raw = await response.text();
-  if (!response.ok) throw new Error("Cannot verify published MAX history before drafting: HTTP " + response.status + " " + raw.slice(0, 300));
-  const payload = JSON.parse(raw || "{}");
-  for (const entry of payload.messages || []) {
-    const body = entry.message || entry.body || {};
-    const text = String(body.text || entry.text || "");
-    if (text.trim()) posts.push({ title: "", body: text });
-  }
-  // Also compare against every current native scheduled post, excluding only
-  // the exact slot being regenerated so its old copy can be safely replaced.
   const keyParts = String(currentPublicationKey || "").match(/^(\\d{4}-\\d{2}-\\d{2}):(morning|evening)$/);
-  if (!keyParts) throw new Error("Invalid publication key while checking scheduled content");
+  if (!keyParts) throw new Error("Invalid publication key while checking channel content");
   const targetAt = scheduledAtMs(keyParts[1], keyParts[2]);
-  const scheduledResponse = await fetch("https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent("-76855273923200") + "&count=100", {
-    headers: { Authorization: env.MAX_BOT_TOKEN }, signal: AbortSignal.timeout(15000)
-  });
-  const scheduledRaw = await scheduledResponse.text();
-  if (!scheduledResponse.ok) throw new Error("Cannot verify scheduled MAX history before drafting: HTTP " + scheduledResponse.status + " " + scheduledRaw.slice(0, 300));
-  const scheduledPayload = JSON.parse(scheduledRaw || "{}");
-  for (const entry of scheduledPayload.messages || scheduledPayload.items || []) {
-    const scheduledAt = Number(entry.scheduled_at || entry.scheduledAt || entry.message?.scheduled_at || entry.body?.scheduled_at || 0);
-    if (scheduledAt === targetAt) continue;
-    const body = entry.message || entry.body || {};
-    const text = String(body.text || entry.text || "");
-    if (text.trim()) posts.push({ title: "", body: text });
+  for (const post of externalPosts || []) {
+    const scheduledAt = Number(post?.scheduledAt || post?.scheduled_at || 0);
+    if (scheduledAt && scheduledAt === targetAt) continue;
+    const body = String(post?.body || post?.text || "");
+    const title = String(post?.title || "");
+    if (body.trim() || title.trim()) posts.push({ title, body });
   }
+  if (!Array.isArray(externalPosts)) throw new Error("Verified MAX history was not supplied by the trusted scheduler");
   return posts;
 }
 
@@ -411,7 +393,7 @@ function escapeHtml(value) {
   return String(value).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
 }
 
-async function preparePublication(env, slot, referenceDate = new Date()) {
+async function preparePublication(env, slot, referenceDate = new Date(), externalPosts = []) {
   const parts = localParts(referenceDate);
   const localDate = parts.year + "-" + parts.month + "-" + parts.day;
   const publicationKey = localDate + ":" + slot;
@@ -426,7 +408,7 @@ async function preparePublication(env, slot, referenceDate = new Date()) {
     return { skipped: true, reason: "already_processed", status: existing.status };
   }
   if (existing?.status === "reserved" && existing.title && existing.body && existing.image_prompt) {
-    const reservedHistory = await loadExistingChannelPosts(env, publicationKey);
+    const reservedHistory = await loadExistingChannelPosts(env, publicationKey, externalPosts);
     const reservedConflict = findContentConflict({ title: existing.title, body: existing.body }, reservedHistory);
     if (reservedConflict) {
       await env.DB.prepare("UPDATE publications SET status='failed', error=? WHERE publication_key=?")
@@ -546,6 +528,14 @@ export default {
       try { input = await request.json(); } catch { return json({ error: "Invalid JSON body" }, 400); }
       const date = String(input?.date || "");
       const slot = input?.slot;
+      if (!Array.isArray(input?.previousPosts) || input.previousPosts.length > 300) {
+        return json({ error: "previousPosts must contain the verified MAX channel history (maximum 300 items)" }, 400);
+      }
+      const previousPosts = input.previousPosts.map(post => ({
+        title: String(post?.title || "").slice(0, 120),
+        body: String(post?.body || post?.text || "").slice(0, 4000),
+        scheduledAt: Number(post?.scheduledAt || post?.scheduled_at || 0)
+      })).filter(post => post.title || post.body);
       if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date) || !["morning", "evening"].includes(slot)) {
         return json({ error: "date must be YYYY-MM-DD and slot must be morning or evening" }, 400);
       }
@@ -558,7 +548,7 @@ export default {
         return json({ error: "Scheduled time must be in the future and within 365 days" }, 400);
       }
       try {
-        return json(await preparePublication(env, slot, referenceDate));
+        return json(await preparePublication(env, slot, referenceDate, previousPosts));
       } catch (error) {
         return json({ ok: false, error: String(error?.message || error) }, 502);
       }
