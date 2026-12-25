@@ -279,31 +279,39 @@ jobs:
           }
           console.log("MAX SCHEDULED CONTENT AUDIT:", JSON.stringify({ count: auditPosts.length, posts: auditPosts.map(x => ({ scheduledAt: x.scheduled ? new Date(x.scheduled).toISOString() : null, title: x.title })), similarPairs: pairs }));
 
-          // Automatically replace later exact duplicates, keeping the earliest scheduled copy.
-          const exactGroups = new Map();
-          for (const post of auditPosts) {
-            const key = post.rawText.toLocaleLowerCase("ru-RU");
-            if (!exactGroups.has(key)) exactGroups.set(key, []);
-            exactGroups.get(key).push(post);
-          }
+          // Replace later exact or near-duplicate posts, keeping the earliest copy.
+          const orderedPosts = [...auditPosts].sort((a, b) => a.scheduled - b.scheduled);
+          const keptPosts = [];
           const duplicateSlots = [];
-          for (const group of exactGroups.values()) {
-            if (group.length < 2) continue;
-            group.sort((a, b) => a.scheduled - b.scheduled);
-            for (const duplicate of group.slice(1)) duplicateSlots.push(duplicate);
+          const duplicateTimestamps = new Set();
+          for (const post of orderedPosts) {
+            const prior = keptPosts.find(earlier => {
+              const intersection = [...post.words].filter(word => earlier.words.has(word)).length;
+              const union = new Set([...post.words, ...earlier.words]).size;
+              const similarity = union ? intersection / union : 0;
+              return post.rawText.toLocaleLowerCase("ru-RU") === earlier.rawText.toLocaleLowerCase("ru-RU") || similarity >= 0.68;
+            });
+            if (prior) {
+              if (!duplicateTimestamps.has(post.scheduled)) {
+                duplicateSlots.push(post);
+                duplicateTimestamps.add(post.scheduled);
+              }
+            } else {
+              keptPosts.push(post);
+            }
           }
           duplicateSlots.sort((a, b) => a.scheduled - b.scheduled);
           for (const duplicate of duplicateSlots) {
             const msg = duplicate.entry.message || duplicate.entry.body || {};
             const duplicateId = String(msg.mid || duplicate.entry.mid || "");
-            if (!duplicateId || !duplicate.scheduled) throw new Error("Exact duplicate found but MAX message ID or scheduled_at is missing");
+            if (!duplicateId || !duplicate.scheduled) throw new Error("Duplicate or near-duplicate found but MAX message ID or scheduled_at is missing");
             const localParts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).formatToParts(new Date(duplicate.scheduled)).map(p => [p.type, p.value]));
             const date = localParts.year + "-" + localParts.month + "-" + localParts.day;
             const hour = Number(localParts.hour);
             const slot = hour === 10 ? "morning" : hour === 19 ? "evening" : "";
             if (!slot) throw new Error("Cannot map duplicate scheduled time to a Psychology slot: " + new Date(duplicate.scheduled).toISOString());
             const publicationKey = date + ":" + slot;
-            console.log("Replacing exact duplicate:", JSON.stringify({ publicationKey, duplicateId, title: duplicate.title }));
+            console.log("Replacing duplicate or near-duplicate:", JSON.stringify({ publicationKey, duplicateId, title: duplicate.title }));
             const reopened = await fetch(process.env.WORKER_URL + "/admin/reopen", {
               method: "POST", headers: { authorization: "Bearer " + process.env.ADMIN_KEY, "content-type": "application/json" },
               body: JSON.stringify({ publicationKey })
@@ -320,8 +328,15 @@ jobs:
             if (!prepared.prepared || !prepared.chatId || !prepared.imageBase64) throw new Error("Replacement preparation incomplete for " + publicationKey + ": " + preparedText.slice(0, 500));
             if (prepared.chatId !== "-76855273923200") throw new Error("Refusing duplicate repair in an unlinked MAX channel: " + prepared.chatId);
             const normalizedReplacement = (prepared.title + " " + prepared.body).toLocaleLowerCase("ru-RU").replace(/\s+/g, " ").trim();
-            const conflicts = auditPosts.some(post => post.scheduled !== duplicate.scheduled && post.rawText.toLocaleLowerCase("ru-RU") === normalizedReplacement);
-            if (conflicts) throw new Error("Generated replacement still duplicates another scheduled post for " + publicationKey + "; refusing to publish it");
+            const replacementWords = new Set(normalizedReplacement.match(/[\p{L}\p{N}]{3,}/gu) || []);
+            const conflicts = auditPosts.some(post => {
+              if (post.scheduled === duplicate.scheduled) return false;
+              if (post.rawText.toLocaleLowerCase("ru-RU") === normalizedReplacement) return true;
+              const intersection = [...replacementWords].filter(word => post.words.has(word)).length;
+              const union = new Set([...replacementWords, ...post.words]).size;
+              return union > 0 && intersection / union >= 0.68;
+            });
+            if (conflicts) throw new Error("Generated replacement still duplicates or closely resembles another scheduled post for " + publicationKey + "; refusing to publish it");
             const imageToken = await uploadImage(prepared.imageBase64);
             const postResult = await maxPost("/scheduled-messages?chat_id=" + encodeURIComponent(prepared.chatId), {
               text: "<b>" + escapeHtml(prepared.title) + "</b>\n\n" + escapeHtml(prepared.body),
