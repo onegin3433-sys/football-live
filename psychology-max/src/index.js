@@ -1,5 +1,4 @@
 // Deployment trigger: reconcile every missing native MAX scheduled slot.
-import { Image } from "imagescript";
 const MOSCOW = "Europe/Moscow";
 // Hard destination allowlist: psychology content must never enter PRO Football.
 const PSYCHOLOGY_CHANNEL_ID = "-76855273923200";
@@ -7,7 +6,7 @@ function assertPsychologyChannel(chatId) {
   if (String(chatId || "") !== PSYCHOLOGY_CHANNEL_ID) throw new Error("Refusing to queue Psychology content: MAX destination is not the dedicated Psychology channel");
 }
 const TEXT_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast";
-const IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
+const IMAGE_MODEL = "@cf/bytedance/stable-diffusion-xl-lightning";
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8" } });
@@ -251,25 +250,31 @@ function imageBase64ToBytes(value) {
 }
 
 async function generateImage(env, prompt) {
+  // SDXL-Lightning emits a native 16:9 image stream. Avoid ImageScript/WASM
+  // decoding and re-encoding inside the Worker: that was causing resource-limit
+  // failures during multi-post queue fills.
   const result = await env.AI.run(IMAGE_MODEL, {
     prompt: prompt.slice(0, 1700) + ". Wide landscape composition, panoramic 16:9 framing, refined editorial photography, natural light, no text, no typography, no logo, no watermark.",
-    steps: 4
+    width: 1024,
+    height: 576,
+    num_steps: 4,
+    negative_prompt: "text, letters, captions, logos, watermarks, blurry, low quality, distorted anatomy"
   });
-  if (!result?.image || typeof result.image !== "string") throw new Error("Image model returned no base64 image");
-  const binary = atob(result.image);
-  const bytes = Uint8Array.from(binary, ch => ch.charCodeAt(0));
-  const source = await Image.decode(bytes);
-  const targetRatio = 16 / 9;
-  let cropWidth = source.width;
-  let cropHeight = Math.round(cropWidth / targetRatio);
-  if (cropHeight > source.height) {
-    cropHeight = source.height;
-    cropWidth = Math.round(cropHeight * targetRatio);
+  let bytes;
+  if (result instanceof ReadableStream) {
+    bytes = new Uint8Array(await new Response(result).arrayBuffer());
+  } else if (result instanceof ArrayBuffer) {
+    bytes = new Uint8Array(result);
+  } else if (result instanceof Uint8Array) {
+    bytes = result;
+  } else if (result?.image && typeof result.image === "string") {
+    const binary = atob(result.image);
+    bytes = Uint8Array.from(binary, ch => ch.charCodeAt(0));
+  } else {
+    throw new Error("Image model returned an unsupported image payload");
   }
-  const left = Math.max(0, Math.floor((source.width - cropWidth) / 2));
-  const top = Math.max(0, Math.floor((source.height - cropHeight) / 2));
-  const landscape = source.region(left, top, cropWidth, cropHeight).resize(1024, 576);
-  return landscape.encodeJPEG({ quality: 90 });
+  if (bytes.byteLength < 1000) throw new Error("Image model returned an empty or invalid image");
+  return bytes;
 }
 
 async function stableIdempotencyKey(value) {
