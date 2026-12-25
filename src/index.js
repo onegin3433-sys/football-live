@@ -2571,7 +2571,7 @@ function buildSinglePostCaption(title, articleText, hashtags) {
   // Keep them as a quote block when followed by an explanatory attribution,
   // and normalize the separator to a proper em dash.
   if (!quoteParts) {
-    const shortQuoteAttribution = /(?:^|[.!?]\\s+)(«[^»]{1,120}»|“[^”]{1,120}”|„[^“]{1,120}“|"[^"]{1,120}")\\s*[-–—]\\s*((?:такими|этими)\\s+словами|так\\s+(?:подписал|прокомментировал|написал|ответил)|именно\\s+так\\s+(?:написал|сказал))\\b/i.exec(cleanBody);
+    const shortQuoteAttribution = /(?:^|[.!?]\s+)(«[^»]{1,120}»|“[^”]{1,120}”|„[^“]{1,120}“|"[^"]{1,120}")\s*[-–—]\s*((?:такими|этими)\s+словами|так\s+(?:подписал|прокомментировал|написал|ответил)|именно\s+так\s+(?:написал|сказал))\b/i.exec(cleanBody);
     if (shortQuoteAttribution) {
       const quote = shortQuoteAttribution[1].trim();
       const quoteStart = shortQuoteAttribution.index + shortQuoteAttribution[0].indexOf(quote);
