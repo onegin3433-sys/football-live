@@ -2567,6 +2567,21 @@ function buildSinglePostCaption(title, articleText, hashtags) {
     }
   }
 
+  // Short quoted reactions (e.g. «Какая ночь!») are still direct quotes.
+  // Keep them as a quote block when followed by an explanatory attribution,
+  // and normalize the separator to a proper em dash.
+  if (!quoteParts) {
+    const shortQuoteAttribution = /(?:^|[.!?]\\s+)(«[^»]{1,120}»|“[^”]{1,120}”|„[^“]{1,120}“|"[^"]{1,120}")\\s*[-–—]\\s*((?:такими|этими)\\s+словами|так\\s+(?:подписал|прокомментировал|написал|ответил)|именно\\s+так\\s+(?:написал|сказал))\\b/i.exec(cleanBody);
+    if (shortQuoteAttribution) {
+      const quote = shortQuoteAttribution[1].trim();
+      const quoteStart = shortQuoteAttribution.index + shortQuoteAttribution[0].indexOf(quote);
+      const afterStart = shortQuoteAttribution.index + shortQuoteAttribution[0].length;
+      const before = cleanBody.slice(0, quoteStart).trim();
+      const after = "— " + shortQuoteAttribution[2] + cleanBody.slice(afterStart);
+      quoteParts = { before, quote, after };
+    }
+  }
+
   // Recognize a full direct quote while respecting nested guillemets.
   // A closing guillemet inside a club/person name must not close the outer quote.
   if (!quoteParts) {
