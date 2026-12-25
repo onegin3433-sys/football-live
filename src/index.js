@@ -255,9 +255,9 @@ function isIncompletePlayerRanking(item, articleText = "") {
   // present in the extracted article text. A teaser mentioning only "second"
   // or "top five" is not enough to publish a useful ranking story.
   const placePatterns = [
-    /(?:перв(?:ое|ого|ом)\s+место|на\s+первом\s+месте|1\s*[-.)]?\s*(?:е\s*)?(?:место)?|лидирует|возглавил\s+(?:рейтинг|список)|ranked\s+(?:number\s+)?one|first\s+place|top\s+spot)/i,
-    /(?:втор(?:ое|ого|ом)\s+место|на\s+втором\s+месте|2\s*[-.)]?\s*(?:е\s*)?(?:место)?|ranked\s+(?:number\s+)?two|second\s+place)/i,
-    /(?:трет(?:ье|ьего|ьем)\s+место|на\s+третьем\s+месте|3\s*[-.)]?\s*(?:е\s*)?(?:место)?|ranked\s+(?:number\s+)?three|third\s+place)/i
+    /(?:перв(?:ое|ого|ом)\s+место|на\s+первом\s+месте|(?:1\s*(?:-е\s*)?место|1[.)])|лидирует|возглавил\s+(?:рейтинг|список)|ranked\s+(?:number\s+)?one|first\s+place|top\s+spot)/i,
+    /(?:втор(?:ое|ого|ом)\s+место|на\s+втором\s+месте|(?:2\s*(?:-е\s*)?место|2[.)])|ranked\s+(?:number\s+)?two|second\s+place)/i,
+    /(?:трет(?:ье|ьего|ьем)\s+место|на\s+третьем\s+месте|(?:3\s*(?:-е\s*)?место|3[.)])|ranked\s+(?:number\s+)?three|third\s+place)/i
   ];
   return placePatterns.some(pattern => !pattern.test(body));
 }
