@@ -2497,7 +2497,7 @@ function buildSinglePostCaption(title, articleText, hashtags) {
   // Russian publishers often place direct speech in guillemets after a dash,
   // then repeat the attribution after a comma and dash: `— «...», — сказал X.`
   // Accept a speaker credit after a comma as well as after a sentence boundary.
-  const attributionPattern = /(?:\s|,\s*)[—–-]\s*((?:сказал(?:а|и)?|заявил(?:а|и)?|отметил(?:а|и)?|подчеркнул(?:а|и)?|добавил(?:а|и)?|ответил(?:а|и)?|рассказал(?:а|и)?|пояснил(?:а|и)?|сообщил(?:а|и)?|признал(?:а|и)?|напомнил(?:а|и)?|объяснил(?:а|и)?|поделил(?:ся|ась|ись)|рассуждал(?:а|и)?|уточнил(?:а|и)?|цитирует|цитировал(?:а|и)?|пишет|передает|передаёт)(?=\s|$)[^.!?]{0,180}[.!?]?)\s*$/i;
+  const attributionPattern = /(?:\s|,\s*)[—–-]\s*((?:сказал(?:а|и)?|заявил(?:а|и)?|отметил(?:а|и)?|подчеркнул(?:а|и)?|добавил(?:а|и)?|ответил(?:а|и)?|рассказал(?:а|и)?|пояснил(?:а|и)?|сообщил(?:а|и)?|признал(?:а|и)?|напомнил(?:а|и)?|объяснил(?:а|и)?|поделил(?:ся|ась|ись)|рассуждал(?:а|и)?|уточнил(?:а|и)?|цитирует|цитировал(?:а|и)?|приводит слова|пишет|передает|передаёт)(?=\s|$)[^.!?]{0,180}[.!?]?)\s*$/i;
   const attribution = attributionPattern.exec(cleanBody) ||
     // Some publishers use "— написал Морган" and append unrelated table context
     // immediately afterwards without punctuation. Capture only the speaker credit.
