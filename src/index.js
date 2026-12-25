@@ -269,6 +269,12 @@ function isFootballNews(item, articleText = "") {
   const headlineAndFeed = title + " " + rss;
   const fullStoryText = headlineAndFeed + " " + article;
 
+  // PRO Football publishes current events, not retrospective player memories.
+  // Exclude reminiscence/interview pieces about past matches, tournaments or
+  // career episodes even when the headline is framed as a dramatic quote.
+  const playerRetrospective = /воспоминан\w*|вспоминал\w*|вспомнил\w*|ностальг\w*|оглядыва\w*сь\\s+назад|рассказал\\s+(?:о\\s+том,?\\s+как|как)\\s+(?:переживал|плакал|играл|забил|проиграл|победил)|поделил(?:ся|ась)\\s+воспоминан\w*|истори\w*\\s+(?:из\\s+)?(?:своей\\s+)?карьер\w*|эпизод\\w*\\s+(?:из\\s+)?карьер\w*|последн(?:ем|его)\\s+чемпионат(?:е|а)\\s+(?:мира|европы)|прошл(?:ом|ого)\\s+(?:чемпионат(?:е|а)|турнир(?:е|а)|матч(?:е|а))|during\\s+my\\s+career|looking\\s+back|recalled\\s+(?:the|his|her|their)\\s+(?:match|game|tournament|career)|memories\\s+of\\s+(?:the|his|her|their)\\s+(?:match|game|tournament|career)/i;
+  if (playerRetrospective.test(fullStoryText)) return false;
+
   // Routine pre-match lineup announcements are service information, not news.
   // Match headline/feed only: do not suppress genuine injury or suspension stories
   // merely because the full article later mentions the squad.
