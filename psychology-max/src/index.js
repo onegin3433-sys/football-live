@@ -144,7 +144,7 @@ async function loadExistingChannelPosts(env, currentPublicationKey, externalPost
   return posts;
 }
 
-function fallbackDraft(key, recentTopics = []) {
+function fallbackDraft(key, recentTopics = [], previousPosts = []) {
   const drafts = [
     {
       title: "Почему мы откладываем даже важные для себя дела",
@@ -285,9 +285,11 @@ function fallbackDraft(key, recentTopics = []) {
   const baseIndex = [...String(key)].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) >>> 0, 7) % drafts.length;
   for (let offset = 0; offset < drafts.length; offset++) {
     const candidate = drafts[(baseIndex + offset) % drafts.length];
-    if (!excluded.has(normalizeTopic(candidate.title))) return candidate;
+    if (excluded.has(normalizeTopic(candidate.title))) continue;
+    if (findContentConflict(candidate, previousPosts)) continue;
+    return candidate;
   }
-  throw new Error("All reviewed fallback topics were recently used; refusing to publish duplicate content");
+  throw new Error("All reviewed fallback drafts are recent or duplicate existing channel content; refusing to publish");
 }
 
 async function generateDraft(env, recentTopics, fallbackKey, previousPosts = []) {
@@ -340,7 +342,7 @@ async function generateDraft(env, recentTopics, fallbackKey, previousPosts = [])
     }
   }
   console.error("AI draft generation failed; checking reviewed fallback draft", String(lastError?.message || lastError || "unknown").slice(0, 300));
-  const fallback = validateDraft(fallbackDraft(fallbackKey, recentTopics));
+  const fallback = validateDraft(fallbackDraft(fallbackKey, recentTopics, previousPosts));
   const fallbackConflict = findContentConflict(fallback, previousPosts);
   if (fallbackConflict) throw new Error("Refusing fallback draft because it duplicates existing channel content: " + JSON.stringify(fallbackConflict));
   return fallback;
