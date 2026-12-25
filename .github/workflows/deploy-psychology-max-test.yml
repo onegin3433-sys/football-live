@@ -338,10 +338,10 @@ jobs:
             });
             const reopenedText = await reopened.text();
             if (!reopened.ok) throw new Error("Could not reopen duplicate slot " + publicationKey + ": " + reopenedText);
+            const replacementHistory = (await fetchVerifiedHistory()).filter(post => Number(post.scheduledAt || 0) !== Number(duplicate.scheduled));
             const preparedResponse = await fetch(process.env.WORKER_URL + "/admin/queue", {
               method: "POST", headers: { authorization: "Bearer " + process.env.ADMIN_KEY, "content-type": "application/json" },
-              const replacementHistory = (await fetchVerifiedHistory()).filter(post => Number(post.scheduledAt || 0) !== Number(duplicate.scheduled));
-            body: JSON.stringify({ date, slot, previousPosts: replacementHistory })
+              body: JSON.stringify({ date, slot, previousPosts: replacementHistory })
             });
             const preparedText = await preparedResponse.text();
             if (!preparedResponse.ok) throw new Error("Could not prepare replacement for " + publicationKey + ": " + preparedText);
