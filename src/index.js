@@ -261,17 +261,6 @@ function isFootballNews(item, articleText = "") {
   const routineHalfTimeUpdate = /(?:после|итог|результат|сч[её]т|завершил[аи]?|окончился|закончил[сяи]?|выиграл[аи]?|вед[её]т|лидирует)[^.!?]{0,100}(?:перв(?:ого|ом|ый)\s+тайм|перерыв)|(?:перв(?:ый|ого|ом)\s+тайм|перерыв)[^.!?]{0,100}(?:сч[её]т|результат|завершил[сяи]?|окончился|вед[её]т|лидирует|победил|обыграл)|half[- ]?time\s+(?:score|result|report)|first[- ]half\s+(?:score|result|ends|finished)/i;
   if (routineHalfTimeUpdate.test(headlineAndFeed)) return false;
 
-  // Low-value rankings, price lists and social-media engagement posts are not
-  // editorial football news. Exclude them even when they mention major players
-  // or use football terminology (e.g. Transfermarkt "most expensive players").
-  const lowValueRankingOrList = /(?:топ\s*[-–]?\s*\d+|топ\s*\d+|рейтинг\s+(?:самых|наиболее)|сам(?:ых|ого)\s+дорог(?:их|ого)\s+футболист\w*|дорог(?:ие|их)\s+футболист\w*\s+(?:мира|в\s+мире)|стоимост\w*\s+футболист\w*|рыночн\w*\s+стоимост\w*|оценк\w*\s+стоимост\w*|расположил\w*\s+по\s+местам|расставил\w*\s+по\s+местам|назвал\w*\s+сам(?:ых|ого)\s+дорог|список\s+сам(?:ых|ого)\s+дорог|сам(?:ый|ого)\s+дорог(?:ой|ого)\s+игрок\w*|most\s+valuable\s+players|most\s+expensive\s+players|player\s+market\s+values|top\s*[-–]?\s*\d+\s+(?:most\s+)?valuable)/i;
-  if (lowValueRankingOrList.test(headlineAndFeed)) return false;
-
-  // Posts whose only news hook is a routine social-media ranking/poll/list
-  // are not publishable unless they report a concrete football event.
-  const socialMediaListicle = /(?:в\s+социальн\w*\s+сет\w*|на\s+страниц\w*\s+.{0,50}\s+в\s+социальн\w*\s+сет\w*|опубликовал\w*\s+рейтинг|публикаци\w*\s+представля\w*\s+собой\s+рейтинг|рейтинг\s+после\s+обновлени\w*|transfermarkt)/i;
-  const listicleSignals = /(?:рейтинг|топ\s*[-–]?\s*\d+|список|расставил\w*\s+по\s+местам|сам(?:ых|ого)\s+дорог)/i;
-  if (socialMediaListicle.test(headlineAndFeed) && listicleSignals.test(headlineAndFeed)) return false;
 
   // Conservative editorial gate: if the title/feed do not clearly identify
   // football, do not publish. Generic words like "match", "club", "team",
