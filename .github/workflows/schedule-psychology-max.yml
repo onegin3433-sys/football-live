@@ -15,18 +15,19 @@ concurrency:
 jobs:
   queue:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 45
     steps:
       - name: Checkout isolated Psychology worker
         uses: actions/checkout@v4
         with:
           ref: test/psychology-max-channel
-      - name: Queue upcoming posts in MAX using trusted Russian CA
-        timeout-minutes: 10
+      - name: Reconcile and maintain 14-day MAX schedule
+        timeout-minutes: 40
         env:
           ADMIN_KEY: ${{ secrets.PSYCHOLOGY_ADMIN_KEY }}
           MAX_BOT_TOKEN: ${{ secrets.MAX_BOT_TOKEN }}
           WORKER_URL: https://psychology-max-channel-test.onegin343.workers.dev
+          PSYCHOLOGY_CHANNEL_ID: "-76855273923200"
           MAX_CA_FILE: /tmp/max-russian-root-ca.pem
           NODE_EXTRA_CA_CERTS: /tmp/max-russian-root-ca.pem
         run: |
@@ -36,7 +37,11 @@ jobs:
           import https from "node:https";
           import fs from "node:fs";
           import tls from "node:tls";
+
           const ca = [...tls.rootCertificates, fs.readFileSync(process.env.MAX_CA_FILE)];
+          const channelId = process.env.PSYCHOLOGY_CHANNEL_ID;
+          if (channelId !== "-76855273923200") throw new Error("Psychology channel ID guard failed");
+
           function httpsRequest(url, method, headers = {}, body) {
             return new Promise((resolve, reject) => {
               const target = new URL(url);
@@ -50,30 +55,83 @@ jobs:
               if (body) req.end(body); else req.end();
             });
           }
-          async function maxPost(path, body, idempotencyKey) {
-            const data = Buffer.from(JSON.stringify(body));
-            const response = await httpsRequest("https://platform-api2.max.ru" + path, "POST", {
-              Authorization: process.env.MAX_BOT_TOKEN, "content-type": "application/json",
-              "content-length": data.length, "Idempotency-key": idempotencyKey
-            }, data);
+
+          function parseJson(response, label) {
             const raw = response.body.toString("utf8");
-            let parsed = {};
-            try { parsed = JSON.parse(raw); } catch {}
-            if (response.status < 200 || response.status >= 300 || parsed.success === false) throw new Error("MAX API HTTP " + response.status + ": " + raw.slice(0, 800));
+            let parsed;
+            try { parsed = JSON.parse(raw); }
+            catch { throw new Error(label + " returned non-JSON HTTP " + response.status + ": " + raw.slice(0, 500)); }
+            if (response.status < 200 || response.status >= 300 || parsed.success === false) {
+              throw new Error(label + " failed: HTTP " + response.status + ": " + raw.slice(0, 800));
+            }
             return parsed;
           }
+
+          async function getScheduledMessages(from, to) {
+            const query = new URLSearchParams({
+              chat_id: channelId,
+              after: String(from),
+              before: String(to),
+              count: "100"
+            });
+            const response = await httpsRequest(
+              "https://platform-api2.max.ru/scheduled-messages?" + query,
+              "GET",
+              { Authorization: process.env.MAX_BOT_TOKEN }
+            );
+            const parsed = parseJson(response, "MAX scheduled-list audit");
+            const messages = Array.isArray(parsed.messages) ? parsed.messages
+              : Array.isArray(parsed) ? parsed : null;
+            if (!messages) throw new Error("MAX scheduled-list response has no messages array; refusing to create posts");
+            return messages;
+          }
+
+          async function workerPost(path, body) {
+            const response = await fetch(process.env.WORKER_URL + path, {
+              method: "POST",
+              headers: {
+                authorization: "Bearer " + process.env.ADMIN_KEY,
+                "content-type": "application/json"
+              },
+              body: JSON.stringify(body)
+            });
+            const raw = await response.text();
+            let parsed = {};
+            try { parsed = JSON.parse(raw); } catch {}
+            if (!response.ok) throw new Error(path + " failed: HTTP " + response.status + " " + raw.slice(0, 800));
+            return parsed;
+          }
+
+          async function maxPost(body, idempotencyKey) {
+            const data = Buffer.from(JSON.stringify(body));
+            const response = await httpsRequest(
+              "https://platform-api2.max.ru/scheduled-messages?chat_id=" + encodeURIComponent(channelId),
+              "POST",
+              {
+                Authorization: process.env.MAX_BOT_TOKEN,
+                "content-type": "application/json",
+                "content-length": data.length,
+                "Idempotency-key": idempotencyKey
+              },
+              data
+            );
+            return parseJson(response, "MAX scheduled post creation");
+          }
+
           async function uploadImage(imageUrl) {
             const imageResponse = await fetch(imageUrl);
             if (!imageResponse.ok) throw new Error("Worker image URL returned HTTP " + imageResponse.status);
             const imageBytes = Buffer.from(await imageResponse.arrayBuffer());
-            const endpointResponse = await httpsRequest("https://platform-api2.max.ru/uploads?type=image", "POST", {
-              Authorization: process.env.MAX_BOT_TOKEN
-            });
-            const endpointRaw = endpointResponse.body.toString("utf8");
-            let endpoint = {};
-            try { endpoint = JSON.parse(endpointRaw); } catch {}
-            if (endpointResponse.status < 200 || endpointResponse.status >= 300 || !endpoint.url) throw new Error("MAX upload URL request failed: HTTP " + endpointResponse.status + " " + endpointRaw.slice(0, 500));
             if (imageBytes.length < 1000) throw new Error("Worker returned an empty or invalid image: " + imageBytes.length + " bytes");
+
+            const endpointResponse = await httpsRequest(
+              "https://platform-api2.max.ru/uploads?type=image",
+              "POST",
+              { Authorization: process.env.MAX_BOT_TOKEN }
+            );
+            const endpoint = parseJson(endpointResponse, "MAX upload URL request");
+            if (!endpoint.url) throw new Error("MAX upload URL response contains no URL");
+
             const form = new FormData();
             form.append("data", new Blob([imageBytes], { type: "image/jpeg" }), "psychology-post.jpg");
             const uploadResponse = await fetch(endpoint.url, { method: "POST", body: form });
@@ -81,48 +139,97 @@ jobs:
             let uploaded = {};
             try { uploaded = JSON.parse(uploadRaw); } catch {}
             const imageToken = uploaded.token || uploaded.photos?.["0"]?.token || uploaded.photos?.[0]?.token || endpoint.token;
-            if (!uploadResponse.ok || !imageToken) throw new Error("MAX image upload failed: HTTP " + uploadResponse.status + " " + uploadRaw.slice(0, 500));
+            if (!uploadResponse.ok || !imageToken) {
+              throw new Error("MAX image upload failed: HTTP " + uploadResponse.status + " " + uploadRaw.slice(0, 500));
+            }
             return imageToken;
           }
+
           function escapeHtml(value) {
             return String(value).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
           }
-          const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date()).map(p => [p.type, p.value]));
-          const base = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day));
+
+          function moscowDateParts(date) {
+            return Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
+              timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit"
+            }).formatToParts(date).map(p => [p.type, p.value]));
+          }
+
+          function moscowDateAtOffset(offset) {
+            const p = moscowDateParts(new Date());
+            const base = Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day));
+            return new Date(base + offset * 86400000).toISOString().slice(0, 10);
+          }
+
+          function scheduledAtMs(date, hour) {
+            return Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10)), hour - 3);
+          }
+
           const now = Date.now();
+          const horizon = now + 14 * 86400000;
+          const existing = await getScheduledMessages(now - 60000, horizon + 86400000);
+          const scheduledTimes = new Set(existing.map(item => Number(item.scheduled_at ?? item.message?.scheduled_at ?? item.body?.scheduled_at)).filter(Number.isFinite));
+          console.log("MAX audit: channel=" + channelId + ", scheduled posts in horizon=" + scheduledTimes.size);
+
           const slots = [];
-          for (let offset = 0; offset < 5; offset++) {
-            const date = new Date(base + offset * 86400000).toISOString().slice(0, 10);
+          for (let offset = 0; offset < 14; offset++) {
+            const date = moscowDateAtOffset(offset);
             for (const [slot, hour] of [["morning", 10], ["evening", 19]]) {
-              const at = Date.UTC(Number(date.slice(0,4)), Number(date.slice(5,7))-1, Number(date.slice(8,10)), hour - 3);
-              if (at > now) slots.push({ date, slot });
+              const scheduledAt = scheduledAtMs(date, hour);
+              if (scheduledAt > Date.now()) slots.push({ date, slot, scheduledAt });
             }
           }
-          const batch = slots.slice(0, 6);
-          if (batch.length < 4) throw new Error("Could not calculate enough future Moscow publication slots");
-          for (const item of batch) {
-            const preparedResponse = await fetch(process.env.WORKER_URL + "/admin/queue", {
-              method: "POST", headers: { authorization: "Bearer " + process.env.ADMIN_KEY, "content-type": "application/json" }, body: JSON.stringify(item)
-            });
-            const preparedText = await preparedResponse.text();
-            if (!preparedResponse.ok) throw new Error("Preparation failed for " + item.date + " " + item.slot + ": " + preparedText);
-            const prepared = JSON.parse(preparedText);
-            if (prepared.skipped) { console.log(item.date + " " + item.slot + ": skipped (" + (prepared.reason || "already processed") + ")"); continue; }
-            if (!prepared.prepared || !prepared.chatId || !prepared.imageUrl || !prepared.idempotencyKey) throw new Error("Worker returned incomplete prepared post: " + preparedText);
+
+          let created = 0;
+          let alreadyPresent = 0;
+          for (const item of slots) {
+            const existingAtSlot = [...scheduledTimes].some(value => Math.abs(value - item.scheduledAt) <= 60000);
+            if (existingAtSlot) {
+              alreadyPresent++;
+              console.log(item.date + " " + item.slot + ": VERIFIED in MAX scheduled queue");
+              continue;
+            }
+
+            const publicationKey = item.date + ":" + item.slot;
+            // DB can say "scheduled" even after the corresponding MAX post was removed.
+            // Reopen only after the MAX scheduled-list audit has confirmed this exact slot is absent.
+            const reopened = await workerPost("/admin/reopen", { publicationKey });
+            if (reopened.changed) console.log(publicationKey + ": reopened stale DB state after MAX absence check");
+
+            const prepared = await workerPost("/admin/queue", { date: item.date, slot: item.slot });
+            if (prepared.skipped) {
+              throw new Error(publicationKey + " still skipped after MAX absence audit/reopen: " + (prepared.reason || "unknown") + " status=" + (prepared.status || "n/a"));
+            }
+            if (!prepared.prepared || prepared.chatId !== channelId || !prepared.imageUrl || !prepared.idempotencyKey) {
+              throw new Error("Worker returned incomplete or wrong-channel post for " + publicationKey + ": " + JSON.stringify(prepared).slice(0, 800));
+            }
+            if (Math.abs(Date.parse(prepared.scheduledAt) - item.scheduledAt) > 60000) {
+              throw new Error("Worker scheduled time mismatch for " + publicationKey + ": " + prepared.scheduledAt);
+            }
+
             const imageToken = await uploadImage(prepared.imageUrl);
-            const result = await maxPost("/scheduled-messages?chat_id=" + encodeURIComponent(prepared.chatId), {
+            const result = await maxPost({
               text: "<b>" + escapeHtml(prepared.title) + "</b>\n\n" + escapeHtml(prepared.body),
-              format: "html", notify: true, scheduled_at: new Date(prepared.scheduledAt).getTime(),
+              format: "html",
+              notify: true,
+              scheduled_at: item.scheduledAt,
               attachments: [{ type: "image", payload: { token: imageToken } }]
             }, prepared.idempotencyKey);
+
             const messageId = String(result.message?.body?.mid || result.message?.mid || result.message_id || result.mid || "");
-            if (!messageId) throw new Error("MAX returned no scheduled message ID: " + JSON.stringify(result).slice(0, 800));
-            const confirmed = await fetch(process.env.WORKER_URL + "/admin/confirm", {
-              method: "POST", headers: { authorization: "Bearer " + process.env.ADMIN_KEY, "content-type": "application/json" },
-              body: JSON.stringify({ publicationKey: prepared.publicationKey, messageId })
-            });
-            const confirmedText = await confirmed.text();
-            if (!confirmed.ok) throw new Error("MAX accepted post but Worker confirmation failed: " + confirmedText);
-            console.log(item.date + " " + item.slot + ": " + confirmedText);
+            if (!messageId) throw new Error("MAX returned no scheduled message ID for " + publicationKey + ": " + JSON.stringify(result).slice(0, 800));
+
+            const confirmed = await workerPost("/admin/confirm", { publicationKey: prepared.publicationKey, messageId });
+            if (!confirmed.scheduled) throw new Error("Worker did not confirm " + publicationKey + ": " + JSON.stringify(confirmed));
+            scheduledTimes.add(item.scheduledAt);
+            created++;
+            console.log(publicationKey + ": CREATED and confirmed in MAX, messageId=" + messageId);
           }
+
+          // Final independent read-back: every future slot in the 14-day window must exist in MAX.
+          const finalMessages = await getScheduledMessages(now - 60000, horizon + 86400000);
+          const finalTimes = new Set(finalMessages.map(item => Number(item.scheduled_at ?? item.message?.scheduled_at ?? item.body?.scheduled_at)).filter(Number.isFinite));
+          const missing = slots.filter(item => ![...finalTimes].some(value => Math.abs(value - item.scheduledAt) <= 60000));
+          if (missing.length) throw new Error("FINAL MAX AUDIT FAILED; missing slots: " + missing.map(x => x.date + " " + x.slot).join(", "));
+          console.log("FINAL VERIFIED: " + slots.length + " future slots covered; created=" + created + "; already present=" + alreadyPresent + "; channel=" + channelId);
           NODE
