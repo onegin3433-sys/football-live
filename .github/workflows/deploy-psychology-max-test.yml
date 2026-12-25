@@ -218,7 +218,7 @@ jobs:
               if (!reopened.ok) throw new Error("Could not reopen missing MAX slot " + publicationKey + ": " + reopenedText);
               const retry = await fetch(process.env.WORKER_URL + "/admin/queue", {
                 method: "POST", headers: { authorization: "Bearer " + process.env.ADMIN_KEY, "content-type": "application/json" },
-                body: JSON.stringify(item)
+                body: JSON.stringify({ ...item, previousPosts })
               });
               const retryText = await retry.text();
               if (!retry.ok) throw new Error("Could not prepare missing MAX slot " + publicationKey + ": " + retryText);
@@ -340,7 +340,8 @@ jobs:
             if (!reopened.ok) throw new Error("Could not reopen duplicate slot " + publicationKey + ": " + reopenedText);
             const preparedResponse = await fetch(process.env.WORKER_URL + "/admin/queue", {
               method: "POST", headers: { authorization: "Bearer " + process.env.ADMIN_KEY, "content-type": "application/json" },
-              body: JSON.stringify({ date, slot, previousPosts: await fetchVerifiedHistory() })
+              const replacementHistory = (await fetchVerifiedHistory()).filter(post => Number(post.scheduledAt || 0) !== Number(duplicate.scheduled));
+            body: JSON.stringify({ date, slot, previousPosts: replacementHistory })
             });
             const preparedText = await preparedResponse.text();
             if (!preparedResponse.ok) throw new Error("Could not prepare replacement for " + publicationKey + ": " + preparedText);
