@@ -84,6 +84,59 @@ function validateDraft(draft) {
   return { title, body, imagePrompt };
 }
 
+function normalizePostText(value) {
+  return String(value || "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&").replace(/&quot;/gi, '"').replace(/&#39;/gi, "'")
+    .replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").toLocaleLowerCase("ru-RU")
+    .replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+const CONTENT_STOPWORDS = new Set("это как так что чтобы если когда тогда или но а и в во на по к ко с со от до из у за для при про без над под мы вы они он она оно их его ее мне нам вам себя же ли бы не ни да то уже еще очень можно нужно просто иногда часто всегда".split(" "));
+function contentFingerprint(value) {
+  const tokens = normalizePostText(value).split(/\s+/u).filter(word => word.length > 2 && !CONTENT_STOPWORDS.has(word));
+  const words = new Set(tokens), shingles = new Set();
+  for (let i = 0; i + 2 < tokens.length; i++) shingles.add(tokens.slice(i, i + 3).join(" "));
+  return { normalized: normalizePostText(value), words, shingles };
+}
+function setSimilarity(a, b) {
+  if (!a.size || !b.size) return 0;
+  let common = 0;
+  for (const value of a) if (b.has(value)) common++;
+  return common / (a.size + b.size - common);
+}
+function findContentConflict(candidate, previousPosts) {
+  const current = contentFingerprint(candidate.title + " " + candidate.body);
+  const titleFingerprint = contentFingerprint(candidate.title);
+  for (const post of previousPosts || []) {
+    const priorText = String(post?.title || "") + " " + String(post?.body || post?.text || "");
+    if (!priorText.trim()) continue;
+    const prior = contentFingerprint(priorText);
+    if (current.normalized && current.normalized === prior.normalized) return { title: String(post.title || "").slice(0, 100), reason: "exact_text" };
+    const wordScore = setSimilarity(current.words, prior.words);
+    const phraseScore = setSimilarity(current.shingles, prior.shingles);
+    const titleScore = setSimilarity(titleFingerprint.words, contentFingerprint(post.title || "").words);
+    if (wordScore >= 0.52 || phraseScore >= 0.24 || titleScore >= 0.68) {
+      return { title: String(post.title || "").slice(0, 100), reason: "similarity", wordScore: Number(wordScore.toFixed(3)), phraseScore: Number(phraseScore.toFixed(3)), titleScore: Number(titleScore.toFixed(3)) };
+    }
+  }
+  return null;
+}
+async function loadExistingChannelPosts(env, currentPublicationKey) {
+  const stored = await env.DB.prepare("SELECT title, body FROM publications WHERE body IS NOT NULL AND publication_key != ?").bind(currentPublicationKey).all();
+  const posts = (stored.results || []).map(row => ({ title: row.title || "", body: row.body || "" }));
+  const response = await fetch("https://platform-api2.max.ru/messages?chat_id=" + encodeURIComponent("-76855273923200") + "&count=100", {
+    headers: { Authorization: env.MAX_BOT_TOKEN }, signal: AbortSignal.timeout(15000)
+  });
+  const raw = await response.text();
+  if (!response.ok) throw new Error("Cannot verify published MAX history before drafting: HTTP " + response.status + " " + raw.slice(0, 300));
+  const payload = JSON.parse(raw || "{}");
+  for (const entry of payload.messages || []) {
+    const body = entry.message || entry.body || {};
+    const text = String(body.text || entry.text || "");
+    if (text.trim()) posts.push({ title: "", body: text });
+  }
+  return posts;
+}
+
 function fallbackDraft(key, recentTopics = []) {
   const drafts = [
     {
@@ -178,7 +231,7 @@ function fallbackDraft(key, recentTopics = []) {
   throw new Error("All reviewed fallback topics were recently used; refusing to publish duplicate content");
 }
 
-async function generateDraft(env, recentTopics, fallbackKey) {
+async function generateDraft(env, recentTopics, fallbackKey, previousPosts = []) {
   const prompt = [
     "Ты редактор русскоязычного канала «Психология Саморазвитие».",
     "Создай одну самостоятельную, полезную публикацию на тему психологии повседневной жизни, саморазвития, привычек, общения, эмоциональной грамотности или мотивации.",
@@ -196,8 +249,8 @@ async function generateDraft(env, recentTopics, fallbackKey) {
     const messages = [
       { role: "system", content: "Ты API-генератор русскоязычных публикаций. Единственный допустимый ответ — валидный JSON-объект. Используй строго 2–4 эмодзи на весь пост, органично внутри текста рядом с конкретными мыслями или практическими шагами; не начинай ими каждый абзац. Никакого Markdown и обычного текста вне JSON." },
       { role: "user", content: attempt === 0 ? prompt : [
-        "Предыдущий ответ не прошёл проверку формата.",
-        "Создай заново публикацию и верни только валидный JSON-объект с полями title, body, image_prompt.",
+        "Предыдущий вариант не прошёл проверку. Создай принципиально новую публикацию с другой темой, другим примером и другой практикой.",
+        "Не повторяй формулировки и структуру предыдущих текстов. Верни только валидный JSON-объект с полями title, body, image_prompt.",
         "Не цитируй и не объясняй предыдущий ответ.",
         "Требования к содержанию: русский язык, конкретная полезная практика, без диагнозов, лечения, ссылок, хэштегов и псевдонаучных утверждений.",
         "body — 600–1200 знаков. image_prompt — фотореалистичная редакционная иллюстрация 16:9 без текста.",
@@ -215,6 +268,8 @@ async function generateDraft(env, recentTopics, fallbackKey) {
         result?.response ?? result?.result ?? result?.output_text ?? result?.choices?.[0]?.message?.content ?? "";
       previousOutput = String(raw || "");
       const candidate = validateDraft(cleanJson(previousOutput));
+      const conflict = findContentConflict(candidate, previousPosts);
+      if (conflict) throw new Error("Generated post duplicates or closely resembles existing channel content: " + JSON.stringify(conflict));
       const normalizedTitle = candidate.title.toLocaleLowerCase("ru-RU").replace(/[^\p{L}\p{N}]+/gu, " ").trim().slice(0, 100);
       const recent = new Set((recentTopics || []).map(value => String(value || "").toLocaleLowerCase("ru-RU").replace(/[^\p{L}\p{N}]+/gu, " ").trim().slice(0, 100)));
       if (recent.has(normalizedTitle)) throw new Error("AI generated a recently used title; requesting a different topic");
@@ -224,8 +279,11 @@ async function generateDraft(env, recentTopics, fallbackKey) {
       if (previousOutput.length > 0) continue;
     }
   }
-  console.error("AI draft generation failed; using reviewed fallback draft", String(lastError?.message || lastError || "unknown").slice(0, 300));
-  return validateDraft(fallbackDraft(fallbackKey, recentTopics));
+  console.error("AI draft generation failed; checking reviewed fallback draft", String(lastError?.message || lastError || "unknown").slice(0, 300));
+  const fallback = validateDraft(fallbackDraft(fallbackKey, recentTopics));
+  const fallbackConflict = findContentConflict(fallback, previousPosts);
+  if (fallbackConflict) throw new Error("Refusing fallback draft because it duplicates existing channel content: " + JSON.stringify(fallbackConflict));
+  return fallback;
 }
 
 function imageBytesToBase64(value) {
@@ -377,11 +435,12 @@ async function preparePublication(env, slot, referenceDate = new Date()) {
     "INSERT INTO publications (publication_key, local_date, slot, status, created_at) VALUES (?, ?, ?, 'reserved', ?) ON CONFLICT(publication_key) DO UPDATE SET status='reserved', error=NULL"
   ).bind(publicationKey, localDate, slot, new Date().toISOString()).run();
   try {
-    const topics = await env.DB.prepare("SELECT topic_key FROM topic_history ORDER BY used_at DESC LIMIT 12").all();
+    const topics = await env.DB.prepare("SELECT topic_key FROM topic_history ORDER BY used_at DESC LIMIT 40").all();
     const morning = slot === "evening" ? await env.DB.prepare("SELECT title FROM publications WHERE local_date=? AND slot='morning' AND status IN ('scheduled','published','unknown') LIMIT 1").bind(localDate).first() : null;
     const recentTopics = (topics.results || []).map(x => x.topic_key);
     if (morning?.title) recentTopics.unshift(morning.title.toLocaleLowerCase("ru-RU").replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().slice(0, 100));
-    const draft = await generateDraft(env, recentTopics, publicationKey);
+    const previousPosts = await loadExistingChannelPosts(env, publicationKey);
+    const draft = await generateDraft(env, recentTopics, publicationKey, previousPosts);
     const bytes = await generateImage(env, draft.imagePrompt);
     await env.DB.prepare("INSERT OR REPLACE INTO media_assets (asset_key, image, created_at) VALUES (?, ?, ?)")
       .bind(publicationKey, imageBytesToBase64(bytes), new Date().toISOString()).run();
