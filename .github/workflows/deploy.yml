@@ -5,8 +5,12 @@ on:
   push:
     branches:
       - main
-    paths-ignore:
-      - "diagnostics/max-status.json"
+    paths:
+      - "src/**"
+      - "schema.sql"
+      - "package.json"
+      - "package-lock.json"
+      - "wrangler.jsonc"
   workflow_dispatch:
 
 permissions:
