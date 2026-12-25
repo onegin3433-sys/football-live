@@ -243,6 +243,26 @@ function parseNewsFeed(xml) {
   }return items;
 }
 
+function isIncompletePlayerRanking(item, articleText = "") {
+  const title = String(item && item.title || "");
+  const feed = String(item && item.description || "");
+  const body = String(articleText || "");
+  const headlineAndFeed = title + " " + feed;
+  const fullText = headlineAndFeed + " " + body;
+  const rankingStory = /рейтин\w*|топ\\s*[-–]?\\s*\\d+|сам(?:ых|ого)\\s+дорог\\w*\\s+(?:футболист|игрок)|рыночн\\w*\\s+стоимост\\w*|most\\s+(?:valuable|expensive)|market\\s+values|rank(?:ing|ed)?/i.test(headlineAndFeed);
+  if (!rankingStory) return false;
+
+  // A ranking article is complete only when places 1, 2 and 3 are actually
+  // present in the extracted article text. A teaser mentioning only "second"
+  // or "top five" is not enough to publish a useful ranking story.
+  const placePatterns = [
+    /(?:перв(?:ое|ого|ом)\\s+место|на\\s+первом\\s+месте|1\\s*[-.)]?\\s*(?:е\\s*)?(?:место)?|лидирует|возглавил\\s+(?:рейтинг|список)|ranked\\s+(?:number\\s+)?one|first\\s+place|top\\s+spot)/i,
+    /(?:втор(?:ое|ого|ом)\\s+место|на\\s+втором\\s+месте|2\\s*[-.)]?\\s*(?:е\\s*)?(?:место)?|ranked\\s+(?:number\\s+)?two|second\\s+place)/i,
+    /(?:трет(?:ье|ьего|ьем)\\s+место|на\\s+третьем\\s+месте|3\\s*[-.)]?\\s*(?:е\\s*)?(?:место)?|ranked\\s+(?:number\\s+)?three|third\\s+place)/i
+  ];
+  return placePatterns.some(pattern => !pattern.test(body));
+}
+
 function isFootballNews(item, articleText = "") {
   const title = String(item && item.title || "").toLowerCase();
   const rss = String(item && item.description || "").toLowerCase();
@@ -2817,6 +2837,12 @@ async function publishFootballNews(env) {
     // Never publish RSS teasers or short leads. Only a substantive extracted
     // article body may pass the completeness gate; otherwise try another source.
     const summary = article.summary;
+    if (isIncompletePlayerRanking(item, summary)) {
+      skips.articleUnavailable++;
+      note("incomplete_player_ranking", item, "Ranking story is missing one or more of places 1-3 in the extracted article");
+      console.log("Skipping incomplete ranking story; full top three was not found", { guid: item.guid, title: item.title });
+      continue;
+    }
     if (!isFootballNews(item, summary)) {
       skips.nonFootball++; note("non_football", item); console.log("Skipping non-football news item", item.guid);
       continue;
