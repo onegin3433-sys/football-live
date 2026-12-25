@@ -413,10 +413,17 @@ jobs:
             await new Promise(resolve => setTimeout(resolve, 550));
           }
           const finalDuplicates = [];
+          const finalSimilarPairs = [];
           for (let i = 0; i < finalPosts.length; i++) for (let j = i + 1; j < finalPosts.length; j++) {
-            if (finalPosts[i].text.toLocaleLowerCase("ru-RU") === finalPosts[j].text.toLocaleLowerCase("ru-RU")) {
-              finalDuplicates.push({ first: new Date(finalPosts[i].scheduled).toISOString(), second: new Date(finalPosts[j].scheduled).toISOString() });
-            }
+            const a = finalPosts[i], b = finalPosts[j];
+            const exact = a.text.toLocaleLowerCase("ru-RU") === b.text.toLocaleLowerCase("ru-RU");
+            const aWords = new Set(a.text.toLocaleLowerCase("ru-RU").match(/[\p{L}\p{N}]{3,}/gu) || []);
+            const bWords = new Set(b.text.toLocaleLowerCase("ru-RU").match(/[\p{L}\p{N}]{3,}/gu) || []);
+            const intersection = [...aWords].filter(word => bWords.has(word)).length;
+            const union = new Set([...aWords, ...bWords]).size;
+            const similarity = union ? intersection / union : 0;
+            if (exact) finalDuplicates.push({ first: new Date(a.scheduled).toISOString(), second: new Date(b.scheduled).toISOString() });
+            if (exact || similarity >= 0.68) finalSimilarPairs.push({ first: new Date(a.scheduled).toISOString(), second: new Date(b.scheduled).toISOString(), similarity: Number(similarity.toFixed(3)), exact });
           }
           const missingSlots = batch.filter(item => {
             const expectedAt = Date.UTC(Number(item.date.slice(0,4)), Number(item.date.slice(5,7))-1, Number(item.date.slice(8,10)), item.slot === "morning" ? 7 : 16);
@@ -424,6 +431,6 @@ jobs:
           });
           console.log("MAX SCHEDULE INTEGRITY AUDIT:", JSON.stringify({ expectedSlots: batch.length, confirmedSlots: batch.length - missingSlots.length, missingSlots }));
           if (missingSlots.length) throw new Error("MAX schedule is incomplete; missing native scheduled slots: " + JSON.stringify(missingSlots));
-          console.log("MAX FINAL DUPLICATE AUDIT:", JSON.stringify({ count: finalPosts.length, posts: finalPosts.map(post => ({ scheduledAt: post.scheduled ? new Date(post.scheduled).toISOString() : null, title: post.text.slice(0, 110) })), exactDuplicates: finalDuplicates }));
-          if (finalDuplicates.length) throw new Error("Exact duplicate scheduled posts remain in MAX after repair: " + JSON.stringify(finalDuplicates));
+          console.log("MAX FINAL DUPLICATE AUDIT:", JSON.stringify({ count: finalPosts.length, posts: finalPosts.map(post => ({ scheduledAt: post.scheduled ? new Date(post.scheduled).toISOString() : null, title: post.text.slice(0, 110) })), exactDuplicates: finalDuplicates, similarPairs: finalSimilarPairs }));
+          if (finalSimilarPairs.length) throw new Error("Duplicate or near-duplicate scheduled posts remain in MAX after repair: " + JSON.stringify(finalSimilarPairs));
           NODE
