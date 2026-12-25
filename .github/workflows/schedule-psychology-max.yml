@@ -229,7 +229,8 @@ jobs:
           // Final independent read-back: every future slot in the 14-day window must exist in MAX.
           const finalMessages = await getScheduledMessages(now - 60000, horizon + 86400000);
           const finalTimes = new Set(finalMessages.map(item => Number(item.scheduled_at ?? item.message?.scheduled_at ?? item.body?.scheduled_at)).filter(Number.isFinite));
-          const missing = slots.filter(item => ![...finalTimes].some(value => Math.abs(value - item.scheduledAt) <= 60000));
+          const stillFuture = slots.filter(item => item.scheduledAt > Date.now());
+          const missing = stillFuture.filter(item => ![...finalTimes].some(value => Math.abs(value - item.scheduledAt) <= 60000));
           if (missing.length) throw new Error("FINAL MAX AUDIT FAILED; missing slots: " + missing.map(x => x.date + " " + x.slot).join(", "));
-          console.log("FINAL VERIFIED: " + slots.length + " future slots covered; created=" + created + "; already present=" + alreadyPresent + "; channel=" + channelId);
+          console.log("FINAL VERIFIED: " + stillFuture.length + " future slots covered; created=" + created + "; already present=" + alreadyPresent + "; channel=" + channelId);
           NODE
