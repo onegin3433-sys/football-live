@@ -425,6 +425,13 @@ async function preparePublication(env, slot, referenceDate = new Date()) {
     return { skipped: true, reason: "already_processed", status: existing.status };
   }
   if (existing?.status === "reserved" && existing.title && existing.body && existing.image_prompt) {
+    const reservedHistory = await loadExistingChannelPosts(env, publicationKey);
+    const reservedConflict = findContentConflict({ title: existing.title, body: existing.body }, reservedHistory);
+    if (reservedConflict) {
+      await env.DB.prepare("UPDATE publications SET status='failed', error=? WHERE publication_key=?")
+        .bind("Reserved draft rejected by full-text uniqueness check: " + JSON.stringify(reservedConflict), publicationKey).run();
+      console.warn("Discarded previously reserved duplicate Psychology draft:", publicationKey, JSON.stringify(reservedConflict));
+    } else {
     const effectiveScheduledAt = existing.scheduled_at && Number.isFinite(Date.parse(existing.scheduled_at))
       ? existing.scheduled_at
       : new Date(scheduledAt).toISOString();
@@ -448,6 +455,7 @@ async function preparePublication(env, slot, referenceDate = new Date()) {
       scheduledAt: effectiveScheduledAt,
       idempotencyKey: await stableIdempotencyKey(publicationKey + ":v2")
     };
+    }
   }
   await env.DB.prepare(
     "INSERT INTO publications (publication_key, local_date, slot, status, created_at) VALUES (?, ?, ?, 'reserved', ?) ON CONFLICT(publication_key) DO UPDATE SET status='reserved', error=NULL"
