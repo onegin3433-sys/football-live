@@ -229,7 +229,7 @@ function parseNewsFeed(xml) {
   const items=[];
   const matches=String(xml||"").match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi)||[];
   for(const raw of matches){
-    const field=name=>{const m=raw.match(new RegExp("<"+name+"(?:\\s[^>]*)?>([\\s\\S]*?)<\\/"+name+">","i"));return m?decodeXml(m[1]):"";};
+    const field=name=>{const m=raw.match(new RegExp("<"+name+"(?:\s[^>]*)?>([\s\\S]*?)<\\/"+name+">","i"));return m?decodeXml(m[1]):"";};
     const title=cleanNewsText(field("title")),rawDescription=field("description"),rawContent=field("content:encoded");
     const description=cleanNewsText(rawContent).length>cleanNewsText(rawDescription).length?cleanNewsText(rawContent):cleanNewsText(rawDescription);
     const link=cleanNewsText(field("link")),guid=cleanNewsText(field("guid"))||link||title,date=Date.parse(field("pubDate")||field("dc:date")||"");
@@ -272,7 +272,7 @@ function isFootballNews(item, articleText = "") {
   // PRO Football publishes current events, not retrospective player memories.
   // Exclude reminiscence/interview pieces about past matches, tournaments or
   // career episodes even when the headline is framed as a dramatic quote.
-  const playerRetrospective = /воспоминан\w*|вспоминал\w*|вспомнил\w*|ностальг\w*|оглядыва\w*сь\\s+назад|рассказал\\s+(?:о\\s+том,?\\s+как|как)\\s+(?:переживал|плакал|играл|забил|проиграл|победил)|поделил(?:ся|ась)\\s+воспоминан\w*|истори\w*\\s+(?:из\\s+)?(?:своей\\s+)?карьер\w*|эпизод\\w*\\s+(?:из\\s+)?карьер\w*|последн(?:ем|его)\\s+чемпионат(?:е|а)\\s+(?:мира|европы)|прошл(?:ом|ого)\\s+(?:чемпионат(?:е|а)|турнир(?:е|а)|матч(?:е|а))|during\\s+my\\s+career|looking\\s+back|recalled\\s+(?:the|his|her|their)\\s+(?:match|game|tournament|career)|memories\\s+of\\s+(?:the|his|her|their)\\s+(?:match|game|tournament|career)/i;
+  const playerRetrospective = /воспоминан\w*|вспоминал\w*|вспомнил\w*|ностальг\w*|оглядыва\w*сь\s+назад|рассказал\s+(?:о\s+том,?\s+как|как)\s+(?:переживал|плакал|играл|забил|проиграл|победил)|поделил(?:ся|ась)\s+воспоминан\w*|истори\w*\s+(?:из\s+)?(?:своей\s+)?карьер\w*|эпизод\\w*\s+(?:из\s+)?карьер\w*|последн(?:ем|его)\s+чемпионат(?:е|а)\s+(?:мира|европы)|прошл(?:ом|ого)\s+(?:чемпионат(?:е|а)|турнир(?:е|а)|матч(?:е|а))|during\s+my\s+career|looking\s+back|recalled\s+(?:the|his|her|their)\s+(?:match|game|tournament|career)|memories\s+of\s+(?:the|his|her|their)\s+(?:match|game|tournament|career)/i;
   if (playerRetrospective.test(fullStoryText)) return false;
 
   // Routine pre-match lineup announcements are service information, not news.
@@ -472,8 +472,8 @@ function footballNewsHashtags(item, summary) {
   // These aliases avoid broken tags such as #КевинДе or #Брёйне.
   const people = [
     [/маурисио\s+почеттино|почеттино|mauricio\s+pochettino|pochettino/i, "#Почеттино"],
-    [/никита\\s+кривцов|кривцов[ауыом]?|nikita\\s+krivtsov|krivtsov/i, "#Кривцов"],
-    [/джон\\s+кордоб[ауыое]|кордоб[ауыое]?|john\\s+cordova|cordoba/i, "#Кордоба"],
+    [/никита\s+кривцов|кривцов[ауыом]?|nikita\s+krivtsov|krivtsov/i, "#Кривцов"],
+    [/джон\s+кордоб[ауыое]|кордоб[ауыое]?|john\s+cordova|cordoba/i, "#Кордоба"],
     [/флориан\s+вирц|вирц[аеуыом]?|florian\s+wirtz|wirtz/i, "#Вирц"],
     [/джошуа\s+зиркзее|зиркзее|joshua\s+zirkzee|zirkzee/i, "#ДжошуаЗиркзее"],
     [/кевин\s+де\s+бр[её]йн[еэ]|де\s+бр[её]йн[еэ]|kevin\s+de\s+bruyne|de\s+bruyne/i, "#ДеБрёйне"],
@@ -540,7 +540,7 @@ function footballNewsHashtags(item, summary) {
   if (!protagonistTag) {
     // Capture the person named after a reporting verb in an attribution,
     // including the single-surname Russian style: "— сказал Почеттино".
-    const attributionRe = new RegExp("[—–-]\\s*" + reportingVerb + "\\s+([А-ЯЁ][а-яё-]{2,}(?:\\s+[А-ЯЁ][а-яё-]{2,}){0,2}|[A-Z][a-z-]{2,}(?:\\s+[A-Z][a-z-]{2,}){0,2})", "gi");
+    const attributionRe = new RegExp("[—–-]\s*" + reportingVerb + "\s+([А-ЯЁ][а-яё-]{2,}(?:\s+[А-ЯЁ][а-яё-]{2,}){0,2}|[A-Z][a-z-]{2,}(?:\s+[A-Z][a-z-]{2,}){0,2})", "gi");
     const attributions = [...article.matchAll(attributionRe)];
     if (attributions.length) {
       const rawName = attributions[attributions.length - 1][1].trim();
@@ -558,7 +558,7 @@ function footballNewsHashtags(item, summary) {
 
   // Clubs: aliases cover Russian inflections, common short names and English names.
   const clubs = [
-    [/краснодар[аеуыом]?|fc\\s+krasnodar/i, "#Краснодар"],
+    [/краснодар[аеуыом]?|fc\s+krasnodar/i, "#Краснодар"],
     [/(^|[^а-яё])комо(?=$|[^а-яё])|como\s+(?:1907|calcio)|\bcomo\b/i, "#Комо"],
     [/ипсвич(?:\s+таун)?|ipswich(?:\s+town)?/i, "#Ипсвич"],
     [/псв(?:\s+эйндховен)?|psv(?:\s+eindhoven)?/i, "#ПСВ"],
@@ -2025,7 +2025,7 @@ async function buildConsensusPredictionAnalysis(env, storage, submitted) {
 async function buildConsensusPredictionCaption(analysis,env) {
   const m=analysis.selectedMatch,p=analysis.prediction;
   const kickoff=new Intl.DateTimeFormat("ru-RU",{timeZone:"Europe/Moscow",day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"}).format(new Date(m.kickoff));
-  const compact=(value,max)=>{const s=String(value||"").replace(/\\s+/g," ").trim();if(s.length<=max)return s;const cut=s.slice(0,max-1);const boundary=cut.lastIndexOf(" ");return (boundary>max*0.65?cut.slice(0,boundary):cut).replace(/[.,;:—-]+$/,"")+"…";};
+  const compact=(value,max)=>{const s=String(value||"").replace(/\s+/g," ").trim();if(s.length<=max)return s;const cut=s.slice(0,max-1);const boundary=cut.lastIndexOf(" ");return (boundary>max*0.65?cut.slice(0,boundary):cut).replace(/[.,;:—-]+$/,"")+"…";};
   const explanation=compact(p.explanation,260);
   const caveat=compact(p.caveat,95);
   const stats=predictionStatsText(await getPredictionStats(env));
@@ -2507,7 +2507,7 @@ function buildSinglePostCaption(title, articleText, hashtags) {
   const attribution = attributionPattern.exec(cleanBody) ||
     // Some publishers use "— написал Морган" and append unrelated table context
     // immediately afterwards without punctuation. Capture only the speaker credit.
-    /\\s+[—–-]\\s*(написал(?:а|и)?\\s+[А-ЯЁ][а-яё-]+)/i.exec(cleanBody);
+    /\s+[—–-]\s*(написал(?:а|и)?\s+[А-ЯЁ][а-яё-]+)/i.exec(cleanBody);
   if (attribution) {
     const speechEnd = attribution.index;
     const preceding = cleanBody.slice(0, speechEnd);
@@ -2610,11 +2610,11 @@ function buildSinglePostCaption(title, articleText, hashtags) {
         // containing nested quoted names. Prefer the explicit speaker attribution.
         if (attribution && attribution.index > start) {
           end = attribution.index;
-          while (end > start && /[\\s,;:—–-]/.test(cleanBody[end - 1])) end--;
+          while (end > start && /[\s,;:—–-]/.test(cleanBody[end - 1])) end--;
           if (end > start && /[.!?]/.test(cleanBody[end - 1])) end--;
         } else {
           const tail = cleanBody.slice(start);
-          const sentenceEnd = tail.search(/[.!?](?=\\s|$)/);
+          const sentenceEnd = tail.search(/[.!?](?=\s|$)/);
           end = sentenceEnd >= 0 ? start + sentenceEnd + 1 : cleanBody.length;
         }
       }
