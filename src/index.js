@@ -2064,7 +2064,7 @@ async function buildConsensusPredictionCaption(analysis,env) {
     "⚽ <b>ПРОГНОЗ ДНЯ</b>",
     "<b>"+escapeHtml(m.league)+" · "+escapeHtml(kickoff)+" МСК</b>",
     "<b>"+escapeHtml(m.home)+" — "+escapeHtml(m.away)+"</b>",
-    "🎯 <b>Прогноз: победа "+escapeHtml(p.outcome)+"</b>",
+    "🎯 <b>Прогноз: "+escapeHtml(predictionMarketLabel(p))+"</b>",
     "📈 <b>Коэффициент: "+Number(p.odds).toFixed(2)+"</b>",
     "📝 <b>Прогноз от PRO Футбол</b>",
     "🔍 <b>Почему такой прогноз?</b>",
@@ -2306,6 +2306,25 @@ async function discoverEditorialConsensusSources(home,away,expectedPick) {
   if(accepted.length<2) throw new Error("Fewer than two independent readable articles explicitly support the same match outcome");
   return accepted;
 }
+
+async function discoverEditorialTotalsConsensusSources(home,away,outcome,point) {
+  const label=outcome+" "+Number(point).toFixed(1), query='"'+home+'" "'+away+'" "'+label+'" football prediction when:7d';
+  const rss="https://news.google.com/rss/search?q="+encodeURIComponent(query)+"&hl=en-US&gl=US&ceid=US:en";
+  const response=await fetch(rss,{headers:{"user-agent":"Mozilla/5.0 (compatible; PROFootballBot/1.0)","accept":"application/rss+xml,application/xml,text/xml"},signal:AbortSignal.timeout(12000)});
+  if(!response.ok)throw new Error("Free totals editorial search HTTP "+response.status);
+  const xml=await response.text(),items=[...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].slice(0,30),candidates=[];
+  for(const match of items){const item=match[1],link=decodePredictionXml(item.match(/<link[^>]*>([\s\S]*?)<\/link>/i)?.[1]),pub=item.match(/<source[^>]*url=["']([^"']+)["'][^>]*>([\s\S]*?)<\/source>/i);if(!link||!pub)continue;try{const domain=new URL(pub[1]).hostname.toLowerCase().replace(/^www\./,"");if(domain&&domain!=="news.google.com"&&!candidates.some(x=>x.domain===domain))candidates.push({name:decodePredictionXml(pub[2])||domain,domain,url:link,pick:label});}catch{}}
+  const accepted=[];
+  for(const source of candidates){try{const a=await fetchConsensusSourceArticle(source,home,away),txt=a.articleTitle+" "+a.articleText,num=Number(point).toFixed(1).replace(".","\\.");const re=outcome==="Under"?new RegExp("(under|below|fewer than|less than|меньше|ниже)\\s*(?:of\\s*)?"+num+"|"+num+"\\s*(?:goals?|голов?)?\\s*(under|меньше|ниже)","i"):new RegExp("(over|above|more than|больше|выше)\\s*(?:of\\s*)?"+num+"|"+num+"\\s*(?:goals?|голов?)?\\s*(over|больше|выше)","i");if(re.test(txt))accepted.push({...source});if(accepted.length===2)break;}catch(e){console.log("Totals source rejected",source.domain,e.message);}}
+  if(accepted.length<2)throw new Error("Fewer than two independent readable articles explicitly support "+label);
+  return accepted;
+}
+async function buildConsensusTotalsSourceExplanation(sources,home,away,outcome,point) {
+  const articles=await Promise.all(sources.map(s=>fetchConsensusSourceArticle(s,home,away)));
+  const num=Number(point).toFixed(1).replace(".","\\."),re=outcome==="Under"?new RegExp("(under|below|fewer than|less than|меньше|ниже)\\s*(?:of\\s*)?"+num+"|"+num+"\\s*(?:goals?|голов?)?\\s*(under|меньше|ниже)","i"):new RegExp("(over|above|more than|больше|выше)\\s*(?:of\\s*)?"+num+"|"+num+"\\s*(?:goals?|голов?)?\\s*(over|больше|выше)","i");
+  const evidence=articles.map(a=>{const full=a.articleTitle+" "+a.articleText;if(!predictionTextContainsTeam(full,home)||!predictionTextContainsTeam(full,away)||!re.test(full))throw new Error("Totals recommendation not verified in "+a.domain);const facts=full.split(/(?<=[.!?])\s+/).filter(x=>x.length>40&&x.length<280&&/(last|recent|matches|games|последн|матч|игр|goals|гол|заб|пропуст)/i.test(x)).slice(0,2);return {name:a.name,domain:a.domain,url:a.url,evidence:facts};});
+  return {explanation:"Два независимых материала поддерживают "+(outcome==="Under"?"тотал меньше ":"тотал больше ")+Number(point).toFixed(1)+". Факторы из публикаций: "+evidence.flatMap(x=>x.evidence).join(" ").slice(0,650),caveat:outcome==="Under"?"Риск — ранний гол и раскрытая игра.":"Риск — низкая реализация моментов.",sources:evidence};
+}
 async function buildAutomatedConsensusPredictionAnalysis(env,storage) {
   const scheduleDate=await storage.get("daily-schedule-date"), fixtures=await storage.get("daily-schedule-fixtures")||[];
   const today=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()).replace(/-/g,"");
@@ -2314,18 +2333,19 @@ async function buildAutomatedConsensusPredictionAnalysis(env,storage) {
   const freeEnv=Object.create(env); freeEnv.ODDS_API_KEY=undefined;
   const market=await buildPredictionAnalysis(freeEnv,storage);
   if(!market.available) return {available:false,reason:"free_odds_unavailable_or_no_defensible_pick",diagnostics:market};
-  if(market.prediction?.market!=="h2h") return {available:false,reason:"consensus_team_winner_market_required",selectedMatch:market.selectedMatch};
+  if(!["h2h","totals"].includes(market.prediction?.market)) return {available:false,reason:"unsupported_consensus_market",selectedMatch:market.selectedMatch};
   const selected=market.selectedMatch, kickoff=Date.parse(selected?.kickoff||"");
   if(!Number.isFinite(kickoff)||kickoff<=Date.now()+10*60*1000) return {available:false,reason:"match_started_or_too_close",selectedMatch:selected};
-  const outcome=String(market.prediction.outcome||"");
-  const pick=normalizePredictionTeamName(outcome)===normalizePredictionTeamName(selected.home)?selected.home:
+  const outcome=String(market.prediction.outcome||""), isTotals=market.prediction.market==="totals";
+  const pick=isTotals?outcome+" "+Number(market.prediction.point).toFixed(1):
+    normalizePredictionTeamName(outcome)===normalizePredictionTeamName(selected.home)?selected.home:
     normalizePredictionTeamName(outcome)===normalizePredictionTeamName(selected.away)?selected.away:null;
   if(!pick) return {available:false,reason:"market_pick_is_not_a_fixture_team",selectedMatch:selected};
   const updated=Date.parse(market.prediction.checkedAt||""), odds=Number(market.prediction.odds);
   if(!Number.isFinite(updated)||Date.now()-updated>60*60*1000||!Number.isFinite(odds)||odds<1.01)
     return {available:false,reason:"free_market_coefficient_missing_or_stale",selectedMatch:selected};
-  const sources=await discoverEditorialConsensusSources(selected.home,selected.away,pick);
-  return await buildConsensusPredictionAnalysis(env,storage,{home:selected.home,away:selected.away,homeRu:selected.home,awayRu:selected.away,odds,oddsSourceUrl:"https://footballoddsapi.com/",sources});
+  const sources=isTotals?await discoverEditorialTotalsConsensusSources(selected.home,selected.away,outcome,Number(market.prediction.point)):await discoverEditorialConsensusSources(selected.home,selected.away,pick);
+  return await buildConsensusPredictionAnalysis(env,storage,{home:selected.home,away:selected.away,homeRu:selected.home,awayRu:selected.away,odds,oddsSourceUrl:"https://footballoddsapi.com/",sources,market:isTotals?"totals":"h2h",outcome,point:market.prediction.point});
 }
 async function publishDailyPrediction(env,storage) {
   const analysis=await buildAutomatedConsensusPredictionAnalysis(env,storage);
