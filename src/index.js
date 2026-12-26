@@ -1,3 +1,4 @@
+// Trigger verified Fulham-Brighton totals forecast recovery deployment.
 import { Image } from "imagescript";
 const LEAGUES = [
   { id: "eng.1", name: "Англия · Премьер-лига" },
