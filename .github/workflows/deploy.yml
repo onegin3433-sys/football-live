@@ -139,7 +139,7 @@ jobs:
         if: contains(github.event.head_commit.message, '[publish-consensus-prediction]')
         run: |
           PAYLOAD=$(cat <<'JSON'
-          {"home":"Athletic Club","away":"Real Betis","homeRu":"Атлетик","awayRu":"Бетис","odds":2.09,"oddsSourceUrl":"https://leaguelane.com/predictions/athletic-bilbao-vs-real-betis-2026-12-21/","sources":[{"name":"Squawka","url":"https://www.squawka.com/en/news/previews/athletic-club-vs-real-betis-predictions-betting-tips-21-12-26/","pick":"Athletic Club"},{"name":"OG.com","url":"https://og.com/learn/athletic-club-vs-betis-prediction-la-liga-december-21-2026","pick":"Athletic Club"}]}
+          {"home":"Fulham","away":"Brighton","homeRu":"Фулхэм","awayRu":"Брайтон","market":"totals","outcome":"Under","point":2.5,"odds":2.04,"oddsSourceUrl":"https://www.sportsgambler.com/betting-tips/football/fulham-vs-brighton-prediction-lineups-odds-2026-12-26/","sources":[{"name":"SportsGambler","url":"https://www.sportsgambler.com/betting-tips/football/fulham-vs-brighton-prediction-lineups-odds-2026-12-26/","pick":"Under 2.5"},{"name":"TidyOdds","url":"https://tidyodds.com/football/premier-league/fulham-v-brighton-and-hove-albion-26-12-2026","pick":"Under 2.5"}]}
           JSON
           )
           RESPONSE=$(curl --max-time 120 --fail-with-body --silent --show-error -X POST "$WORKER_URL/publish-consensus-prediction-replace-now" -H "Authorization: Bearer $ADMIN_KEY" -H "Content-Type: application/json" --data "$PAYLOAD") || { echo "$RESPONSE"; exit 1; }
