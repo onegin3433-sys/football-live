@@ -1257,6 +1257,7 @@ function getPredictionTeamFormFromEvents(events, teamId) {
     games.push({
       result: scored > conceded ? "W" : scored < conceded ? "L" : "D",
       scored, conceded,
+      venue: self.homeAway || null,
       opponent: opponent.team?.displayName || opponent.team?.name || "Opponent",
       date: event.date || competition.date || null
     });
@@ -1846,14 +1847,34 @@ async function buildPredictionAnalysis(env, storage = null) {
   }
   const alternatives = fullOptions.filter(o => o.market === chosen.market && o.outcome === chosen.outcome && o.point === chosen.point);
   const best = alternatives.sort((a,b) => b.price-a.price)[0] || chosen;
+  const formSummary = games => {
+    const n = games.length || 1;
+    const wins = games.filter(g=>g.result==="W").length;
+    const draws = games.filter(g=>g.result==="D").length;
+    const losses = games.filter(g=>g.result==="L").length;
+    const scored = games.reduce((sum,g)=>sum+Number(g.scored||0),0);
+    const conceded = games.reduce((sum,g)=>sum+Number(g.conceded||0),0);
+    const clean = games.filter(g=>Number(g.conceded||0)===0).length;
+    return { record:wins+"В-"+draws+"Н-"+losses+"П", scored:(scored/n).toFixed(1), conceded:(conceded/n).toFixed(1), clean, games };
+  };
+  const homeForm = formSummary(homeGames), awayForm = formSummary(awayGames);
+  const recentLine = (team, form) => team+": "+form.record+" за "+form.games.length+" последних матчей, в среднем забито "+form.scored+" и пропущено "+form.conceded+" за игру, «на ноль» — "+form.clean+".";
+  const venueLine = (team, games, venue) => {
+    const subset=games.filter(g=>g.venue===venue);
+    if(subset.length<2) return "";
+    const scored=subset.reduce((s,g)=>s+Number(g.scored||0),0)/subset.length;
+    const conceded=subset.reduce((s,g)=>s+Number(g.conceded||0),0)/subset.length;
+    return team+(venue==="home"?" дома":" в гостях")+" ("+subset.length+" матчей): "+scored.toFixed(1)+" забито и "+conceded.toFixed(1)+" пропущено в среднем.";
+  };
   let verifiedExplanation = String(pick.explanation || "").trim();
   if (best.market === "totals") {
-    const formLine = "В последних пяти матчах средний тотал был " + selected.home_team + " — " + homeAvg.toFixed(2) + ", " + selected.away_team + " — " + awayAvg.toFixed(2) + ".";
-    const rateLine = "Выбранный исход проходил в " + Math.round(historicalSupport.combinedRate*100) + "% этих десяти командных матчей.";
-    const edgeLine = "Средняя вероятность по букмекерским котировкам без маржи — " + Math.round(historicalSupport.marketProbability*100) + "%; историческое преимущество выборки — " + Math.round(historicalSupport.estimatedEdge*100) + " п.п.";
-    verifiedExplanation = formLine + " " + rateLine + " " + edgeLine + " Это историческая тенденция, а не вероятность именно этой встречи.";
+    const qualifies = total => best.outcome==="Under" ? total < threshold : total > threshold;
+    const homeHit=homeTotals.filter(qualifies).length, awayHit=awayTotals.filter(qualifies).length;
+    const supportLine="Тотал "+(best.outcome==="Under"?"меньше":"больше")+" "+threshold+": проходил в "+homeHit+"/"+homeTotals.length+" последних матчей "+selected.home_team+" и "+awayHit+"/"+awayTotals.length+" матчей "+selected.away_team+".";
+    const edgeLine="Средняя вероятность по букмекерским котировкам без маржи — "+Math.round(historicalSupport.marketProbability*100)+"%; разница с исторической частотой выборки — "+Math.round(historicalSupport.estimatedEdge*100)+" п.п.";
+    verifiedExplanation=[recentLine(selected.home_team,homeForm),recentLine(selected.away_team,awayForm),venueLine(selected.home_team,homeGames,"home"),venueLine(selected.away_team,awayGames,"away"),supportLine,edgeLine,"Это показатели последних матчей, а не гарантия результата; личные встречи в этой автоматической проверке не учитываются."].filter(Boolean).join(" ");
   } else if (best.market === "h2h") {
-    verifiedExplanation = "В последних пяти матчах " + selected.home_team + " победы составили " + Math.round(homeGames.filter(g=>g.result==="W").length/homeGames.length*100) + "%; у " + selected.away_team + " поражения составили " + Math.round(awayGames.filter(g=>g.result==="L").length/awayGames.length*100) + "%. Историческая частота выбранного исхода в сопоставленной выборке — " + Math.round(historicalSupport.empirical*100) + "%. Средняя вероятность рынка без маржи — " + Math.round(historicalSupport.marketProbability*100) + "%.";
+    verifiedExplanation=[recentLine(selected.home_team,homeForm),recentLine(selected.away_team,awayForm),venueLine(selected.home_team,homeGames,"home"),venueLine(selected.away_team,awayGames,"away"),"Историческая частота выбранного исхода в сопоставленной выборке — "+Math.round(historicalSupport.empirical*100)+"%; средняя вероятность рынка без маржи — "+Math.round(historicalSupport.marketProbability*100)+"%.","Личные встречи в этой автоматической проверке не учитываются."].filter(Boolean).join(" ");
   }
   return {
     available: true,
