@@ -3936,9 +3936,15 @@ async function publishDailyResultsIfReady(env, storage) {
     if (id) messageIds = [id];
   }
   if (!messageIds.length) throw new Error("Telegram did not confirm results poster publication");
-  // Results are ordinary feed content: never pin them or replace the pinned schedule.
+  // Results cards are also pinned; replace the previous pinned schedule/results card.
+  const previousCardIds = [...new Set([...(await storage.get("daily-card-message-ids") || []), ...(await storage.get("daily-schedule-message-ids") || [])])];
+  for (const previousId of previousCardIds) {
+    try { await telegramUnpin(env, previousId); }
+    catch (error) { console.warn("Could not unpin previous schedule/results card", previousId, error.message); }
+  }
   const resultsPostId = messageIds[0];
-  await storage.put("daily-card-message-ids", []);
+  if (resultsPostId) await telegramPin(env, resultsPostId);
+  await storage.put("daily-card-message-ids", resultsPostId ? [resultsPostId] : []);
   const maxResults = [await publishMaxPosterAlbumBytes(env, maxImages, caption)];
   await storage.put("daily-results-published", scheduleDate);
   return { published: true, matches: completed.length, messages: messageIds.length, scheduleDate, messageIds, maxQueued: maxResults.filter(x => x && x.queued).length, maxResults };
