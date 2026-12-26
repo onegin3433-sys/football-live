@@ -3787,7 +3787,7 @@ async function publishSchedule(env, storage = null, options = {}) {
     if (!maxResult || !maxResult.queued) console.error("MAX schedule album was not queued", maxResult);
     else console.log("MAX schedule album queued", { pages: maxImages.length, scheduleDate: scheduleDateKey });
   }
-  const previousIds = storage ? await storage.get("daily-schedule-message-ids") || [] : [];
+  const previousIds = storage ? [...new Set([...(await storage.get("daily-schedule-message-ids") || []), ...(await storage.get("daily-card-message-ids") || [])])] : [];
   for (const previousId of previousIds) {
     try { await telegramUnpin(env, previousId); }
     catch (error) { console.warn("Could not unpin previous daily schedule", previousId, error.message); }
@@ -3936,14 +3936,9 @@ async function publishDailyResultsIfReady(env, storage) {
     if (id) messageIds = [id];
   }
   if (!messageIds.length) throw new Error("Telegram did not confirm results poster publication");
-  const previousCardIds = await storage.get("daily-card-message-ids") || await storage.get("daily-schedule-message-ids") || [];
-  for (const previousId of previousCardIds) {
-    try { await telegramUnpin(env, previousId); }
-    catch (error) { console.warn("Could not unpin previous daily card post", previousId, error.message); }
-  }
+  // Results are ordinary feed content: never pin them or replace the pinned schedule.
   const resultsPostId = messageIds[0];
-  if (resultsPostId) await telegramPin(env, resultsPostId);
-  await storage.put("daily-card-message-ids", resultsPostId ? [resultsPostId] : []);
+  await storage.put("daily-card-message-ids", []);
   const maxResults = [await publishMaxPosterAlbumBytes(env, maxImages, caption)];
   await storage.put("daily-results-published", scheduleDate);
   return { published: true, matches: completed.length, messages: messageIds.length, scheduleDate, messageIds, maxQueued: maxResults.filter(x => x && x.queued).length, maxResults };
