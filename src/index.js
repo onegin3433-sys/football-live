@@ -4944,3 +4944,5 @@ export class NewsPoller {
 
 // Run the live news pipeline after the RSS-body and image validation recovery.
 // Prediction preview trigger: validate today's live odds without publishing.
+
+// Retry the verified Fulham-Brighton two-source totals forecast publication.
