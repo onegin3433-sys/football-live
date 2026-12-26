@@ -2,49 +2,48 @@
   "ok": true,
   "published": true,
   "replaced": false,
-  "messageId": 1050,
+  "messageId": 1254,
   "max": {
     "queued": true,
     "action": "send_message"
   },
   "selectedMatch": {
-    "id": "401882765",
-    "leagueId": "esp.1",
-    "league": "Испания · Ла Лига",
-    "home": "Атлетик",
-    "away": "Бетис",
-    "kickoff": "2026-12-21T20:00:00.000Z",
+    "id": "401878734",
+    "leagueId": "eng.1",
+    "league": "Англия · Премьер-лига",
+    "home": "Фулхэм",
+    "away": "Брайтон",
+    "kickoff": "2026-12-26T15:00:00.000Z",
     "selectionReason": "two-independent-source-consensus"
   },
   "prediction": {
-    "market": "h2h",
-    "outcome": "Атлетик",
-    "odds": 2.09,
-    "oddsSourceUrl": "https://leaguelane.com/predictions/athletic-bilbao-vs-real-betis-2026-12-21/",
+    "market": "totals",
+    "outcome": "Under",
+    "point": 2.5,
+    "odds": 2.04,
+    "oddsSourceUrl": "https://www.sportsgambler.com/betting-tips/football/fulham-vs-brighton-prediction-lineups-odds-2026-12-26/",
     "confidence": null,
-    "explanation": "Почему этот исход: Squawka — В целом, Athletic Club создали 28 больших возможностей и проиграли всего один раз в последних пяти играх, в то время как Real Betis находится на одну позицию выше них. OG.com — Их завершение атак колебалось между этими крайностями, и команда \"Бетис\", пропустившая 23 гола в лиге, дает им возможность найти лучшую версию себя.",
-    "caveat": "Форма и статистика не гарантируют результат; состав и ход матча могут изменить расклад."
+    "explanation": "Два независимых материала поддерживают тотал меньше 2.5. Факторы из публикаций: The Total Goals market offers us the chance to bet on Under 2.5 and the odds of +104 look really appealing. Fulham find themselves 17th in the Premier League with just 13 points from 16 matches. Best bet Under 2.5 Goals Evens bet365\nPascal Gross to Score or Assist 5/4 bet365\nWon Lost Follow each tip live from kick-off. Fulham’s winless run in the Premier League was extended to eight matches last weekend following their 3-0 defeat at Elland Road against in-form Leeds United – on an afternoon I landed a 6/5 winner.",
+    "caveat": "Риск — ранний гол и раскрытая игра."
   },
   "sources": [
     {
-      "name": "Squawka",
-      "domain": "squawka.com",
-      "url": "https://www.squawka.com/en/news/previews/athletic-club-vs-real-betis-predictions-betting-tips-21-12-26/",
-      "pick": "Athletic Club",
-      "articleTitle": "Athletic Club vs Real Betis Predictions Tonight (8pm KO) | Squawka",
-      "reason": "Факт о результатах и форме команды, относящийся к выбранному исходу.",
-      "evidence": "Athletic Club vs Real Betis predictions tonight (8pm KO): Athletic to edge a tight San Mames clash",
-      "fact": "Overall, Athletic Club have created 28 big chances and lost just once in their last five, while Real Betis sit a place above them."
+      "name": "SportsGambler",
+      "domain": "sportsgambler.com",
+      "url": "https://www.sportsgambler.com/betting-tips/football/fulham-vs-brighton-prediction-lineups-odds-2026-12-26/",
+      "evidence": [
+        "The Total Goals market offers us the chance to bet on Under 2.5 and the odds of +104 look really appealing.",
+        "Fulham find themselves 17th in the Premier League with just 13 points from 16 matches."
+      ]
     },
     {
-      "name": "OG.com",
-      "domain": "og.com",
-      "url": "https://og.com/learn/athletic-club-vs-betis-prediction-la-liga-december-21-2026",
-      "pick": "Athletic Club",
-      "articleTitle": "Athletic Club vs Betis Prediction, Odds and La Liga Preview - OG.com",
-      "reason": "Факт о результатах и форме команды, относящийся к выбранному исходу.",
-      "evidence": "What is the Athletic Club vs Betis prediction?",
-      "fact": "Their finishing has swung between those extremes, and a Betis side that has conceded 23 league goals gives them room to find the better version."
+      "name": "FootballGroundGuide",
+      "domain": "footballgroundguide.com",
+      "url": "https://footballgroundguide.com/mrfixitstips/football/previews/fulham-vs-brighton-hove-albion-prediction-and-betting-tips-26-12-26.html",
+      "evidence": [
+        "Best bet Under 2.5 Goals Evens bet365\nPascal Gross to Score or Assist 5/4 bet365\nWon Lost Follow each tip live from kick-off.",
+        "Fulham’s winless run in the Premier League was extended to eight matches last weekend following their 3-0 defeat at Elland Road against in-form Leeds United – on an afternoon I landed a 6/5 winner."
+      ]
     }
   ]
 }
