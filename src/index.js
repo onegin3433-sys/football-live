@@ -2718,12 +2718,14 @@ async function getNewsMatchInterval(env) {
   }
 }
 async function publishFootballNews(env) {
-  // Quiet hours are Moscow time: do not publish from 02:00 inclusive to 07:00 exclusive.
-  const moscowHour = Number(new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/Moscow", hour: "2-digit", hourCycle: "h23"
-  }).format(new Date()));
-  if (moscowHour >= 2 && moscowHour < 7) {
-    return { published: 0, reason: "quiet_hours_moscow_02_07" };
+  // Quiet hours are Moscow time: do not publish from 01:40 inclusive to 07:30 exclusive.
+  const moscowClock = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Moscow", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  }).format(new Date());
+  const [moscowHour, moscowMinute] = moscowClock.split(":").map(Number);
+  const moscowMinutes = moscowHour * 60 + moscowMinute;
+  if (moscowMinutes >= 100 && moscowMinutes < 450) {
+    return { published: 0, reason: "quiet_hours_moscow_0140_0730" };
   }
 
   const intervalState = await getNewsMatchInterval(env);
