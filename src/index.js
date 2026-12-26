@@ -2041,6 +2041,12 @@ async function buildConsensusPredictionAnalysis(env, storage, submitted) {
   const matchContext=await getPredictionMatchContext(selectedLeague,selected);
   if (!matchContext.teamLogos?.home || !matchContext.teamLogos?.away) throw new Error("Verified club crests are unavailable; forecast was not published");
   const picked=cleanSources[0].pick;
+  if(submitted.market==="totals"){
+    const outcome=String(submitted.outcome||""),point=Number(submitted.point),expected=outcome+" "+point.toFixed(1);
+    if(!["Under","Over"].includes(outcome)||![2.5,3.5].includes(point)||cleanSources.some(s=>normalizePredictionTeamName(s.pick)!==normalizePredictionTeamName(expected))) throw new Error("Independent sources do not agree on the exact totals line and outcome");
+    const sourceAnalysis=await buildConsensusTotalsSourceExplanation(cleanSources,selected.home_team,selected.away_team,outcome,point);
+    return {available:true,selectedMatch:{id:fixture.id,leagueId:fixture.leagueId||selectedLeague.id,league:fixture.league||selectedLeague.label,home:String(submitted.homeRu||selected.home_team),away:String(submitted.awayRu||selected.away_team),kickoff:new Date(kickoff).toISOString(),selectionReason:"two-independent-source-consensus"},prediction:{market:"totals",outcome,point,odds,oddsSourceUrl,confidence:null,explanation:sourceAnalysis.explanation,caveat:sourceAnalysis.caveat},teamLogos:matchContext.teamLogos,source:"Two independent editorial totals sources",consensusSources:sourceAnalysis.sources};
+  }
   const pickKey=normalizePredictionTeamName(picked);
   const isHome=pickKey===normalizePredictionTeamName(selected.home_team) || pickKey==="ajax";
   if (!isHome && pickKey!==normalizePredictionTeamName(selected.away_team)) throw new Error("Consensus pick does not match either team in the saved fixture");
