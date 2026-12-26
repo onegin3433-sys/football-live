@@ -1682,7 +1682,7 @@ async function buildPredictionAnalysis(env, storage = null) {
   const matchContext = selectedLeague ? await getPredictionMatchContext(selectedLeague, selected) : { available: false, reason: "League mapping unavailable" };
   if (!matchContext.available) { rejectedCandidates.push({ home:selected.home_team, away:selected.away_team, league:selected.leagueLabel, reason:"verified_team_form_unavailable", detail:matchContext.reason || null, homeFormCount:matchContext.homeFormCount ?? null, awayFormCount:matchContext.awayFormCount ?? null, scoreboardErrors:matchContext.scoreboardErrors || [] }); continue; }
 
-  if (fullOptions.length < 3) { rejectedCandidates.push({ home:selected.home_team, away:selected.away_team, league:selected.leagueLabel, reason:"fresh_market_prices_unavailable", optionsFound:fullOptions.length, rawOptions:predictionMarketOptions(detailed).length, priceSample:predictionMarketOptions(detailed).slice(0,6) }); continue; }
+  if (fullOptions.length < 2) { rejectedCandidates.push({ home:selected.home_team, away:selected.away_team, league:selected.leagueLabel, reason:"fresh_market_prices_unavailable", optionsFound:fullOptions.length, rawOptions:predictionMarketOptions(detailed).length, priceSample:predictionMarketOptions(detailed).slice(0,6) }); continue; }
 
   // Deterministic market selection avoids the exhausted Workers AI daily quota.
   // Compare recent form with no-vig bookmaker probabilities; require a clear edge.
@@ -1717,9 +1717,40 @@ async function buildPredictionAnalysis(env, storage = null) {
   }).filter(item => item.optionIndex >= 0 && item.bookmakers >= 1 && item.empirical >= 0.58 && item.edge >= 0.06)
     .sort((a, b) => b.edge - a.edge || b.empirical - a.empirical);
   const selectedSide = sideCandidates[0];
-  const pick = selectedSide
+  let pick = selectedSide
     ? { publish: true, optionIndex: selectedSide.optionIndex, confidence: Math.round(selectedSide.empirical * 100), explanation: "Проверенная форма команды даёт преимущество над средней вероятностью рынка.", caveat: "Историческая форма не гарантирует результат матча." }
-    : { publish: false, explanation: "Ни один исход на победу команды не прошёл порог формы и преимущества над рынком." };
+    : { publish: false, explanation: "Исход на победу команды не прошёл проверку; проверяем тоталы." };
+
+  // If neither side has a defensible 1X2 edge, evaluate full-time goal totals.
+  if (!pick.publish) {
+    const homeGoalTotals = homeGames.map(g => Number(g.scored || 0) + Number(g.conceded || 0));
+    const awayGoalTotals = awayGames.map(g => Number(g.scored || 0) + Number(g.conceded || 0));
+    const totalPicks = [];
+    for (const point of [2.5, 3.5]) for (const outcome of ["Over", "Under"]) {
+      const qualifies = total => outcome === "Over" ? total > point : total < point;
+      const homeRate = homeGoalTotals.length ? homeGoalTotals.filter(qualifies).length / homeGoalTotals.length : 0;
+      const awayRate = awayGoalTotals.length ? awayGoalTotals.filter(qualifies).length / awayGoalTotals.length : 0;
+      if (homeGoalTotals.length < 3 || awayGoalTotals.length < 3 || homeRate < 0.67 || awayRate < 0.67) continue;
+      const byBook = new Map();
+      for (const option of fullOptions.filter(o => o.market === "totals" && Number(o.point) === point)) {
+        const key = String(option.bookmaker || "unknown");
+        if (!byBook.has(key)) byBook.set(key, {});
+        byBook.get(key)[option.outcome] = Number(option.price);
+      }
+      const implied = [];
+      for (const prices of byBook.values()) if (prices.Over > 1 && prices.Under > 1) {
+        const over = 1 / prices.Over, under = 1 / prices.Under, sum = over + under;
+        implied.push((outcome === "Over" ? over : under) / sum);
+      }
+      if (!implied.length) continue;
+      const edge = (homeRate + awayRate) / 2 - implied.reduce((a,b)=>a+b,0) / implied.length;
+      if (edge < 0.06) continue;
+      const optionIndex = fullOptions.findIndex(o => o.market === "totals" && Number(o.point) === point && o.outcome === outcome);
+      if (optionIndex >= 0) totalPicks.push({ optionIndex, edge, empirical: (homeRate + awayRate) / 2 });
+    }
+    totalPicks.sort((a,b)=>b.edge-a.edge || b.empirical-a.empirical);
+    if (totalPicks.length) pick = { publish: true, optionIndex: totalPicks[0].optionIndex, confidence: Math.round(totalPicks[0].empirical*100), explanation: "Последние результаты обеих команд и свежие котировки поддерживают выбранный тотал.", caveat: "Статистика не гарантирует точное количество голов." };
+  }
   if (pick.publish !== true || !Number.isInteger(pick.optionIndex) || !fullOptions[pick.optionIndex]) {
     rejectedCandidates.push({ home:selected.home_team, away:selected.away_team, reason:"no_defensible_h2h_edge_after_recent_form", candidates:sideCandidates });
     continue;
