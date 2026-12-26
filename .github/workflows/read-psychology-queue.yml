@@ -1,0 +1,57 @@
+name: Read Psychology MAX scheduled queue (read-only)
+
+on:
+  push:
+    branches:
+      - test/psychology-max-channel
+    paths:
+      - ".github/workflows/read-psychology-queue.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Install trusted MAX CA
+        run: curl -fsSL "https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt" -o /tmp/max-ca.pem
+      - name: Verify Psychology channel and read scheduled queue only
+        env:
+          MAX_BOT_TOKEN: ${{ secrets.MAX_BOT_TOKEN }}
+          MAX_CA_FILE: /tmp/max-ca.pem
+        run: |
+          node --input-type=module <<'NODE'
+          import https from "node:https";
+          import fs from "node:fs";
+          import tls from "node:tls";
+          const CHAT_ID = "-76855273923200";
+          const ca = [...tls.rootCertificates, fs.readFileSync(process.env.MAX_CA_FILE)];
+          function request(url) {
+            return new Promise((resolve, reject) => {
+              const req = https.request(url, { method: "GET", ca, headers: { Authorization: process.env.MAX_BOT_TOKEN }, timeout: 25000 }, res => {
+                const chunks = [];
+                res.on("data", c => chunks.push(Buffer.from(c)));
+                res.on("end", () => resolve({status:res.statusCode, raw:Buffer.concat(chunks).toString("utf8")}));
+              });
+              req.on("timeout",()=>req.destroy(new Error("MAX request timeout")));
+              req.on("error",reject); req.end();
+            });
+          }
+          const member = await request("https://platform-api2.max.ru/chats/"+encodeURIComponent(CHAT_ID)+"/members/me");
+          if(member.status < 200 || member.status >= 300) throw new Error("Psychology membership check failed: HTTP "+member.status+" "+member.raw.slice(0,500));
+          const m=JSON.parse(member.raw);
+          if(m.is_admin!==true || !Array.isArray(m.permissions) || !m.permissions.includes("write")) throw new Error("Psychology channel identity/write permission not confirmed");
+          console.log("TARGET_CHANNEL_CONFIRMED:",CHAT_ID);
+          const response=await request("https://platform-api2.max.ru/scheduled-messages?chat_id="+encodeURIComponent(CHAT_ID)+"&count=100");
+          if(response.status<200 || response.status>=300) throw new Error("Psychology scheduled queue read failed: HTTP "+response.status+" "+response.raw.slice(0,700));
+          const data=JSON.parse(response.raw||"{}");
+          const entries=data.messages||data.scheduled_messages||data.items||[];
+          console.log("TOTAL_SCHEDULED:",entries.length);
+          for(const e of entries){
+            const b=e.message||e.body||{};
+            const recipient=e.recipient||{};
+            console.log("ENTRY:",JSON.stringify({id:b.mid||e.mid||e.message_id||e.id||null,scheduledAt:e.scheduled_at||e.scheduledAt||b.scheduled_at||null,recipientChatId:recipient.chat_id||null,text:String(b.text||e.text||"").slice(0,1600)}));
+          }
+          NODE
