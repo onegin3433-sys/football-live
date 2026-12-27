@@ -1,7 +1,7 @@
 {
   "ok": true,
   "published": true,
-  "replaced": false,
+  "replaced": true,
   "messageId": 1296,
   "max": {
     "queued": true,
@@ -22,20 +22,10 @@
     "odds": 1.37,
     "oddsSourceUrl": "https://www.sportsgambler.com/betting-tips/football/crystal-palace-vs-arsenal-prediction-lineups-odds-2026-12-27/",
     "confidence": null,
-    "explanation": "Почему этот исход: Sports Illustrated — Рекорд личных встреч: «Кристал Пэлас» в прошлом сезоне трижды играл с «Арсеналом» без награды, дважды проиграв по одному голу, а также по пенальти в четвертьфинале Кубка лиги. Sports Mole — На пути к решению проблемы также отсутствует последовательность, поскольку «Арсенал» сыграл вничью в каждом из трех последних матчей в Премьер-лиге, и теперь им предстоит встретиться с командой «Пэлас», которая выиграла три из четырех домашних матчей под руководством Томаса Франка.",
-    "caveat": "Форма и статистика не гарантируют результат; состав и ход матча могут изменить расклад."
+    "explanation": "За «Арсенал»: 37 очков и разница мячей 28:14 после 16 туров; на выезде — 4 победы и 3 ничьи в 8 матчах. «Пэлас» пропустил 38 голов за 16 туров (2,38 за игру), дома — 17 в 7 матчах. Матета не сыграет. Против выбора: «Арсенал» не выиграл три последних выезда в АПЛ, а «Пэлас» не проигрывает три тура подряд.",
+    "caveat": "Главный риск — серия ничьих «Арсенала» на выезде и недавнее улучшение формы «Пэлас»."
   },
   "sources": [
-    {
-      "name": "Sports Illustrated",
-      "domain": "si.com",
-      "url": "https://www.si.com/soccer/crystal-palace-vs-arsenal-preview-predictions-premier-league-12-27-26",
-      "pick": "Arsenal",
-      "articleTitle": "Crystal Palace vs. Arsenal—Preview, Predictions: Why Arteta May Go Back to Basics for Win",
-      "reason": "Факт о результатах и форме команды, относящийся к выбранному исходу.",
-      "evidence": "Arsenal—Preview, Predictions: Why Arteta May Go Back to Basics for Win",
-      "fact": "Head-to-head record : Crystal Palace played Arsenal close three times last season without reward, losing twice by a single goal and also on penalties in the Carabao Cup quarterfinals."
-    },
     {
       "name": "Sports Mole",
       "domain": "sportsmole.co.uk",
@@ -45,6 +35,16 @@
       "reason": "Факт о результатах и форме команды, относящийся к выбранному исходу.",
       "evidence": "Preview: Crystal Palace vs Arsenal - prediction, team news, lineups - Sports Mole",
       "fact": "There is also a lack of consistency on the road to address, as Arsenal have drawn each of their last three Premier League trips and they now face a Palace side that have won three of their four home matches under Thomas Frank."
+    },
+    {
+      "name": "Sports Gambler",
+      "domain": "sportsgambler.com",
+      "url": "https://www.sportsgambler.com/betting-tips/football/crystal-palace-vs-arsenal-prediction-lineups-odds-2026-12-27/",
+      "pick": "Arsenal",
+      "articleTitle": "Crystal Palace vs Arsenal Prediction, Betting Tips, Lineups & Odds | 27 Dec 2026",
+      "reason": "Факт о результатах и форме команды, относящийся к выбранному исходу.",
+      "evidence": "H2H: 8 Wins in Previous 10 Head-to-Head Games for Arsenal",
+      "fact": "The past 10 head-to-head matches have included eight Arsenal wins along with two draws."
     }
   ]
 }
