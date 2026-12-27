@@ -2077,32 +2077,24 @@ async function buildConsensusPredictionAnalysis(env, storage, submitted) {
   return {
     available:true,
     selectedMatch:{id:fixture.id,leagueId:fixture.leagueId||selectedLeague.id,league:fixture.league||selectedLeague.label,home:homeRu,away:awayRu,kickoff:new Date(kickoff).toISOString(),selectionReason:"two-independent-source-consensus"},
-    prediction:{market:"h2h",outcome:isHome?homeRu:awayRu,odds,oddsSourceUrl,confidence:null,explanation:sourceAnalysis.explanation,caveat:sourceAnalysis.caveat},
+    prediction:{market:"h2h",outcome:isHome?homeRu:awayRu,odds,oddsSourceUrl,confidence:null,explanation:String(submitted.editorialExplanation||sourceAnalysis.explanation).slice(0,700),caveat:String(submitted.editorialCaveat||sourceAnalysis.caveat).slice(0,220)},
     teamLogos:matchContext.teamLogos,source:"Two independent editorial prediction sources",consensusSources:sourceAnalysis.sources
   };
 }
 async function buildConsensusPredictionCaption(analysis,env) {
   const m=analysis.selectedMatch,p=analysis.prediction;
   const kickoff=new Intl.DateTimeFormat("ru-RU",{timeZone:"Europe/Moscow",day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"}).format(new Date(m.kickoff));
-  const compact=(value,max)=>{const s=String(value||"").replace(/\s+/g," ").trim();if(s.length<=max)return s;const cut=s.slice(0,max-1);const boundary=cut.lastIndexOf(" ");return (boundary>max*0.65?cut.slice(0,boundary):cut).replace(/[.,;:—-]+$/,"")+"…";};
-  const explanation=compact(p.explanation,260);
-  const caveat=compact(p.caveat,95);
-  const stats=predictionStatsText(await getPredictionStats(env));
   const lines=[
     "⚽ <b>ПРОГНОЗ ДНЯ</b>",
     "<b>"+escapeHtml(m.league)+" · "+escapeHtml(kickoff)+" МСК</b>",
     "<b>"+escapeHtml(m.home)+" — "+escapeHtml(m.away)+"</b>",
-    "🎯 <b>Прогноз: "+escapeHtml(predictionMarketLabel(p))+"</b>",
-    "📈 <b>Коэффициент: "+Number(p.odds).toFixed(2)+"</b>",
-    "📝 <b>Прогноз от PRO Футбол</b>",
-    "🔍 <b>Почему такой прогноз?</b>",
-    escapeHtml(explanation),
-    "<b>Риск:</b> "+escapeHtml(caveat),
-    stats,
+    "🎯 <b>"+escapeHtml(predictionMarketLabel(p))+"</b> · кф. <b>"+Number(p.odds).toFixed(2)+"</b>",
+    escapeHtml(String(p.explanation||"").replace(/\\s+/g," ").trim()),
+    "<b>Риск:</b> "+escapeHtml(String(p.caveat||"").replace(/\\s+/g," ").trim()),
     '<i><a href="https://t.me/ProFbNews">PRO Футбол</a></i>'
   ];
   const caption=lines.join("\n");
-  if(caption.length>1024) throw new Error("Consensus prediction caption exceeds Telegram photo caption limit after compaction: "+caption.length);
+  if(caption.length>1024) throw new Error("Consensus prediction caption exceeds Telegram photo caption limit: "+caption.length);
   return caption;
 }
 function predictionMarketLabel(prediction) {
