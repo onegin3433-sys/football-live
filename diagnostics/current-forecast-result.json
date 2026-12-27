@@ -2,48 +2,49 @@
   "ok": true,
   "published": true,
   "replaced": false,
-  "messageId": 1254,
+  "messageId": 1296,
   "max": {
     "queued": true,
     "action": "send_message"
   },
   "selectedMatch": {
-    "id": "401878734",
+    "id": "401878735",
     "leagueId": "eng.1",
     "league": "Англия · Премьер-лига",
-    "home": "Фулхэм",
-    "away": "Брайтон",
-    "kickoff": "2026-12-26T15:00:00.000Z",
+    "home": "Кристал Пэлас",
+    "away": "Арсенал",
+    "kickoff": "2026-12-27T19:00:00.000Z",
     "selectionReason": "two-independent-source-consensus"
   },
   "prediction": {
-    "market": "totals",
-    "outcome": "Under",
-    "point": 2.5,
-    "odds": 2.04,
-    "oddsSourceUrl": "https://www.sportsgambler.com/betting-tips/football/fulham-vs-brighton-prediction-lineups-odds-2026-12-26/",
+    "market": "h2h",
+    "outcome": "Арсенал",
+    "odds": 1.37,
+    "oddsSourceUrl": "https://www.sportsgambler.com/betting-tips/football/crystal-palace-vs-arsenal-prediction-lineups-odds-2026-12-27/",
     "confidence": null,
-    "explanation": "Два независимых материала поддерживают тотал меньше 2.5. Факторы из публикаций: The Total Goals market offers us the chance to bet on Under 2.5 and the odds of +104 look really appealing. Fulham find themselves 17th in the Premier League with just 13 points from 16 matches. Best bet Under 2.5 Goals Evens bet365\nPascal Gross to Score or Assist 5/4 bet365\nWon Lost Follow each tip live from kick-off. Fulham’s winless run in the Premier League was extended to eight matches last weekend following their 3-0 defeat at Elland Road against in-form Leeds United – on an afternoon I landed a 6/5 winner.",
-    "caveat": "Риск — ранний гол и раскрытая игра."
+    "explanation": "Почему этот исход: Sports Illustrated — Рекорд личных встреч: «Кристал Пэлас» в прошлом сезоне трижды играл с «Арсеналом» без награды, дважды проиграв по одному голу, а также по пенальти в четвертьфинале Кубка лиги. Sports Mole — На пути к решению проблемы также отсутствует последовательность, поскольку «Арсенал» сыграл вничью в каждом из трех последних матчей в Премьер-лиге, и теперь им предстоит встретиться с командой «Пэлас», которая выиграла три из четырех домашних матчей под руководством Томаса Франка.",
+    "caveat": "Форма и статистика не гарантируют результат; состав и ход матча могут изменить расклад."
   },
   "sources": [
     {
-      "name": "SportsGambler",
-      "domain": "sportsgambler.com",
-      "url": "https://www.sportsgambler.com/betting-tips/football/fulham-vs-brighton-prediction-lineups-odds-2026-12-26/",
-      "evidence": [
-        "The Total Goals market offers us the chance to bet on Under 2.5 and the odds of +104 look really appealing.",
-        "Fulham find themselves 17th in the Premier League with just 13 points from 16 matches."
-      ]
+      "name": "Sports Illustrated",
+      "domain": "si.com",
+      "url": "https://www.si.com/soccer/crystal-palace-vs-arsenal-preview-predictions-premier-league-12-27-26",
+      "pick": "Arsenal",
+      "articleTitle": "Crystal Palace vs. Arsenal—Preview, Predictions: Why Arteta May Go Back to Basics for Win",
+      "reason": "Факт о результатах и форме команды, относящийся к выбранному исходу.",
+      "evidence": "Arsenal—Preview, Predictions: Why Arteta May Go Back to Basics for Win",
+      "fact": "Head-to-head record : Crystal Palace played Arsenal close three times last season without reward, losing twice by a single goal and also on penalties in the Carabao Cup quarterfinals."
     },
     {
-      "name": "FootballGroundGuide",
-      "domain": "footballgroundguide.com",
-      "url": "https://footballgroundguide.com/mrfixitstips/football/previews/fulham-vs-brighton-hove-albion-prediction-and-betting-tips-26-12-26.html",
-      "evidence": [
-        "Best bet Under 2.5 Goals Evens bet365\nPascal Gross to Score or Assist 5/4 bet365\nWon Lost Follow each tip live from kick-off.",
-        "Fulham’s winless run in the Premier League was extended to eight matches last weekend following their 3-0 defeat at Elland Road against in-form Leeds United – on an afternoon I landed a 6/5 winner."
-      ]
+      "name": "Sports Mole",
+      "domain": "sportsmole.co.uk",
+      "url": "https://www.sportsmole.co.uk/football/arsenal/preview/crystal-palace-vs-arsenal-prediction-team-news-lineups_611801.html",
+      "pick": "Arsenal",
+      "articleTitle": "Preview: Crystal Palace vs Arsenal - prediction, team news, lineups - Sports Mole",
+      "reason": "Факт о результатах и форме команды, относящийся к выбранному исходу.",
+      "evidence": "Preview: Crystal Palace vs Arsenal - prediction, team news, lineups - Sports Mole",
+      "fact": "There is also a lack of consistency on the road to address, as Arsenal have drawn each of their last three Premier League trips and they now face a Palace side that have won three of their four home matches under Thomas Frank."
     }
   ]
 }
