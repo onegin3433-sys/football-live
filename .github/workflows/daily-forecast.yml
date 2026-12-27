@@ -5,7 +5,7 @@ on:
     paths:
       - ".github/workflows/daily-forecast.yml"
   schedule:
-    - cron: "0 10 * * *" # 13:00 Moscow time (UTC+3)
+    - cron: "0 10-16 * * *" # 13:00–19:00 Moscow time: initial run plus hourly retries if odds/evidence are unavailable
   workflow_dispatch:
 
 permissions:
