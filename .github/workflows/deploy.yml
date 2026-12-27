@@ -510,3 +510,5 @@ jobs:
 
 # [publish-consensus-prediction] retry manual forecast after translation fallback deployment
 # Re-register MAX webhook and recover pending channel events [setup-max]
+
+# [publish-prediction] User-requested manual catch-up of today's PRO Football forecast after consensus-source parser rejection.
