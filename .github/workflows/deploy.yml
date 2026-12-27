@@ -139,7 +139,7 @@ jobs:
         if: contains(github.event.head_commit.message, '[publish-consensus-prediction]')
         run: |
           PAYLOAD=$(cat <<'JSON'
-          {"home":"Fulham","away":"Brighton","homeRu":"Фулхэм","awayRu":"Брайтон","market":"totals","outcome":"Under","point":2.5,"odds":2.04,"oddsSourceUrl":"https://www.sportsgambler.com/betting-tips/football/fulham-vs-brighton-prediction-lineups-odds-2026-12-26/","sources":[{"name":"SportsGambler","url":"https://www.sportsgambler.com/betting-tips/football/fulham-vs-brighton-prediction-lineups-odds-2026-12-26/","pick":"Under 2.5"},{"name":"FootballGroundGuide","url":"https://footballgroundguide.com/mrfixitstips/football/previews/fulham-vs-brighton-hove-albion-prediction-and-betting-tips-26-12-26.html","pick":"Under 2.5"}]}
+          {"home":"Coventry City","away":"Chelsea","homeRu":"Ковентри","awayRu":"Челси","market":"h2h","outcome":"Chelsea","odds":1.63,"oddsSourceUrl":"https://wagerstandard.co.uk/uk/odds/","sources":[{"name":"Squawka","url":"https://www.squawka.com/en/news/previews/coventry-vs-chelsea-predictions-sunday-27-12-2026/","pick":"Chelsea"},{"name":"Ladbrokes","url":"https://www.ladbrokes.com/en/news/coventry-vs-chelsea-predictions-premier-league-2026-12-27/","pick":"Chelsea"}]}
           JSON
           )
           RESPONSE=$(curl --max-time 120 --fail-with-body --silent --show-error -X POST "$WORKER_URL/publish-consensus-prediction-replace-now" -H "Authorization: Bearer $ADMIN_KEY" -H "Content-Type: application/json" --data "$PAYLOAD") || { echo "$RESPONSE"; exit 1; }
