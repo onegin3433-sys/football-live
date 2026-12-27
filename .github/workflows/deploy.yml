@@ -11,6 +11,7 @@ on:
       - "package.json"
       - "package-lock.json"
       - "wrangler.jsonc"
+      - ".github/workflows/deploy.yml"
   workflow_dispatch:
 
 permissions:
@@ -139,7 +140,7 @@ jobs:
         if: contains(github.event.head_commit.message, '[publish-consensus-prediction]')
         run: |
           PAYLOAD=$(cat <<'JSON'
-          {"home":"Coventry City","away":"Chelsea","homeRu":"Ковентри","awayRu":"Челси","market":"h2h","outcome":"Chelsea","odds":1.63,"oddsSourceUrl":"https://wagerstandard.co.uk/uk/odds/","sources":[{"name":"Squawka","url":"https://www.squawka.com/en/news/previews/coventry-vs-chelsea-predictions-sunday-27-12-2026/","pick":"Chelsea"},{"name":"Ladbrokes","url":"https://www.ladbrokes.com/en/news/coventry-vs-chelsea-predictions-premier-league-2026-12-27/","pick":"Chelsea"}]}
+          {"home":"Crystal Palace","away":"Arsenal","homeRu":"Кристал Пэлас","awayRu":"Арсенал","market":"h2h","outcome":"Arsenal","odds":1.40,"oddsSourceUrl":"https://www.racingpost.com/sport/football-tips/premier-league/crystal-palace-vs-arsenal-betting-tips-predictions-team-news-odds-bet-builder-aG4Bp1T2KLO4/","sources":[{"name":"Betfred","url":"https://insights.betfred.com/football/premier-league/crystal-palace-vs-arsenal-prediction-betting-tips-sunday-27-december-2026/","pick":"Arsenal"},{"name":"Racing Post","url":"https://www.racingpost.com/sport/football-tips/premier-league/crystal-palace-vs-arsenal-betting-tips-predictions-team-news-odds-bet-builder-aG4Bp1T2KLO4/","pick":"Arsenal"}]}
           JSON
           )
           RESPONSE=$(curl --max-time 120 --fail-with-body --silent --show-error -X POST "$WORKER_URL/publish-consensus-prediction-replace-now" -H "Authorization: Bearer $ADMIN_KEY" -H "Content-Type: application/json" --data "$PAYLOAD") || { echo "$RESPONSE"; exit 1; }
