@@ -41,3 +41,5 @@ jobs:
 # Recovery run requested 2026-12-26 after totals consensus support was deployed.
 
 # Recovery trigger: ensure today's scheduled forecast pipeline is executed after missed cron delivery.
+
+# Recovery trigger: rerun the daily forecast pipeline on 2026-12-29 after missed schedule sync.
