@@ -2101,6 +2101,7 @@ async function buildConsensusPredictionAnalysis(env, storage, submitted) {
 async function buildConsensusPredictionCaption(analysis,env) {
   const m=analysis.selectedMatch,p=analysis.prediction;
   const kickoff=new Intl.DateTimeFormat("ru-RU",{timeZone:"Europe/Moscow",day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"}).format(new Date(m.kickoff));
+  const statsText=predictionStatsText(await getPredictionStats(env));
   const lines=[
     "⚽ <b>ПРОГНОЗ ДНЯ</b>",
     "<b>"+escapeHtml(m.league)+" · "+escapeHtml(kickoff)+" МСК</b>",
@@ -2108,6 +2109,7 @@ async function buildConsensusPredictionCaption(analysis,env) {
     "🎯 <b>"+escapeHtml(predictionMarketLabel(p))+"</b> · кф. <b>"+Number(p.odds).toFixed(2)+"</b>",
     escapeHtml(String(p.explanation||"").replace(/\\s+/g," ").trim()),
     "<b>Риск:</b> "+escapeHtml(String(p.caveat||"").replace(/\\s+/g," ").trim()),
+    statsText,
     '<i><a href="https://t.me/ProFbNews">PRO Футбол</a></i>'
   ];
   const caption=lines.join("\n");
