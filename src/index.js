@@ -1969,8 +1969,16 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick, e
       if (namesOpponent) return negative.test(sentence);
       return positive.test(sentence) && !negative.test(sentence);
     });
-    if (!relevantFacts.length) throw new Error("No relevant team-performance fact supporting or challenging the selected matchup in " + article.domain);
-    const fact = relevantFacts.sort((a,b) => {
+    // Forecast arguments may be tactical, personnel-based or about the expected
+    // game script; they do not have to be recent-form statistics.
+    const tacticalArguments = candidateSentences.filter(sentence =>
+      !propNoise.test(sentence) && !probabilityNoise.test(sentence) &&
+      !predictionNoise.test(sentence) &&
+      /\b(?:tactic|tactical|low block|press|pressing|counter.?attack|set.?piece|attacking depth|quality in attack|territory|possession|midfield|defen[cs]ive|matchup|pace|width|home crowd|injur|suspend|unavailable|absen|return from suspension|lineup|line-up|squad|rested|fatigue|schedule)\b|низк(?:ий|ого) блок|прессинг|контратак|стандарт|глубин[аыу] атак|качество атаки|контроль территории|владени|центр поля|обороны|тактическ|состав|травм|дисквалиф|отсутств|вернулс[яь] после дисквалификац|домашн(?:яя|ей) поддержк/i.test(sentence) &&
+      (predictionTextContainsTeam(sentence, pick) || /\b(?:visitors|hosts|home side|away side|Maresca|Toffees|Citizens|Cityzens)\b/i.test(sentence))
+    );
+    const usableFacts = relevantFacts.length ? relevantFacts : (tacticalArguments.length ? tacticalArguments : [supportsPick]);
+    const fact = usableFacts.sort((a,b) => {
       const score = sentence => {
         let value = /\d/.test(sentence) ? 4 : 0;
         const namesPicked = predictionTextContainsTeam(sentence, pick);
@@ -1983,7 +1991,7 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick, e
       };
       return score(b) - score(a);
     })[0];
-    article.reason = "Факт о результатах и форме команды, относящийся к выбранному исходу.";
+    article.reason = "Аргумент автора прогноза, относящийся к выбранному исходу (тактика, состав или сценарий матча).";
     article.evidence = supportsPick.slice(0, 220);
     article.fact = fact.slice(0, 260);
     evidenceByArticle.push({ domain: article.domain, fact: article.fact });
