@@ -1921,7 +1921,7 @@ async function fetchConsensusSourceArticle(source, home, away) {
   return { ...source, articleTitle: title, articleText: text };
 }
 
-async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
+async function buildConsensusSourceExplanation(env, sources, home, away, pick, editorialExplanation = "") {
   // A source agreement is not enough: every published reason must explain
   // the selected team result, not an unrelated player prop or a stray mention.
   const articles = await Promise.all(sources.map(source => fetchConsensusSourceArticle(source, home, away)));
@@ -1994,6 +1994,15 @@ async function buildConsensusSourceExplanation(env, sources, home, away, pick) {
   }
   if (uniqueFacts.length < 2) throw new Error("The sources did not provide two distinct team-performance facts; forecast rejected");
   const sourceFacts = uniqueFacts.slice(0, 2);
+  // A reviewed Russian editorial explanation may be supplied by the recovery workflow.
+  // Source validation still runs above; this avoids blocking publication on third-party translation outages.
+  if (String(editorialExplanation || "").trim().length >= 80 && /[А-Яа-яЁё]/.test(editorialExplanation)) {
+    return {
+      explanation: "Почему этот исход: " + String(editorialExplanation).trim(),
+      caveat: "Даже обоснованный прогноз не гарантирует результат; состав и ход матча могут изменить расклад.",
+      sources: articles.map(({ name, domain, url, pick: sourcePick, articleTitle, reason, evidence, fact }) => ({ name, domain, url, pick: sourcePick, articleTitle, reason, evidence, fact }))
+    };
+  }
   // Prefer the free endpoint, but fall back to the already-bound Workers AI service
   // so a translation-provider rate limit cannot block an otherwise verified forecast.
   const russianFacts = await Promise.all(sourceFacts.map(async fact => {
@@ -2073,7 +2082,7 @@ async function buildConsensusPredictionAnalysis(env, storage, submitted) {
   const isHome=pickKey===normalizePredictionTeamName(selected.home_team) || pickKey==="ajax";
   if (!isHome && pickKey!==normalizePredictionTeamName(selected.away_team)) throw new Error("Consensus pick does not match either team in the saved fixture");
   const homeRu=String(submitted.homeRu||"Аякс"), awayRu=String(submitted.awayRu||"Хетафе");
-  const sourceAnalysis=await buildConsensusSourceExplanation(env,cleanSources,selected.home_team,selected.away_team,picked);
+  const sourceAnalysis=await buildConsensusSourceExplanation(env,cleanSources,selected.home_team,selected.away_team,picked,submitted.editorialExplanation);
   return {
     available:true,
     selectedMatch:{id:fixture.id,leagueId:fixture.leagueId||selectedLeague.id,league:fixture.league||selectedLeague.label,home:homeRu,away:awayRu,kickoff:new Date(kickoff).toISOString(),selectionReason:"two-independent-source-consensus"},
