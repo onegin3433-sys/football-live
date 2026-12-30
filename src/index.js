@@ -2949,6 +2949,15 @@ async function publishFootballNews(env) {
     // Never publish RSS teasers or short leads. Only a substantive extracted
     // article body may pass the completeness gate; otherwise try another source.
     const summary = article.summary;
+    // Routine starting-XI announcements are never editorial news, even when a
+    // feed headline uses a different verb or the extracted article contains the phrase.
+    const lineupServiceStory = /(?:стартов\w*\s+состав\w*|состав\w*\s+(?:команд\w*\s+)?(?:на\s+матч|объявлен\w*|опубликован\w*|представлен\w*)|(?:объявил\w*|объявил[аи]?|объявили|назвал[аи]?|назвали|представил[аи]?|представили|опубликовал[аи]?|опубликовали)\s+(?:свой\s+|стартов\w*\s+)?состав\w*|starting\s+line[- ]?ups?|starting\s+xi|line[- ]?ups?\s+(?:announced|confirmed))/iu;
+    if (lineupServiceStory.test(String(item.title || "") + " " + String(item.description || "") + " " + String(summary || ""))) {
+      skips.nonFootball++;
+      note("routine_starting_lineups", item, "Routine starting-lineup announcement is excluded");
+      console.log("Skipping routine starting-lineup announcement", { guid: item.guid, title: item.title });
+      continue;
+    }
     if (isIncompletePlayerRanking(item, summary)) {
       skips.articleUnavailable++;
       note("incomplete_player_ranking", item, "Ranking story is missing one or more of places 1-3 in the extracted article");
