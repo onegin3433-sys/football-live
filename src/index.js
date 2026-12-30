@@ -4853,6 +4853,8 @@ export class Poller {
       }
       const moscowHour = Number(get("hour"));
       const moscowMinute = Number(get("minute"));
+      // Check saved fixtures before today's schedule can replace them.
+      try { const settled=await settlePredictionResults(this.env); if(settled.settled) console.log("Prediction results settled",settled); } catch(e) { console.error("Prediction settlement failed",e); }
       const lastPredictionAttemptAt = Number(await this.ctx.storage.get("last-prediction-attempt-at") || 0);
       // Start at 13:00 Moscow, but do not depend on an alarm firing in the
       // exact 13:00:00 minute. Retry transient provider/AI failures every
@@ -4873,8 +4875,6 @@ export class Poller {
           console.error("Daily 13:00 Moscow prediction pipeline failed safely", predictionError);
         }
       }
-      // Check saved fixtures before today's schedule can replace them.
-      try { const settled=await settlePredictionResults(this.env); if(settled.settled) console.log("Prediction results settled",settled); } catch(e) { console.error("Prediction settlement failed",e); }
       const resultsPost = await publishDailyResultsIfReady(this.env, this.ctx.storage);
       await this.ctx.storage.put("last-results-check", Date.now());
       await this.ctx.storage.put("last-results-result", { ...resultsPost, checkedAt: new Date().toISOString() });
