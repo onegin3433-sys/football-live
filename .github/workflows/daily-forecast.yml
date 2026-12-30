@@ -5,7 +5,7 @@ on:
     paths:
       - ".github/workflows/daily-forecast.yml"
   schedule:
-    - cron: "0 10-16 * * *" # 13:00–19:00 Moscow time: initial run plus hourly retries if odds/evidence are unavailable
+    - cron: "0 10-16 * * *" # 13:00–19:00 Moscow time; retry hourly if no eligible forecast
   workflow_dispatch:
 
 permissions:
@@ -18,24 +18,22 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
-      - name: Refresh today's saved PRO Football schedule without publishing a card
+      - name: Refresh today's saved PRO Football schedule
         env:
           WORKER_URL: https://football-live.onegin343.workers.dev
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
         run: |
           RESPONSE=$(curl --retry 3 --retry-all-errors --retry-delay 10 --max-time 120 --fail-with-body --silent --show-error -X POST "$WORKER_URL/sync-schedule-context" -H "Authorization: Bearer $ADMIN_KEY") || { echo "$RESPONSE"; exit 1; }
           echo "$RESPONSE"
-          node -e 'const r=JSON.parse(process.argv[1]); if(r.ok!==true || r.synced!==true) { console.error("Schedule context sync failed:",r); process.exit(1); } console.log("Current internal schedule refreshed:",r.scheduleDate,"fixtures:",r.matches,"No schedule card was published.");' "$RESPONSE"
+          node -e 'const r=JSON.parse(process.argv[1]); if(r.ok!==true || r.synced!==true) { console.error("Schedule context sync failed:",r); process.exit(1); } console.log("Current schedule refreshed:",r.scheduleDate,"fixtures:",r.matches);' "$RESPONSE"
 
-      - name: Publish verified manual recovery forecast for today's saved fixture
+      - name: Generate and publish today's automated consensus forecast
         env:
           WORKER_URL: https://football-live.onegin343.workers.dev
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
         run: |
-          PAYLOAD='{"home":"Everton","away":"Manchester City","homeRu":"Эвертон","awayRu":"Манчестер Сити","market":"h2h","outcome":"Manchester City","odds":1.67,"oddsSourceUrl":"https://www.squawka.com/en/news/previews/everton-vs-manchester-city-predictions-betting-tips-29-12-26/","sources":[{"name":"Squawka","url":"https://www.squawka.com/en/news/previews/everton-vs-manchester-city-predictions-betting-tips-29-12-26/","pick":"Manchester City"},{"name":"SportPesa","url":"https://blog.ke.sportpesa.com/2026/12/29/everton-vs-manchester-city-prediction-premier-league-preview-team-news-lineups-odds-h2h/","pick":"Manchester City"}],"editorialExplanation":"Эксперты сходятся на победе «Манчестер Сити», но отмечают, что матч не будет простым. Squawka ожидает, что гости заберут контроль над территорией и создадут моменты за счёт качества атаки, при этом прогнозирует осторожный сценарий с минимальным преимуществом. SportPesa отдельно указывает на компактную оборону «Эвертона» и угрозу хозяев со стандартов, однако считает, что глубина атаки «Сити» — с Эрлингом Холандом, Райаном Шерки и Жереми Доку — должна позволить гостям добиться победы.","editorialCaveat":"Главный риск — организованный низкий блок «Эвертона» и давление хозяев на стандартах. Также у «Сити» были проблемы на выезде, поэтому уверенность в исходе не максимальная."}'
-          RESPONSE=$(curl --retry 2 --retry-all-errors --retry-delay 5 --max-time 180 --fail-with-body --silent --show-error -X POST "$WORKER_URL/publish-consensus-prediction-now" -H "Authorization: Bearer $ADMIN_KEY" -H "Content-Type: application/json" --data "$PAYLOAD") || { echo "$RESPONSE"; exit 1; }
+          RESPONSE=$(curl --retry 3 --retry-all-errors --retry-delay 15 --max-time 240 --fail-with-body --silent --show-error -X POST "$WORKER_URL/publish-automated-consensus-prediction-now" -H "Authorization: Bearer $ADMIN_KEY") || { echo "$RESPONSE"; exit 1; }
           echo "$RESPONSE"
-          node -e 'const r=JSON.parse(process.argv[1]); if(r.ok!==true || r.published!==true) { console.error("Forecast not published:",r); process.exit(1); } console.log("Forecast published:",r.selectedMatch?.home,"-",r.selectedMatch?.away,"pick:",r.prediction?.outcome,"odds:",r.prediction?.odds,"Telegram message:",r.messageId,"MAX:",JSON.stringify(r.max));' "$RESPONSE"
-# Recovery trigger: rerun the daily forecast pipeline after missed cron delivery.
+          node -e 'const r=JSON.parse(process.argv[1]); if(r.ok!==true || r.published!==true) { console.error("Automated forecast not published:",r); process.exit(1); } console.log("Forecast published:",r.selectedMatch?.home,"-",r.selectedMatch?.away,"pick:",r.prediction?.outcome,"odds:",r.prediction?.odds,"Telegram message:",r.messageId,"MAX:",JSON.stringify(r.max));' "$RESPONSE"
