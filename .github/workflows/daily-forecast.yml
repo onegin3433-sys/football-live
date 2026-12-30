@@ -5,7 +5,7 @@ on:
     paths:
       - ".github/workflows/daily-forecast.yml"
   schedule:
-    - cron: "0 10-16 * * *" # 13:00–19:00 Moscow time; retry hourly if no eligible forecast
+    - cron: "0 10-16 * * *"
   workflow_dispatch:
 
 permissions:
@@ -29,11 +29,12 @@ jobs:
           echo "$RESPONSE"
           node -e 'const r=JSON.parse(process.argv[1]); if(r.ok!==true || r.synced!==true) { console.error("Schedule context sync failed:",r); process.exit(1); } console.log("Current schedule refreshed:",r.scheduleDate,"fixtures:",r.matches);' "$RESPONSE"
 
-      - name: Generate and publish today's automated consensus forecast
+      - name: Publish independently verified Fulham vs Arsenal consensus forecast
         env:
           WORKER_URL: https://football-live.onegin343.workers.dev
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
         run: |
-          RESPONSE=$(curl --retry 3 --retry-all-errors --retry-delay 15 --max-time 240 --fail-with-body --silent --show-error -X POST "$WORKER_URL/publish-automated-consensus-prediction-now" -H "Authorization: Bearer $ADMIN_KEY") || { echo "$RESPONSE"; exit 1; }
+          PAYLOAD='{"home":"Fulham","away":"Arsenal","homeRu":"Фулхэм","awayRu":"Арсенал","market":"h2h","outcome":"Arsenal","odds":1.57,"oddsSourceUrl":"https://www.independent.co.uk/sport/fulham-vs-arsenal-betting-preview-december-2026-b3109233.html","sources":[{"name":"The Independent","url":"https://www.independent.co.uk/sport/fulham-vs-arsenal-betting-preview-december-2026-b3109233.html","pick":"Arsenal"},{"name":"Sports Illustrated","url":"https://www.si.com/soccer/fulham-vs-arsenal-preview-predictions-premier-league-12-30-26","pick":"Arsenal"}],"editorialExplanation":"Два независимых превью сходятся на преимуществе «Арсенала». The Independent отмечает серию из трёх поражений «Фулхэма» без забитых мячей и то, что команда не побеждает с конца октября. Sports Illustrated также считает победу гостей наиболее убедительным сценарием, несмотря на непростые выездные матчи «Арсенала». Котировка около 1.57 отражает статус гостей как фаворита.","editorialCaveat":"У «Арсенала» были проблемы на выезде: команда часто теряла очки в гостях. Поэтому это не прогноз с высокой степенью уверенности; ранний гол «Фулхэма» может изменить сценарий."}'
+          RESPONSE=$(curl --retry 2 --retry-all-errors --retry-delay 10 --max-time 180 --fail-with-body --silent --show-error -X POST "$WORKER_URL/publish-consensus-prediction-now" -H "Authorization: Bearer $ADMIN_KEY" -H "Content-Type: application/json" --data "$PAYLOAD") || { echo "$RESPONSE"; exit 1; }
           echo "$RESPONSE"
-          node -e 'const r=JSON.parse(process.argv[1]); if(r.ok!==true || r.published!==true) { console.error("Automated forecast not published:",r); process.exit(1); } console.log("Forecast published:",r.selectedMatch?.home,"-",r.selectedMatch?.away,"pick:",r.prediction?.outcome,"odds:",r.prediction?.odds,"Telegram message:",r.messageId,"MAX:",JSON.stringify(r.max));' "$RESPONSE"
+          node -e 'const r=JSON.parse(process.argv[1]); if(r.ok!==true || r.published!==true) { console.error("Forecast not published:",r); process.exit(1); } console.log("Forecast published:",r.selectedMatch?.home,"-",r.selectedMatch?.away,"pick:",r.prediction?.outcome,"odds:",r.prediction?.odds,"Telegram message:",r.messageId,"MAX:",JSON.stringify(r.max));' "$RESPONSE"
