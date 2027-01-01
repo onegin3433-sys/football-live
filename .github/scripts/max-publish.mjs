@@ -101,27 +101,29 @@ if (action === "send_message" && payload.pin_post === true) {
   const messageId = result.message?.body?.mid || result.message?.mid || result.message_id || result.mid;
   if (!messageId) throw new Error("MAX accepted the post but returned no message ID; cannot pin it safely");
   const chatId = encodeURIComponent(payload.chat_id);
-  // Remove the channel's current pin directly. GET /pin is deliberately avoided:
-  // it requires read_all_messages, while DELETE /pin is the dedicated unpin operation.
-  const unpinned = await fetch("https://platform-api2.max.ru/chats/" + chatId + "/pin", {
-    method: "DELETE",
-    headers: { "Authorization": token },
+  // Replace the channel pin atomically through PATCH /chats/{chatId}.
+  const replaced = await fetch("https://platform-api2.max.ru/chats/" + chatId, {
+    method: "PATCH",
+    headers: { "Authorization": token, "content-type": "application/json" },
+    body: JSON.stringify({ pin: String(messageId), notify: false }),
     signal: AbortSignal.timeout(20000)
   });
-  const unpinnedRaw = await unpinned.text();
-  let unpinnedData; try { unpinnedData = JSON.parse(unpinnedRaw); } catch { unpinnedData = {}; }
-  if (!unpinned.ok || unpinnedData.success === false) {
-    throw new Error("MAX previous pin could not be removed: HTTP " + unpinned.status + " " + unpinnedRaw.slice(0, 400));
+  const replacedRaw = await replaced.text();
+  let replacedData; try { replacedData = JSON.parse(replacedRaw); } catch { replacedData = {}; }
+  if (!replaced.ok || replacedData.success === false) {
+    throw new Error("MAX could not replace channel pin: HTTP " + replaced.status + " " + replacedRaw.slice(0, 400));
   }
-  console.log("MAX previous pin removal confirmed", JSON.stringify({ chatId: payload.chat_id }));
-  const pinned = await fetch("https://platform-api2.max.ru/chats/" + chatId + "/pin", {
-    method: "PUT", headers: { "Authorization": token, "content-type": "application/json" },
-    body: JSON.stringify({ message_id: String(messageId), notify: false }), signal: AbortSignal.timeout(20000)
+  const verified = await fetch("https://platform-api2.max.ru/chats/" + chatId + "/pin", {
+    method: "GET", headers: { "Authorization": token }, signal: AbortSignal.timeout(20000)
   });
-  const pinnedRaw = await pinned.text();
-  let pinnedData; try { pinnedData = JSON.parse(pinnedRaw); } catch { pinnedData = {}; }
-  if (!pinned.ok || pinnedData.success === false) throw new Error("MAX post sent but pinning failed: HTTP " + pinned.status + " " + pinnedRaw.slice(0, 400));
-  console.log("MAX card post pinned", JSON.stringify({ chatId: payload.chat_id, messageId }));
+  const verifiedRaw = await verified.text();
+  let verifiedData; try { verifiedData = JSON.parse(verifiedRaw); } catch { verifiedData = {}; }
+  const actualPinnedId = verifiedData.message?.body?.mid || verifiedData.message?.mid || verifiedData.message_id || verifiedData.mid;
+  if (!verified.ok || String(actualPinnedId || "") !== String(messageId)) {
+    throw new Error("MAX pin verification failed: expected " + messageId + ", received " + String(actualPinnedId || "no pinned message") + "; HTTP " + verified.status + " " + verifiedRaw.slice(0, 300));
+  }
+  console.log("MAX channel pin replaced and verified", JSON.stringify({ chatId: payload.chat_id, messageId }));
+
 }
 if (action === "subscribe") {
   const check = await fetch("https://platform-api2.max.ru/subscriptions", {
